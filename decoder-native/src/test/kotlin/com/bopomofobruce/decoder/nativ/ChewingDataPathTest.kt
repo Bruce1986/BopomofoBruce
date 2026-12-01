@@ -374,6 +374,12 @@ class ChewingDataPathTest {
         val unrelatedDir = File(tempDir, "not-chewing-at-all")
         unrelatedDir.mkdirs()
         File(unrelatedDir, "marker").writeText("keep me")
+        // Shares "chewing" but not the full "chewing-" prefix: pins the prefix boundary.
+        val nearPrefixDir = File(tempDir, "chewingfoo")
+        nearPrefixDir.mkdirs()
+        // Has the full prefix but is a plain file, not a cache dir: pins the isDirectory filter.
+        val prefixedPlainFile = File(tempDir, "chewing-foo")
+        prefixedPlainFile.writeText("keep me too")
 
         val assets = fakeAssets(mapOf("word.dat" to byteArrayOf(1), "tsi.dat" to byteArrayOf(4, 5)))
         val context = fakeContext(assets, tempDir)
@@ -382,6 +388,8 @@ class ChewingDataPathTest {
 
         assertTrue(unrelatedDir.exists(), "only chewing-* prefixed dirs should be cleaned up")
         assertTrue(File(unrelatedDir, "marker").exists())
+        assertTrue(nearPrefixDir.exists(), "a dir without the full chewing- prefix must be kept")
+        assertTrue(prefixedPlainFile.isFile, "a chewing-* plain file is not a cache dir; keep it")
     }
 
     @Test

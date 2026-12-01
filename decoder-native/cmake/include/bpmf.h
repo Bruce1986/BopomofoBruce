@@ -102,8 +102,10 @@ extern "C" {
  * `tsi.dat` both exist and are readable under `data_path`. This catches the
  * "missing" half of "dictionaries missing/corrupt" deterministically. It does
  * NOT catch "present but corrupt" — a corrupt word.dat/tsi.dat that exists on
- * disk still passes this check and still falls back to libchewing's silent
- * mini dictionary; there is no public libchewing C API this wrapper can use
+ * disk still passes this check (libchewing then falls back to its silent mini
+ * dictionary only if neither file loads; one unparsable file just leaves the
+ * other in use, and a corrupt-but-parsable file loads as if it were fine);
+ * there is no public libchewing C API this wrapper can use
  * to detect that case (no dictionary-metadata/introspection function is
  * exported). This residual gap is recorded in the devlog as a known
  * limitation, not silently left undocumented.

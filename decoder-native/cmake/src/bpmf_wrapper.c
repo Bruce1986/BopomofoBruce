@@ -196,8 +196,8 @@ void* bpmf_init(const char* data_path) {
         return NULL;
     }
     /*
-     * Self-check (see bpmf.h "Returns NULL on failure (e.g. dictionaries
-     * missing/corrupt)"): chewing_new3() itself NEVER returns NULL for that
+     * Self-check (see bpmf.h "Returns NULL on failure: ... `word.dat`/`tsi.dat`
+     * not both present and readable"): chewing_new3() itself NEVER returns NULL for that
      * case — verified against the vendored capi/src/io.rs, whose only return
      * statement is Box::into_raw(context), and against editor/mod.rs's
      * Editor::chewing(), which returns a plain Editor (not a Result) and, if
@@ -227,8 +227,9 @@ void* bpmf_init(const char* data_path) {
      * documents `data_path` as requiring (word.dat, tsi.dat) has none of
      * these problems. This only detects "missing", not "present but
      * corrupt" — see the known-gap note in the devlog; chewing_new3() falls
-     * back to the same mini dictionary for corrupt files, which this check
-     * does not distinguish from a real one either.
+     * back to the mini dictionary only if neither file loads (one unparsable
+     * file just leaves the other one in use, and a corrupt-but-parsable file
+     * loads normally), and this check distinguishes none of those cases.
      */
     if (!file_is_readable(data_path, "word.dat") || !file_is_readable(data_path, "tsi.dat")) {
         return NULL;
