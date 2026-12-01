@@ -30,7 +30,8 @@
  *     (candidate phrases joined by '\n', in libchewing's candidate order,
  *     best first). In EVERY case the caller must treat the returned pointer
  *     as READ-ONLY — never write through it, never free() it directly
- *     (mirrors how libchewing itself owns `chewing_cand_String` output;
+ *     (unlike libchewing's `chewing_cand_String`, whose result the caller
+ *     must chewing_free(); keeping ownership in the handle here
  *     avoids a 5th "free string" function the DEVPLAN spec doesn't ask
  *     for). Its allocation and lifetime differ by how many candidates were
  *     returned, and both matter to a caller planning any in-place
@@ -182,8 +183,9 @@ void* bpmf_init(const char* data_path);
  * characters, per the vendored chewing.h). chewing.h documents that a
  * pre-edit string longer than that has its leading part committed
  * automatically, and this four-function API has no way to read committed
- * text back — callers should keep a single `zhuyin` buffer within that
- * limit rather than rely on the overflow behaviour.
+ * text back — callers should keep a single `zhuyin` buffer within that many
+ * syllables (the limit counts pre-edit symbols, not bopomofo code points)
+ * rather than rely on the overflow behaviour.
  */
 size_t bpmf_input(void* handle, const char* zhuyin, char** candidates_out);
 
