@@ -206,8 +206,9 @@ size_t bpmf_input(void* handle, const char* zhuyin, char** candidates_out);
  * owner-level spec change, not something this wrapper may do unilaterally.
  *
  * KNOWN LIMITATION (see devlog "已知缺口"): this call's effect is currently
- * unobservable through this public API. bpmf_input() unconditionally calls
- * chewing_Reset() at the top of every invocation, and chewing_Reset() clears
+ * unobservable through this public API. Every bpmf_input() call that passes
+ * its argument checks (non-NULL handle, zhuyin and candidates_out) calls
+ * chewing_Reset() before decoding anything, and chewing_Reset() clears
  * both the composition buffer AND libchewing's internal commit buffer
  * (editor.clear()) — so whatever bpmf_commit() just committed is discarded
  * the moment the NEXT bpmf_input() call runs, and there is no function in
