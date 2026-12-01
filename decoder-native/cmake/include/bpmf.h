@@ -80,8 +80,10 @@ extern "C" {
  * syspath only. userpath is passed as NULL: libchewing's userpath is a
  * *file* path (not a directory — see capi/include/chewing.h), and W1-A
  * deliberately does not enable libchewing's built-in user dictionary at
- * all (NULL userpath means "no user dictionary", not "use the default
- * one" — see capi/src/io.rs's chewing_new3() and editor/mod.rs's
+ * all (with a NULL userpath libchewing still runs its user-dictionary
+ * init on its default userphrase path, which may create a chewing.dat
+ * there, but never attaches the result to the dictionary stack — see
+ * capi/src/io.rs's chewing_new3() and editor/mod.rs's
  * Editor::chewing()). Personal-phrase learning/storage is W2-A's
  * responsibility (a Room-backed dictionary per DEVPLAN), not libchewing's.
  * `data_path` therefore only needs to be readable, not writable.

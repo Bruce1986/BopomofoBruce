@@ -239,7 +239,9 @@ void* bpmf_init(const char* data_path) {
      * passing our directory there silently fails to enable a user
      * dictionary at all (loader.rs dispatches on file extension; a
      * directory never matches, and editor/mod.rs swallows the resulting
-     * error with `.ok()`, so nothing is logged either). Verified against
+     * error with `.ok()`; its error!() log goes through libchewing's own
+     * logging only, and bpmf_init() passes a NULL logger, so the app never
+     * sees it). Verified against
      * the vendored capi/src/io.rs: chewing_new3() treats a NULL userpath as
      * "no custom user dictionary", and editor/mod.rs's Editor::chewing()
      * still runs UserDictionaryManager::init() on libchewing's default
