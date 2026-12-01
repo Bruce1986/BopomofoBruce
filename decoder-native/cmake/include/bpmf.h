@@ -92,8 +92,9 @@ extern "C" {
  * present and readable directly under `data_path`, or malloc failure.
  *
  * IMPLEMENTATION NOTE (why this is true, not aspirational): libchewing's own
- * chewing_new3() never returns NULL for missing/corrupt dictionaries — it
- * silently falls back to a tiny built-in "mini" dictionary instead (verified
+ * chewing_new3() never returns NULL for missing/corrupt dictionaries — when
+ * neither word.dat nor tsi.dat loads it silently falls back to a tiny
+ * built-in "mini" dictionary instead (verified
  * against the vendored capi/src/io.rs and editor/mod.rs's Editor::chewing()).
  * That fallback dictionary is NOT empty (verified on-device: it returns real
  * candidates for common syllables), so a "does this syllable produce any
