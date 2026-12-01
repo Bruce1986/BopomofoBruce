@@ -242,8 +242,10 @@ void* bpmf_init(const char* data_path) {
      * error with `.ok()`, so nothing is logged either). Verified against
      * the vendored capi/src/io.rs: chewing_new3() treats a NULL userpath as
      * "no custom user dictionary", and editor/mod.rs's Editor::chewing()
-     * then skips creating/loading one entirely — a clean, well-defined
-     * no-op, not a silent failure. W1-A deliberately does not enable
+     * still runs UserDictionaryManager::init() on libchewing's default
+     * userphrase path (which may create a chewing.dat there) but then
+     * discards the result instead of attaching it to the dictionary
+     * stack. W1-A deliberately does not enable
      * libchewing's built-in user dictionary; personal-phrase learning is
      * W2-A's responsibility (Room-backed, per DEVPLAN). See bpmf.h.
      */
