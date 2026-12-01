@@ -206,4 +206,157 @@ class ProcessorChainTest {
         assertEquals("秘密", context.getCommittedText()) // 回饋階段才拋：字已上屏
         assertEquals(composingB, chain.state.value) // state 已是 newState
     }
+
+    @Test
+    fun `an empty TextCommit in response to TextCommitted also fails fast`() {
+        val looper = InputProcessor { event, _ ->
+            if (event is InputEvent.TextCommitted) ProcessResult.TextCommit("", composingA)
+            else ProcessResult.TextCommit("你", composingB)
+        }
+        val chain = ProcessorChain(listOf(looper), context, composingA)
+
+        assertThrows<IllegalStateException> { chain.dispatch(InputEvent.Reset) }
+        assertEquals("你", context.getCommittedText())
+        assertEquals(composingB, chain.state.value)
+    }
+
+    @Test
+    fun `empty TextCommit is returned as-is`() {
+        val chain =
+            ProcessorChain(
+                listOf(recording("p1", ProcessResult.TextCommit("", composingA))),
+                context,
+            )
+
+        assertEquals(ProcessResult.TextCommit("", composingA), chain.dispatch(InputEvent.Reset))
+    }
+
+    @Test
+    fun `TextCommitted feedback - first non-Unhandled wins and later processors are not asked`() {
+        val committer = InputProcessor { event, _ ->
+            if (event == InputEvent.Reset) ProcessResult.TextCommit("你", InputState.EMPTY)
+            else ProcessResult.Unhandled
+        }
+        val first = InputProcessor { event, _ ->
+            if (event is InputEvent.TextCommitted) ProcessResult.StateChanged(composingA)
+            else ProcessResult.Unhandled
+        }
+        val later = recording("later", ProcessResult.StateChanged(composingB))
+        val chain = ProcessorChain(listOf(committer, first, later), context)
+
+        chain.dispatch(InputEvent.Reset)
+
+        assertTrue(log.isEmpty()) // later 沒被問到
+        assertEquals(composingA, chain.state.value)
+    }
+
+    @Test
+    fun `re-entrant dispatch fails fast, leaves state unchanged and the chain stays usable`() {
+        lateinit var chain: ProcessorChain
+        var reenter = true
+        val processor = InputProcessor { _, _ ->
+            if (reenter) chain.dispatch(InputEvent.Reset)
+            ProcessResult.StateChanged(composingB)
+        }
+        chain = ProcessorChain(listOf(processor), context, composingA)
+
+        val error = assertThrows<IllegalStateException> { chain.dispatch(InputEvent.Reset) }
+        assertTrue(error.message!!.contains("re-entrantly"))
+        assertEquals(composingA, chain.state.value)
+
+        reenter = false
+        chain.dispatch(InputEvent.Reset)
+        assertEquals(composingB, chain.state.value)
+    }
+
+    @Test
+    fun `re-entrant dispatch from commitText fails fast with the text sent and state not updated`() {
+        lateinit var chain: ProcessorChain
+        var reenter = true
+        val reentrantContext =
+            object : ImeContextProvider by context {
+                override fun commitText(text: String) {
+                    context.commitText(text)
+                    if (reenter) chain.dispatch(InputEvent.Reset)
+                }
+            }
+        val committer = InputProcessor { event, _ ->
+            if (event == InputEvent.Reset) ProcessResult.TextCommit("你", composingB)
+            else ProcessResult.Unhandled
+        }
+        chain = ProcessorChain(listOf(committer), reentrantContext, composingA)
+
+        assertThrows<IllegalStateException> { chain.dispatch(InputEvent.Reset) }
+        assertEquals("你", context.getCommittedText())
+        assertEquals(composingA, chain.state.value)
+
+        reenter = false
+        chain.dispatch(InputEvent.Reset) // 例外後旗標已復原
+        assertEquals("你你", context.getCommittedText())
+        assertEquals(composingB, chain.state.value)
+    }
+
+    @Test
+    fun `re-entrant dispatch from the feedback phase fails fast after the text landed`() {
+        lateinit var chain: ProcessorChain
+        var reenter = true
+        val committer = InputProcessor { event, _ ->
+            if (event is InputEvent.TextCommitted) {
+                if (reenter) chain.dispatch(InputEvent.Reset)
+                ProcessResult.Unhandled
+            } else ProcessResult.TextCommit("你", composingB)
+        }
+        chain = ProcessorChain(listOf(committer), context, composingA)
+
+        val error = assertThrows<IllegalStateException> { chain.dispatch(InputEvent.Reset) }
+        assertTrue(error.message!!.contains("re-entrantly"))
+        assertEquals("你", context.getCommittedText()) // 內層沒有再上屏一次
+        assertEquals(composingB, chain.state.value)
+
+        reenter = false
+        chain.dispatch(InputEvent.Reset) // 例外後旗標已復原
+        assertEquals("你你", context.getCommittedText())
+    }
+
+    @Test
+    fun `a swallowed re-entrancy error does not let a second re-entrant dispatch through`() {
+        lateinit var chain: ProcessorChain
+        val attempts = mutableListOf<Throwable?>()
+        val processor = InputProcessor { _, _ ->
+            if (attempts.isEmpty()) {
+                repeat(2) {
+                    attempts += runCatching { chain.dispatch(InputEvent.Reset) }.exceptionOrNull()
+                }
+            }
+            ProcessResult.StateChanged(composingB)
+        }
+        chain = ProcessorChain(listOf(processor), context, composingA)
+
+        chain.dispatch(InputEvent.Reset)
+
+        // 第一次重入被拒之後，外層還在跑，第二次也要被拒
+        assertEquals(2, attempts.size)
+        assertTrue(attempts.all { it is IllegalStateException })
+        assertEquals(composingB, chain.state.value)
+    }
+
+    @Test
+    fun `TextCommitted feedback reaches a later processor when earlier ones return Unhandled`() {
+        val committer = InputProcessor { event, _ ->
+            if (event == InputEvent.Reset) ProcessResult.TextCommit("你", composingB)
+            else ProcessResult.Unhandled
+        }
+        val learner = InputProcessor { event, _ ->
+            if (event is InputEvent.TextCommitted) {
+                log += "learn:${event.text}"
+                ProcessResult.StateChanged(composingA)
+            } else ProcessResult.Unhandled
+        }
+        val chain = ProcessorChain(listOf(committer, learner), context)
+
+        chain.dispatch(InputEvent.Reset)
+
+        assertEquals(listOf("learn:你"), log)
+        assertEquals(composingA, chain.state.value)
+    }
 }
