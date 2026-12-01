@@ -195,6 +195,15 @@ class DefaultProcessorsTest {
     }
 
     @Test
+    fun `character while composing commits the candidate under the cursor, not the first one`() {
+        val c = chain(initial = InputState("ㄋㄧˇ", decoder.input("ㄋㄧˇ"), 1))
+        c.press(KeyAction.Character('，'))
+
+        assertEquals("妳，", context.getCommittedText())
+        assertEquals(listOf("妳"), decoder.committedHistory.map { it.text })
+    }
+
+    @Test
     fun `reset drops composing without committing and resets the decoder`() {
         val c = chain()
         c.type("ㄋㄧˇ")
