@@ -53,6 +53,19 @@ class DefaultProcessorsTest {
     }
 
     @Test
+    fun `no default processor reacts to the TextCommitted feedback, even while composing`() {
+        val c = chain()
+        c.type("ㄋㄧˇ")
+        val before = c.state.value
+
+        assertEquals(ProcessResult.Unhandled, c.dispatch(InputEvent.TextCommitted("你")))
+
+        assertEquals(before, c.state.value)
+        assertEquals("", context.getCommittedText())
+        assertTrue(decoder.committedHistory.isEmpty())
+    }
+
+    @Test
     fun `tapping a candidate commits it, a stale out-of-range tap is swallowed`() {
         val c = chain()
         c.type("ㄕˋ")

@@ -34,7 +34,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * `KeyData` 再送，不能送原鍵。
  *
  * **service 的責任**：換輸入欄／結束輸入時送 [InputEvent.Reset]；處理回 `Unhandled` 的切換鍵與 `Custom`；單行欄位的 Enter
- * 動作（`performEditorAction`）要在進 chain 前自行攔下。
+ * 動作（`performEditorAction`）要在進 chain 前自行攔下。退格的 `deleteSurroundingText` 與 Enter 的 `sendKey` 在
+ * `process` 內同步執行、落在 dispatch 的不可重入範圍內：context 實作不得在其中同步回呼 `dispatch`，要排到 service 的序列化 dispatcher。
  *
  * TODO(owner 裁決)：`decoder.reset()` 拋例外時 Reset 只做了一半——Shift 已放開，但 [ProcessorChain] 不更新
  *   state，composing 與候選都還在（之後的 Space／Enter／字元會把舊 composing 或舊候選上屏到新欄位）。裁決前 service 收到 Reset
