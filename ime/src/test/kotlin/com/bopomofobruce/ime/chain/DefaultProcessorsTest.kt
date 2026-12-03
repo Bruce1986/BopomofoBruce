@@ -2,6 +2,8 @@ package com.bopomofobruce.ime.chain
 
 import com.bopomofobruce.common.Candidate
 import com.bopomofobruce.common.CandidateSource.PRIMARY
+import com.bopomofobruce.common.ImeContextProvider
+import com.bopomofobruce.common.ImeInputType
 import com.bopomofobruce.common.InputEvent
 import com.bopomofobruce.common.InputState
 import com.bopomofobruce.common.KeyAction
@@ -108,7 +110,7 @@ class DefaultProcessorsTest {
     }
 
     @Test
-    fun `backspace with empty composing deletes one char before the cursor`() {
+    fun `backspace with empty composing sends KEYCODE_DEL instead of deleting a code unit`() {
         val c = chain()
         c.press(KeyAction.Character('a'), KeyAction.Character('b'))
         // 已處理就回 StateChanged：若回 Unhandled，上層可能當成沒人處理而再補刪一次（W2-B2 的假設，:common 未規定）
@@ -117,8 +119,26 @@ class DefaultProcessorsTest {
             c.dispatch(key(KeyAction.Backspace)),
         )
 
-        assertEquals(listOf(1 to 0), context.deleteCalls)
-        assertEquals("a", context.getCommittedText())
+        assertEquals(listOf(67), context.sentKeys) // android.view.KeyEvent.KEYCODE_DEL
+        assertTrue(context.deleteCalls.isEmpty())
+    }
+
+    @Test
+    fun `backspace with empty composing never leaves half an emoji before the cursor`() {
+        val editor = EditorFake("a\uD83D\uDE00") // a😀，游標在尾端
+        ProcessorChain(defaultProcessors(decoder, editor, shift), editor)
+            .dispatch(key(KeyAction.Backspace))
+
+        assertEquals("a", editor.text)
+    }
+
+    @Test
+    fun `backspace with empty composing deletes the selection, not the char before it`() {
+        val editor = EditorFake("abcd", selStart = 2, selEnd = 4) // 選取「cd」
+        ProcessorChain(defaultProcessors(decoder, editor, shift), editor)
+            .dispatch(key(KeyAction.Backspace))
+
+        assertEquals("ab", editor.text)
     }
 
     @Test
@@ -359,5 +379,39 @@ class DefaultProcessorsTest {
         override fun commit(candidate: Candidate) = require(candidate in candidates) { "raw text" }
 
         override fun reset() = Unit
+    }
+}
+
+/**
+ * 有游標與選取範圍的測試用編輯器，只給空 composing 的退格測試用。[deleteSurroundingText] 照 [ImeContextProvider] KDoc 以 UTF-16
+ * code unit 計數，從選取起點往前刪、不動選取區；[sendKey] 的 KEYCODE_DEL 是這個 fake 的退格語意：有選取就刪選取區， 否則刪游標前一個 code point。
+ */
+private class EditorFake(
+    initial: String,
+    private var selStart: Int = initial.length,
+    private var selEnd: Int = selStart,
+) : ImeContextProvider {
+    var text = initial
+        private set
+
+    override val currentInputType = ImeInputType.TEXT
+
+    override fun commitText(text: String) = error("退格測試不該上屏")
+
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) {
+        val from = (selStart - beforeLength).coerceAtLeast(0)
+        text = text.removeRange(from, selStart)
+        selEnd -= selStart - from
+        selStart = from
+    }
+
+    override fun sendKey(keyCode: Int) {
+        check(keyCode == 67) { "只模擬 KEYCODE_DEL，收到 $keyCode" }
+        if (selStart == selEnd) {
+            if (selStart == 0) return
+            selStart = text.offsetByCodePoints(selStart, -1)
+        }
+        text = text.removeRange(selStart, selEnd)
+        selEnd = selStart
     }
 }

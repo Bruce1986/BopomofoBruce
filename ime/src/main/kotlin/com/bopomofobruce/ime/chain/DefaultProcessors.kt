@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * |`Zhuyin(s)`                             |buffer=`s`，查候選               |buffer 尾端接 `s`，用**完整** buffer 重查候選     |
  * |`Space`                                 |上屏 `" "`                     |有候選→上屏 highlight 候選；無候選→上屏 composing 原文|
  * |`CandidateSelected(i)`                  |無候選，忽略                       |上屏第 i 個候選；i 越界則忽略（不 fall through）      |
- * |`Backspace`                             |`deleteSurroundingText(1, 0)`|只刪 buffer 最後一個 code point、不碰 context   |
+ * |`Backspace`                             |`sendKey(KEYCODE_DEL)`       |只刪 buffer 最後一個 code point、不碰 context   |
  * |`Enter`                                 |`sendKey(KEYCODE_ENTER)`     |上屏 composing 原文（不查候選）                  |
  * |`Shift`                                 |切換一次性大寫鎖                     |同左（只影響之後的 `Character`）                 |
  * |`Character(c)`                          |上屏 `c`（Shift 時轉大寫）           |上屏「highlight 候選（無則原文）+ c」              |
@@ -34,8 +34,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * `KeyData` 再送，不能送原鍵。
  *
  * **service 的責任**：換輸入欄／結束輸入時送 [InputEvent.Reset]；處理回 `Unhandled` 的切換鍵與 `Custom`；單行欄位的 Enter
- * 動作（`performEditorAction`）要在進 chain 前自行攔下。退格的 `deleteSurroundingText` 與 Enter 的 `sendKey` 在
- * `process` 內同步執行、落在 dispatch 的不可重入範圍內：context 實作不得在其中同步回呼 `dispatch`，要排到 service 的序列化 dispatcher。
+ * 動作（`performEditorAction`）要在進 chain 前自行攔下。退格與 Enter 的 `sendKey` 在 `process` 內同步執行、落在 dispatch
+ * 的不可重入範圍內：context 實作不得在其中同步回呼 `dispatch`，要排到 service 的序列化 dispatcher。
  *
  * TODO(owner 裁決)：`decoder.reset()` 拋例外時 Reset 只做了一半——Shift 已放開，但 [ProcessorChain] 不更新
  *   state，composing 與候選都還在（之後的 Space／Enter／字元會把舊 composing 或舊候選上屏到新欄位）。裁決前 service 收到 Reset
@@ -132,10 +132,9 @@ internal class BackspaceProcessor(
         if (event.keyAction() != KeyAction.Backspace) return ProcessResult.Unhandled
         val buffer = state.composing
         if (buffer.isEmpty()) {
-            // TODO(owner 裁決)：deleteSurroundingText 以 UTF-16 code unit 計數，會把 emoji（surrogate
-            // pair）切半；
-            // 有選取範圍時也只刪選取起點前一個字、不刪選取區。替代方案 sendKey(KEYCODE_DEL) 交給編輯器處理兩者。
-            context.deleteSurroundingText(1, 0)
+            // 送 DEL 鍵，刪什麼由編輯器照它自己的退格語意決定（選取區、emoji 等）。不用 deleteSurroundingText(1, 0)：
+            // 它以 UTF-16 code unit 計數（見 ImeContextProvider KDoc），游標前是補充平面字元時只會刪掉半個 surrogate pair。
+            context.sendKey(KeyEvent.KEYCODE_DEL)
             return ProcessResult.StateChanged(state)
         }
         val shorter = buffer.substring(0, buffer.offsetByCodePoints(buffer.length, -1))
