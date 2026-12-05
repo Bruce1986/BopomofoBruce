@@ -112,7 +112,10 @@ class DefaultProcessorsTest {
     @Test
     fun `backspace with empty composing sends KEYCODE_DEL instead of deleting a code unit`() {
         val c = chain()
-        c.press(KeyAction.Character('a'), KeyAction.Character('b'))
+        c.press(
+            KeyAction.Character('a'),
+            KeyAction.Character('b'),
+        ) // 只示意游標前有字；fake 的 sendKey 只記錄、不模擬刪除
         // 已處理就回 StateChanged：若回 Unhandled，上層可能當成沒人處理而再補刪一次（W2-B2 的假設，:common 未規定）
         assertEquals(
             ProcessResult.StateChanged(InputState.EMPTY),
@@ -125,6 +128,7 @@ class DefaultProcessorsTest {
 
     @Test
     fun `backspace with empty composing never leaves half an emoji before the cursor`() {
+        // 結果依 EditorFake 自訂的 DEL 語意，不代表實機；這裡守住的是不走 deleteSurroundingText(1, 0)
         val editor = EditorFake("a\uD83D\uDE00") // a😀，游標在尾端
         ProcessorChain(defaultProcessors(decoder, editor, shift), editor)
             .dispatch(key(KeyAction.Backspace))
@@ -134,6 +138,7 @@ class DefaultProcessorsTest {
 
     @Test
     fun `backspace with empty composing deletes the selection, not the char before it`() {
+        // 同上：結果依 EditorFake 自訂的 DEL 語意，不代表實機
         val editor = EditorFake("abcd", selStart = 2, selEnd = 4) // 選取「cd」
         ProcessorChain(defaultProcessors(decoder, editor, shift), editor)
             .dispatch(key(KeyAction.Backspace))
@@ -384,7 +389,9 @@ class DefaultProcessorsTest {
 
 /**
  * 有游標與選取範圍的測試用編輯器，只給空 composing 的退格測試用。[deleteSurroundingText] 照 [ImeContextProvider] KDoc 以 UTF-16
- * code unit 計數，從選取起點往前刪、不動選取區；[sendKey] 的 KEYCODE_DEL 是這個 fake 的退格語意：有選取就刪選取區， 否則刪游標前一個 code point。
+ * code unit 計數，從選取起點往前刪、不動選取區（`afterLength` 不處理，退格只用到 0）；[sendKey] 的 KEYCODE_DEL 是這個 fake 的退格語意：
+ * 有選取就刪選取區，否則刪游標前一個 code point。用它的兩條測試只證明退格改走 `sendKey(KEYCODE_DEL)`、不走 `deleteSurroundingText`，
+ * 不證明真實編輯器收到 DEL 後的刪除結果（實機未驗證）。
  */
 private class EditorFake(
     initial: String,

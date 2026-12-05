@@ -134,7 +134,7 @@ internal class BackspaceProcessor(
         if (buffer.isEmpty()) {
             // 送 DEL 鍵，刪什麼（含有選取範圍時）由編輯器依它自己的退格語意決定，IME 端不自己算刪幾個 code unit；
             // 實機上的效果尚未驗證。不用 deleteSurroundingText(1, 0)：它以 UTF-16 code unit 計數（見 ImeContextProvider
-            // KDoc），游標前是補充平面字元時只會刪掉半個 surrogate pair。
+            // KDoc），照介面語意 (1, 0) 遇到游標前的補充平面字元會把 surrogate pair 切半（實機編輯器實際怎麼處理未驗證）。
             context.sendKey(KeyEvent.KEYCODE_DEL)
             return ProcessResult.StateChanged(state)
         }
