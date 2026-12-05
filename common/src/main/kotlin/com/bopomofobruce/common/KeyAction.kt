@@ -36,7 +36,7 @@ sealed interface KeyAction {
         }
     }
 
-    /** 退格。若 composing buffer 非空優先刪 buffer，否則對 IME context 觸發 deleteSurroundingText。 */
+    /** 退格。若 composing buffer 非空優先刪 buffer，否則對 IME context 送 DEL 鍵（`sendKey`），交給編輯器刪除。 */
     @Serializable @SerialName("backspace") data object Backspace : KeyAction
 
     /** 空白鍵；在有候選詞時通常被 :ime 解讀成「選第一個候選」。 */
