@@ -389,9 +389,10 @@ class DefaultProcessorsTest {
 
 /**
  * 有游標與選取範圍的測試用編輯器，只給空 composing 的退格測試用。[deleteSurroundingText] 照 [ImeContextProvider] KDoc 以 UTF-16
- * code unit 計數，從選取起點往前刪、不動選取區（`afterLength` 不處理，退格只用到 0）；[sendKey] 的 KEYCODE_DEL 是這個 fake 的退格語意：
- * 有選取就刪選取區，否則刪游標前一個 code point。用它的兩條測試只證明退格改走 `sendKey(KEYCODE_DEL)`、不走 `deleteSurroundingText`，
- * 不證明真實編輯器收到 DEL 後的刪除結果（實機未驗證）。
+ * code unit 計數，從選取起點往前刪、不動選取區（現行退格不會呼叫它；保留是為了讓退格改回 `deleteSurroundingText(1, 0)`
+ * 時斷言比得出差異，`afterLength` 不處理）；[sendKey] 的 KEYCODE_DEL 是這個 fake 的退格語意： 有選取就刪選取區，否則刪游標前一個 code
+ * point。用它的兩條測試只證明退格改走 `sendKey(KEYCODE_DEL)`、不走 `deleteSurroundingText`， 不證明真實編輯器收到 DEL
+ * 後的刪除結果（實機未驗證）。
  */
 private class EditorFake(
     initial: String,
