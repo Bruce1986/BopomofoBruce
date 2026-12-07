@@ -21,6 +21,11 @@
   反事實（讓任務自己清空目錄）會變紅。Gradle 8.10.2 位元組碼：只有 `ExecutionBehavior.INCREMENTAL`
   的任務在非增量執行時才清輸出，`doLast` 任務不會。
 - GGR 6 輪＋Codex 2 次收斂（R5、R6 連續乾淨）；途中修了 3 處接線註解的不實描述。
+- Gemini 對 `f174046` 再提一條（已修）：`extractChewingData()` 在 copyTo 拋例外時會留下寫到一半的
+  `.tmp`。改成 copy＋rename 包同一個 try、任何例外都先盡力刪 `.tmp` 再重拋原例外；新測試用
+  `assertSame` 守「同一個例外物件原樣拋出」。四種突變（改回舊實作、吞例外、包裝例外、同訊息新例外）
+  都會讓新測試變紅。`:decoder-native` 單元測試 20 → 21。GGR G1～G4 收斂（G3、G4 連續乾淨）；
+  Codex 只在 G1 跑過，G3 那次撞到額度上限沒跑成。
 - 既有、未處理：lint 樣式 `contains("Lint", ignoreCase = true)` 也比對到
   `buildKotlinToolingMetadata`（"Kot**linT**ooling"），讓它多掛 `fetchChewingData`；
   `connectedDebugAndroidTest --dry-run` 在 configuration cache 下序列化失敗（AGP，要加
