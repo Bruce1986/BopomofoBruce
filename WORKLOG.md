@@ -26,6 +26,11 @@
   `assertSame` 守「同一個例外物件原樣拋出」。四種突變（改回舊實作、吞例外、包裝例外、同訊息新例外）
   都會讓新測試變紅。`:decoder-native` 單元測試 20 → 21。GGR G1～G4 收斂（G3、G4 連續乾淨）；
   Codex 只在 G1 跑過，G3 那次撞到額度上限沒跑成。
+- Gemini 對 `30292c5` 再提一條（已修）：Windows 不解析 shebang，`fetchChewingData` 直接執行腳本預期會失敗。
+  `os.name` 以 `Windows` 開頭時改用 `bash scripts/fetch_chewing_data.sh`；macOS 上指令列改動前後相同，
+  一次性 JVM 加 `-Dos.name="Windows 11"` 時換成 bash 版本。**Windows 分支沒有在 Windows 主機上跑過**；
+  開了 WSL 時 `bash` 多半解析成 System32 的 WSL 啟動器（推論），ADR-0006 已同步改寫。GGR W1～W5 收斂
+  （W4、W5 連續乾淨），沒有跑 Codex（額度用完，12-12 才恢復）。
 - 既有、未處理：lint 樣式 `contains("Lint", ignoreCase = true)` 也比對到
   `buildKotlinToolingMetadata`（"Kot**linT**ooling"），讓它多掛 `fetchChewingData`；
   `connectedDebugAndroidTest --dry-run` 在 configuration cache 下序列化失敗（AGP，要加
