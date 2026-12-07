@@ -111,7 +111,18 @@ val fetchChewingData by tasks.registering(Exec::class) {
     description = "Downloads the prebuilt libchewing dictionary data (word.dat/tsi.dat)."
     dependsOn(ensureChewingDataDir)
     workingDir = projectDir
-    commandLine("scripts/fetch_chewing_data.sh")
+    // Windows does not honour the script's shebang, so starting it directly is expected to fail
+    // there (ADR-0006; not observed on a Windows host); go through `bash` instead. Which `bash`
+    // follows Windows' own executable search (which looks in System32 before PATH), so with WSL
+    // enabled it is likely WSL's launcher rather than a Git Bash on PATH; whichever it is must
+    // provide curl, unzip and sha256sum/shasum. macOS/Linux keep running the script directly. The
+    // Windows branch has never been run on a Windows host — see ADR-0006.
+    val isWindows = providers.systemProperty("os.name").get().startsWith("Windows")
+    if (isWindows) {
+        commandLine("bash", "scripts/fetch_chewing_data.sh")
+    } else {
+        commandLine("scripts/fetch_chewing_data.sh")
+    }
     inputs.file("scripts/fetch_chewing_data.sh")
     outputs.file("src/main/assets/chewing/word.dat")
     outputs.file("src/main/assets/chewing/tsi.dat")
