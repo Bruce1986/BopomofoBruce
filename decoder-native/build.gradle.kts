@@ -176,9 +176,11 @@ val verifyChewingDataVersionSync by tasks.registering {
 // offline from a clean checkout. See ADR-0006 / devlog A4.
 //
 // verifyChewingDataVersionSync, by contrast, needs no network (a pure regex
-// over two files already on disk), so it is wired onto every pattern below,
-// unit tests included, without pulling fetchChewingData's network dependency
-// onto testDebugUnitTest's task graph.
+// over two files already on disk), so it is wired onto the Assets,
+// assemble*/connected*/install* and unit-test patterns below — unit tests
+// included — without pulling fetchChewingData's network dependency onto
+// testDebugUnitTest's task graph. The lint pattern is the one pattern below
+// that gets only fetchChewingData, not this check.
 // ---------------------------------------------------------------------------
 
 // package*Assets — NOT :decoder-native's own assembleDebug/assembleRelease
