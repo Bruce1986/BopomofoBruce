@@ -129,9 +129,12 @@ private fun deleteStaleChewingCacheDirs(cacheDir: File) {
  * mid-copy (e.g. low-memory kill) can therefore only ever leave behind an orphaned `.tmp` file,
  * never a truncated file at the final name; the next call harmlessly overwrites that `.tmp` and
  * retries. (No fsync is done before the rename, so a power loss or kernel crash — unlike a process
- * kill — could still leave a short file at the final name; that case is not handled.) If the rename
- * itself fails, the `.tmp` file is deleted and an [IOException] is thrown — no partial state is
- * left at the final name either way.
+ * kill — could still leave a short file at the final name; that case is not handled.) If the copy
+ * throws (e.g. disk full) or the rename itself fails (reported as an [IOException]), the `.tmp`
+ * file is deleted on a best-effort basis and the error propagates — no partial state is left at the
+ * final name either way. An orphaned `.tmp` can still be left when no cleanup runs at all (a
+ * process kill, power loss or kernel crash) or when that best-effort delete fails; the next call
+ * overwrites it in all of these cases.
  *
  * Synchronized on [extractionLock]: without it, two threads racing this call for the first time
  * could both observe the final file missing, then interleave writes into (or one truncate the
@@ -171,12 +174,21 @@ fun extractChewingData(assets: AssetManager, targetDir: File): File =
                 continue
             }
             val tmp = File(targetDir, "$name.tmp")
-            assets.open("$CHEWING_ASSET_SUBDIR/$name").use { input ->
-                tmp.outputStream().use { output -> input.copyTo(output) }
-            }
-            if (!tmp.renameTo(target)) {
-                tmp.delete()
-                throw IOException("Could not rename $tmp to $target")
+            try {
+                assets.open("$CHEWING_ASSET_SUBDIR/$name").use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (!tmp.renameTo(target)) {
+                    throw IOException("Could not rename $tmp to $target")
+                }
+            } catch (e: Throwable) {
+                // Best-effort cleanup of the half-written .tmp (e.g. a disk-full IOException from
+                // copyTo would otherwise leave a partial copy occupying the very space that ran
+                // out). The original error always propagates: delete() returning false is
+                // ignored (the .tmp is then left for the next call to overwrite), and an exception
+                // thrown by delete() itself is attached to the original as suppressed.
+                runCatching { tmp.delete() }.exceptionOrNull()?.let(e::addSuppressed)
+                throw e
             }
         }
         targetDir

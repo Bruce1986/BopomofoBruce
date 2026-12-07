@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -94,11 +95,13 @@ class ChewingDataPathTest {
     @Test
     fun `an interrupted copy never leaves a truncated file at the final name`() {
         // Regression test for A6: extraction writes to a sibling `.tmp` file and only renames it
-        // into place on success, so a copy that dies partway through (simulating a low-memory
-        // process kill) must never leave anything at the final `word.dat` name — only (possibly)
-        // at `word.dat.tmp`. Confirmed to go RED on the pre-fix implementation (which wrote
-        // straight to the final name): reverting extractChewingData to write directly to `target`
-        // makes this test fail with a non-empty `word.dat` left behind. See devlog A6.
+        // into place on success, so a copy that dies partway through must never leave anything at
+        // the final `word.dat` name. A unit test cannot kill the process, so the copy dies by
+        // throwing here — which also runs the `.tmp` cleanup (covered by the next test); the
+        // orphaned `.tmp` a real process kill leaves behind is covered by the recovery test below.
+        // Confirmed to go RED on the pre-fix implementation (which wrote straight to the final
+        // name): reverting extractChewingData to write directly to `target` makes this test fail
+        // with a non-empty `word.dat` left behind. See devlog A6.
         val assets = mockk<AssetManager>()
         every { assets.list("chewing") } returns arrayOf("word.dat")
         every { assets.open("chewing/word.dat") } answers
@@ -109,7 +112,7 @@ class ChewingDataPathTest {
                     override fun read(): Int {
                         bytesRead++
                         if (bytesRead > 2) {
-                            throw IOException("simulated interrupted read (process kill)")
+                            throw IOException("simulated interrupted read")
                         }
                         return 'A'.code
                     }
@@ -122,6 +125,47 @@ class ChewingDataPathTest {
         assertTrue(
             !File(targetDir, "word.dat").exists(),
             "final file must not exist after an interrupted copy",
+        )
+    }
+
+    @Test
+    fun `a copy that throws mid-stream deletes its partial tmp and rethrows the original error`() {
+        // An exception from the copy itself (disk full, read error) runs cleanup, unlike a process
+        // kill: the half-written `.tmp` must not be left occupying space, and the caller must still
+        // see the original exception, not one from the cleanup. The test above only checks the
+        // final name, so dropping the cleanup would survive it; this one goes red without it.
+        val copyFailure = IOException("simulated disk-full during copy")
+        val assets = mockk<AssetManager>()
+        every { assets.list("chewing") } returns arrayOf("word.dat")
+        every { assets.open("chewing/word.dat") } answers
+            {
+                object : java.io.InputStream() {
+                    private var bytesRead = 0
+
+                    override fun read(): Int {
+                        bytesRead++
+                        if (bytesRead > 2) {
+                            throw copyFailure
+                        }
+                        return 'A'.code
+                    }
+                }
+            }
+        val targetDir = File(tempDir, "cache-chewing")
+
+        val thrown =
+            org.junit.jupiter.api.assertThrows<IOException> {
+                extractChewingData(assets, targetDir)
+            }
+
+        assertSame(copyFailure, thrown, "the original exception must propagate, not a wrapper")
+        assertFalse(
+            File(targetDir, "word.dat.tmp").exists(),
+            "a copy that throws must delete its partial .tmp",
+        )
+        assertFalse(
+            File(targetDir, "word.dat").exists(),
+            "nothing may be published at the final name",
         )
     }
 
