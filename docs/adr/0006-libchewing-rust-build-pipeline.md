@@ -96,12 +96,12 @@ owner 已就此裁示（見 devlog 2026-08-10 段）：**採用 v0.12.0（commit
 
 ## Consequences（後果）
 
-**正面**
+### 正面
 - 建置管線與 upstream 自己的 CI 配方同構（Corrosion + capi crate），未來 upstream 出新版時，我們的 `CMakeLists.txt` 大機率不用大改。
 - 只 import `chewing_capi` 一個 crate（不是整個 `libchewing` CMake 專案），避免拉入 upstream 自己的 docs/tests/BUILD_DATA 邏輯，`decoder-native` 的建置範圍維持最小。
 - 實測 `assembleDebug`／`assembleRelease` 都成功：debug `libbpmf.so` 未最終最佳化（arm64-v8a 11.4MB／armeabi-v7a 7.7MB，AGP 已剝除偵錯符號後的數字），release profile（workspace `Cargo.toml` 的 `[profile.release]` 已開 `lto = true, opt-level = 3, panic = "abort"`）大幅縮小：arm64-v8a 3.43MB／armeabi-v7a 2.45MB（剝除後）。（⚠️ 這是第十五階段 R1 之前的數字；R1 加上 `--version-script`／`--exclude-libs,ALL`／`--gc-sections` 後，release `.so` 為 arm64-v8a 1,592,400 bytes／armeabi-v7a 1,106,552 bytes，見 devlog 第十五階段。下方 K7 的 5.26 MiB 仍是以舊數字推算。）
 
-**負面**
+### 負面
 - 多一層工具鏈依賴：本機需要 rustup 管理的 Rust toolchain + `aarch64-linux-android`／`armv7-linux-androideabi` target（見下方「本機 Homebrew rustc/cargo 衝突」）。CI（GitHub Actions）第七階段已補上 submodule checkout 與 `rustup target add`，第十六階段（B2）改為釘版 Rust toolchain＋Android target 安裝（見下方「開放問題 / 風險」K6），但 NDK/CMake 版本來源是否需要在 CI 明列尚未驗證，仍是已知缺口。
 - `chewing_capi` 依賴（`env_logger`／`der`／`regex` 等一串 crates.io 套件）比純 C 版多一層供應鏈面（crates.io 套件完整性），不像純 C 版只依賴 libc。
 - 字典資料改用「下載 prebuilt release」而非「自己跑 chewing-cli 從 `.src` 建」，意味著我們現在信任 upstream release 流程的完整性，而不是自己重新產生一份可完全稽核的建置鏈；若未來要換字典內容（例如加自訂詞），需要另外處理（跑 chewing-cli 或直接編輯 .dat，兩者都超出 W1-A 範圍）。
@@ -118,7 +118,7 @@ owner 已就此裁示（見 devlog 2026-08-10 段）：**採用 v0.12.0（commit
   - 這兩者本輪皆**不動手**——本輪 owner 裁示只記案，不改連結方式（見 devlog 第七階段）。
   - **明確登記為 W4-D（上架）的 blocker**：在正式上架 F-Droid／自行分發 APK 前，必須先完成上述兩者其一，否則靜態連結+無 LGPL 履行文件會讓上架審查（或事後被舉發）直接卡關。
 
-**開放問題 / 風險**
+### 開放問題 / 風險
 - **本機 Homebrew rustc/cargo 與 rustup 衝突**：這台機器（M1 MBA，本次 W1-A 施工機）`brew install rustup` 後，`/opt/homebrew/bin/cargo`／`rustc` 仍然指向 Homebrew 自己的 `rust` formula（1.96.1，keg-only 但先佔用了 `bin` 的 symlink），rustup 管理的工具鏈（1.97.1，含 Android target）被安裝到 `/opt/homebrew/opt/rustup/bin/`，不在預設 `PATH` 順位前面。**解法**：不動全域 Homebrew link 狀態（`brew unlink rust` 影響其他 session/專案，超出這包授權），改為每次跑 native build 時把 `/opt/homebrew/opt/rustup/bin` 加到 `PATH` 前面：
   ```bash
   PATH="/opt/homebrew/opt/rustup/bin:$PATH" ./gradlew :decoder-native:assembleDebug
