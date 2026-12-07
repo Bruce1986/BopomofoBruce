@@ -259,7 +259,8 @@ tasks
 // testReleaseUnitTest, so without this the release path would be unguarded.
 // This adds no network dependency (see verifyChewingDataVersionSync above):
 // `:decoder-native:testDebugUnitTest --dry-run` still does not schedule
-// fetchChewingData (see devlog for the actual --dry-run output).
+// fetchChewingData (actual --dry-run output: docs/devlog/
+// w1a-decoder-native-20260810-1504.md, section "紅綠實測（P2）").
 tasks
     .matching {
         it.name == "assembleDebug" ||
