@@ -10,7 +10,7 @@
 
 [善解輸入法（BopoMola）](https://github.com/Nanako0129/BopoMola) 是 2026-11 出現的開源注音輸入法（macOS／Windows，程式 Apache-2.0，資料多為 CC BY-SA 4.0）。它的詞庫收了大量台灣專有名詞與新詞，作者在 README 表示歡迎其他專案採用。
 
-2026-12-07 用 libchewing data submodule（commit `05ae6bcb`，`tsi.csv` 的 `dc:identifier` 為 2025.11.17，160,458 列）逐詞比對善解 `main`（commit `b310201f`）的詞庫：
+2026-12-07 用 libchewing v0.12.0（commit `05ae6bcb`）所釘的 data submodule（commit `c44e81ae`，見 ADR-0006；`tsi.csv` 的 `dc:identifier` 為 2025.11.17，160,458 列）逐詞比對善解 `main`（commit `b310201f`）的詞庫：
 
 | 善解詞庫 | 列數 | `tsi.csv` 沒有的詞 |
 |---|---|---|

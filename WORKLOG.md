@@ -9,7 +9,7 @@
 
 - 起因：網友分享的開源注音輸入法「善解（BopoMola）」。先做了一輪安全檢查，結論是沒看到木馬跡象。過程只用 GitHub API 唯讀查看，沒有執行它的任何程式。
 - 新增 `docs/adr/0007-bopomola-supplementary-dictionary.md`（Proposed）與 `docs/IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md`（轉檔、詞頻校準、評測門檻）。只有文件，沒有程式碼。
-- 實測數字（2026-12-07 量測，用 awk 以「詞」欄比對；版本：善解 commit `b310201f`、libchewing data submodule commit `05ae6bcb` 的 `tsi.csv`）：
+- 實測數字（2026-12-07 量測，用 awk 以「詞」欄比對；版本：善解 commit `b310201f`、libchewing v0.12.0（`05ae6bcb`）所釘 data submodule（`c44e81ae`）的 `tsi.csv`）：
   - 善解名單層 8,554 詞裡有 8,532 個不在 libchewing `tsi.csv`。
   - 第一階段（名單層、資訊、網路用語、美妝、迷因）約 1.2 萬詞。這是各來源分別比對後的加總，尚未扣除跨來源重複。
 - 讀 libchewing v0.12.0 原始碼確認（未實機驗證）：
