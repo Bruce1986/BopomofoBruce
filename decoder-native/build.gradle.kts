@@ -251,16 +251,14 @@ tasks
 // itself (`--dry-run` on `:decoder-native:connectedAndroidTest` listing
 // fetchChewingData) has only ever been checked by hand.
 //
-// For verifyChewingDataVersionSync this covers the in-module assemble-only
-// paths the unit-test wiring below does not: a manual `./gradlew
-// assembleRelease` before signing/upload, or `assembleDebug` alone. CI runs
-// testDebugUnitTest right after assembleDebug in the same job, so it would
-// catch a drift either way, but CI never runs assembleRelease or
-// testReleaseUnitTest, so without this the release path would be unguarded.
-// This adds no network dependency (see verifyChewingDataVersionSync above):
-// `:decoder-native:testDebugUnitTest --dry-run` still does not schedule
-// fetchChewingData (actual --dry-run output: docs/devlog/
-// w1a-decoder-native-20260810-1504.md, section "紅綠實測（P2）").
+// For verifyChewingDataVersionSync it is the same kind of redundant safety
+// net: these tasks already reach the check through package*Assets, and this
+// line keeps it on the in-module assemble paths — a manual `./gradlew
+// assembleRelease` before signing/upload, or `assembleDebug` alone —
+// independent of how AGP wires package*Assets. That matters most for
+// release: CI runs testDebugUnitTest right after assembleDebug in the same
+// job, but never runs assembleRelease or testReleaseUnitTest, so no CI step
+// would notice if the release path lost both routes to the check.
 tasks
     .matching {
         it.name == "assembleDebug" ||
@@ -272,6 +270,9 @@ tasks
 
 // Unit tests get only the version-sync check, never the fetch: they must stay runnable offline
 // from a clean checkout (see the preBuild note at the top of this section).
+// `:decoder-native:testDebugUnitTest --dry-run` schedules verifyChewingDataVersionSync but not
+// fetchChewingData (actual output: docs/devlog/w1a-decoder-native-20260810-1504.md, section
+// "紅綠實測（P2）").
 tasks
     .matching { it.name == "testDebugUnitTest" || it.name == "testReleaseUnitTest" }
     .configureEach { dependsOn(verifyChewingDataVersionSync) }
