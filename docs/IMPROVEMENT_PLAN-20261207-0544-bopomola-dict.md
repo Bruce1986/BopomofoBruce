@@ -19,7 +19,7 @@
 ## 1. 範圍與前置條件
 
 - 只做 ADR-0007 的**第一階段**：名單層、資訊、網路用語、美妝、迷因（排除冒犯用語），約 1.2 萬詞。
-- 前置：PR #8（`:decoder-native`，libchewing v0.12.0）與 PR #16（W2-A1 JNI binding）合併後才動工。轉檔本身不依賴它們，但「加進 `enabled_dicts`」與實機驗證要。
+- 前置：PR #8（`:decoder-native`，libchewing v0.12.0）與 PR #16（W2-A1 JNI binding）合併後才動工。轉檔要用 PR #8 帶進的 libchewing submodule（§3 第 3.3 步比對的 `tsi.csv`、第 6 步的 `tools` crate）；「加進 `enabled_dicts`」與實機驗證還要 PR #16。
 - 不在範圍內：善解的模型檔、維基標題（`wikt`、`zhwiki`）、`萌典補詞`、醫學與動漫詞包（第二階段另開 PR）。
 
 ## 2. 來源檔與釘選
@@ -45,6 +45,7 @@
 - 取檔腳本**只在開發者手動重建時跑**，不掛進 Gradle 或 CI。
 - 共 9 個請求，依序送出；任何一個非 200（含 429、403）就整支停下並以非零結束，不重試。
 - 下載後先比對上表的 SHA-256，不符就停。要換版本時，改 commit 和雜湊表，另開 PR。
+- §5 的評測檔（`eval/sets/`、`eval/dev/` 下的檔案）還沒列進上表，也還沒算雜湊；取檔前要先補進上表（路徑、列數、SHA-256、授權出自 `LICENSES/data.md` 哪一列），請求數跟著改。
 
 ## 3. 轉檔流程
 
@@ -79,7 +80,7 @@
 6. **建 `.dat`**：用 submodule 裡 vendored libchewing 的 `tools` crate 在 host 端建 `chewing-cli`，執行 `chewing-cli init-database --csv bopomola.csv bopomola.dat`（參數以實際 `--help` 為準，未實測）。相依由 libchewing 的 `Cargo.lock` 鎖版本。
 7. **記錄**：把 `bopomola.dat` 的 SHA-256 寫進 `manifest.json`。
 8. **CI 只核對、不重建**：加一個測試，檢查 assets 裡的 `bopomola.dat` 雜湊等於 manifest 記的值，避免有人手改二進位檔卻沒更新 CSV。（「從 CSV 重建後雜湊相同」要先實測 `chewing-cli` 輸出是否穩定，見 §9。）
-9. **接上 decoder**：`bpmf_wrapper.c` 的 `enabled_dicts` 從 `"word.dat,tsi.dat"` 改成 `"word.dat,tsi.dat,bopomola.dat"`；`bopomola.dat` 隨 `fetch_chewing_data.sh` 解壓出的字典一起放進 `assets/chewing/`。這一步要等 §5 門檻通過才做。
+9. **接上 decoder**：`bpmf_wrapper.c` 的 `enabled_dicts` 從 `"word.dat,tsi.dat"` 改成 `"word.dat,tsi.dat,bopomola.dat"`；`bopomola.dat` 要放進 `assets/chewing/`，做法待定：PR #8 的 `fetch_chewing_data.sh` 只下載並驗證 upstream 的 `word.dat`、`tsi.dat`，`.gitignore` 也排除整個 `decoder-native/src/main/assets/chewing/`，所以要另寫從 `dict-src/bopomola/` 複製的步驟（改 fetch 腳本或加 Gradle copy task），第 8 步的雜湊測試核對的是打包進 APK 的那一份。`bpmf_init` 的自檢目前只檢查 `word.dat`、`tsi.dat` 可讀，也要加上 `bopomola.dat`。這一步要等 §5 門檻通過才做。
 
 ## 4. 詞頻校準
 
@@ -103,7 +104,7 @@ freq = clamp( round( 10^(s + Δ_pack) × 1e9 ), 1, CAP_pack )
 
 - `Δ_pack`：整體往下位移，保留詞包內部的相對順序。
 - `CAP_pack`：上限，避免單一詞頻壓過同音的常用詞。
-- 起始值：$\Delta = -2$、$\text{CAP} = 321$（`tsi.csv` 第 90 百分位）。依 ADR-0007 Context 第 3 點，長詞本來就比切開的短詞佔便宜，起點寧可保守。
+- 起始值：$\Delta = -2$、$\text{CAP} = 321$（`tsi.csv` 第 90 百分位）。依 ADR-0007 Context 第 3 點，長詞本來就比切開的短詞佔便宜，起點寧可保守。代價是：依上表，名單層、資訊、美妝、迷因的分數中位數位移後仍高於 321（名單層約 661、資訊與美妝約 912），這幾包過半的詞會被截在同一個詞頻，詞包內的相對順序大半消失；格點搜尋時把各組參數的截斷比例一併寫進 `manifest.json`。
 
 **搜尋方式**：
 
@@ -140,7 +141,7 @@ freq = clamp( round( 10^(s + Δ_pack) × 1e9 ), 1, CAP_pack )
 2. **收益**：第一階段詞單獨輸入讀音時，第一候選就是該詞的比例 ≥ 90%。
 3. **大小**：`bopomola.dat` ≤ 1 MB。
 
-**驗證要能失敗**：正式評測前，先故意建一份把 `CAP` 設成 9,999,999 的字典，確認回歸門檻會擋下它。擋不下來，就代表評測集太弱，要先補評測集。
+**驗證要能失敗**：格點搜尋前，先故意建一份把 `CAP` 設成 9,999,999 的字典，確認回歸門檻會擋下它。擋不下來，就代表評測集太弱，要先補評測集。
 
 ## 6. 授權檢查清單
 
@@ -165,9 +166,9 @@ freq = clamp( round( 10^(s + Δ_pack) × 1e9 ), 1, CAP_pack )
 | 順序 | 內容 | 依賴 |
 |---|---|---|
 | 1 | 評測工具＋回歸集讀音（含人工核對），先只跑基準組 | PR #8 合併 |
-| 2 | 轉檔腳本＋`manifest.json`，產出 `bopomola.csv`／`.dat` | 無 |
-| 3 | 詞頻校準格點搜尋，選定參數 | 1、2 |
-| 4 | 「驗證要能失敗」那一輪，然後正式評測 | 3 |
+| 2 | 轉檔腳本＋`manifest.json`，產出 `bopomola.csv`／`.dat` | PR #8 合併（要 `tsi.csv` 與 `tools` crate） |
+| 3 | 「驗證要能失敗」那一輪，然後詞頻校準格點搜尋，選定參數 | 1、2 |
+| 4 | 正式評測 | 3 |
 | 5 | 接上 `enabled_dicts`＋assets，實機 smoke test | 4 過門檻、PR #16 合併 |
 | 6 | App 授權頁的姓名標示 | W2-C |
 
@@ -185,3 +186,9 @@ freq = clamp( round( 10^(s + Δ_pack) × 1e9 ), 1, CAP_pack )
 - vendored `chewing` crate 能否在 host 端直接當函式庫組字典與轉換：未實測，不行就改用 host 端編的 C API。
 - 第一階段詞數「約 1.2 萬」是各來源扣掉 `tsi.csv` 已有詞的加總估計，還沒扣掉跨來源重複與 §3 第 3.4 條的非漢字列。
 - 已有詞的新讀音（約 400 列，主要是「一」「不」變調）要不要收：ADR-0007 列為開放問題。
+- 調參與驗收用同一批資料：§4 用 §5 的回歸集與收益詞挑參數，§5 的門檻又用同一批判定，沒有留一份不參與格點搜尋的驗收集。要不要切開：待決。
+- 評測檔的授權「CC0」與收益詞表的句數：還沒對照善解 `LICENSES/data.md` 查證。
+- 「驗證要能失敗」那一輪怎樣算「擋下」（至少幾句由對變錯）：待決。
+- §3 第 2 步的注音音節檢查用什麼做（轉檔腳本是 Python，libchewing 的解析器在 Rust）：待決；若用 host 端 Rust 工具，前置條件要補 Rust 工具鏈版本。
+- §3 第 3.3 步只比對 `tsi.csv`，單字詞要不要也比對 `word.csv`：待決。
+- `meme-sources.tsv` 與 `meme-add.tsv` 用哪一欄對應（排除 `offensive` 的 28 詞時）：待決。
