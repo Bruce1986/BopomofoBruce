@@ -448,6 +448,10 @@ size_t bpmf_input(void* opaque_handle, const char* zhuyin, char** candidates_out
         /* OOM: *candidates_out is already the static empty string set above. */
         return 0;
     }
+    /* Length of `joined` excluding its NUL, tracked here so the loop below
+     * does not re-scan everything joined so far with strlen() once per
+     * candidate. */
+    size_t joined_len = 0;
 
     if (chewing_cand_open(ctx) == 0) {
         chewing_cand_Enumerate(ctx);
@@ -457,10 +461,9 @@ size_t bpmf_input(void* opaque_handle, const char* zhuyin, char** candidates_out
                 enumeration_failed = 1;
                 break;
             }
-            size_t old_len = strlen(joined);
             size_t cand_len = strlen(candidate);
             size_t sep_len = (count > 0) ? 1 : 0;
-            char* grown = (char*)realloc(joined, old_len + sep_len + cand_len + 1);
+            char* grown = (char*)realloc(joined, joined_len + sep_len + cand_len + 1);
             if (grown == NULL) {
                 chewing_free(candidate);
                 enumeration_failed = 1;
@@ -468,9 +471,10 @@ size_t bpmf_input(void* opaque_handle, const char* zhuyin, char** candidates_out
             }
             joined = grown;
             if (sep_len) {
-                joined[old_len] = '\n';
+                joined[joined_len] = '\n';
             }
-            memcpy(joined + old_len + sep_len, candidate, cand_len + 1);
+            memcpy(joined + joined_len + sep_len, candidate, cand_len + 1);
+            joined_len += sep_len + cand_len;
             if (!is_raw_bopomofo_only(candidate)) {
                 has_phrase_candidate = 1;
             }
