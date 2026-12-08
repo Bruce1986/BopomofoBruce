@@ -20,7 +20,7 @@
   - `萌典補詞`（CC BY-ND 3.0 臺灣）一律排除。
   - App 程式碼維持 Apache-2.0。
 - 更正：開工時本機 main 停在 `9442d90`，一度誤以為 W1 停在 8 月。2026-12-07 05:40（UTC+8）`git fetch` 後看到：origin/main 在 `df8d83a`（#13），W1-A／B 的 PR #8／#9 仍開著。
-- 下一步：等 owner 裁決 ADR-0007；動工要等 PR #8 合併（見 IMPROVEMENT_PLAN §7）。
+- 下一步：等 owner 裁決 ADR-0007；動工要等 PR #8 合併（見 IMPROVEMENT_PLAN §7；#8 已於 2026-12-07 23:51 合併，`dcad58b`）。
 
 ---
 

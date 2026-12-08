@@ -3,7 +3,7 @@
 - 日期：2026-12-07
 - 狀態：Proposed
 - 提議者：Bruce
-- 相關：[ADR-0001](0001-libchewing-decoder-backend.md)（decoder 用 libchewing；本 ADR 不改這個決定）、ADR-0006（libchewing v0.12.0 建置管線，目前在 PR #8 的分支上，尚未進 main）、[ADR-0005](0005-no-cloud-sync-v1.md)（v1 零網路，所以字典只能隨 APK 內附）
+- 相關：[ADR-0001](0001-libchewing-decoder-backend.md)（decoder 用 libchewing；本 ADR 不改這個決定）、ADR-0006（libchewing v0.12.0 建置管線，隨 PR #8 於 2026-12-07 合併進 main，`dcad58b`）、[ADR-0005](0005-no-cloud-sync-v1.md)（v1 零網路，所以字典只能隨 APK 內附）
 - 轉檔與校準流程：[IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md](../IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md)
 
 ## Context（背景）
