@@ -37,7 +37,7 @@
 
 由第 3 點推論（尚未用評測驗證）：每多切一刀就多付一次 $`\ln(\text{freq} / 10^{9})`$（詞頻在 1～1,000 之間時約 -14 到 -21），遠大於詞長先驗的差距，所以字典裡有整詞時，整詞通常會贏過切開的短詞。加進大量多字詞，斷詞變動的風險預期會大於同長度同音詞之間的詞頻排序。
 
-限制：APK 目標 12 MB 以內（REBUILD-PLAN-SoloEdition）、v1 零網路、單人維護。APK 這一項目前已經有缺口：ADR-0006 的 K7 補記（2026-09-08）記錄「APK 增量 < 4 MB」的驗收實測沒通過，解法（精簡字典、ABI splits 等）待 owner 裁決。本 ADR 第一階段預估只多約 0.33 MB，是在那個缺口之外再加上去的量。
+限制：APK 目標 12 MB 以內（REBUILD-PLAN-SoloEdition 原文為「APK ≤ 12 MB（不含 split data）」；repo 內沒有定義「split data」指什麼，本 ADR 把內附字典算在 12 MB 之內）、v1 零網路、單人維護。APK 這一項目前已經有缺口：ADR-0006 的 K7 補記（2026-09-08）記錄「APK 增量 < 4 MB」的驗收實測沒通過，解法（精簡字典、ABI splits 等）待 owner 裁決。本 ADR 第一階段預估只多約 0.33 MB，是在那個缺口之外再加上去的量。
 
 ## Decision（決定）
 
@@ -101,7 +101,7 @@
 - **全收（約 38 萬詞，估計約 11 MB）**：覆蓋最廣。沒選：罕見詞比例高，依 Context 的推論最可能切壞常用句；約 11 MB 的體積在 APK 已有缺口（ADR-0006 K7）時也不可能放得進去。
 - **延到 W3-2 beta 之後，依回饋再決定**：最便宜，也避開「做了沒人需要」的風險。沒直接選：這是時機問題，留給 owner 決定（見開放問題）；本 ADR 先把做法與門檻寫好，回饋出現時可以直接用。
 - **隨 APK 附帶但預設關閉，由設定開啟**：風險最低。沒選：照樣付出 APK 體積與授權負擔，而 v1 的設定頁沒有這個開關，要另外加 UI；多數使用者不會去開，等於白帶。
-- **只收名單層**：同讀音碰撞多半來自資訊詞包，只收名單層更保守。沒直接選：可以當第一階段的退路；IMPROVEMENT_PLAN §5 的碰撞差異測試若人工判讀量超過上限，就縮成只收名單層。
+- **只收名單層**：範圍最小的做法之一。沒選：依成本公式推算（未實跑），IMPROVEMENT_PLAN §5 約 1,127 個人工判讀詞裡，名單層就占約 914 個，只收名單層既不會讓碰撞明顯變少，也不能當人工判讀量超過上限時的退路。
 - **把這些詞貢獻給 libchewing-data 上游**：最乾淨，大家都受惠。沒選：善解資料多為 CC BY-SA 4.0，libchewing-data 是 LGPL-2.1-or-later，兩者授權多半不相容（維護者的理解，未查證）。
 - **不採用，只靠 libchewing 上游與個人字典**：零風險。沒選：善解名單層 8,554 個專有名詞裡有 8,532 個不在 `tsi.csv`；個人字典要使用者一個一個學，新裝好的 App 遇到這些詞只能靠逐字選。
 - **改用 McBopomofo（小麥注音）的詞庫**：善解的基底就是它（MIT）。沒選：善解的名單層與詞包是在小麥基底之外另行補進的詞（依善解 `LICENSES/data.md`），只用小麥基底就拿不到這些詞；本 PR 沒有拿 `mcbpmf-data.txt` 與 `tsi.csv` 比對。不過授權比 BY-SA 單純，第二階段如果碰到授權問題，可以回頭評估。
@@ -113,5 +113,5 @@
 - libchewing-data v2026.3.22（commit `c44e81aef24b06f1509f19e1be54c99812d0c43f`）：`dict/chewing/tsi.csv`（比對基準）
 - libchewing v0.12.0（commit `05ae6bcb9309c466a1b32d69c146bc583be04747`）：`capi/src/io.rs`（`chewing_new3`）、`src/dictionary/layered.rs`（多字典合併）、`src/conversion/chewing.rs`（評分、詞長先驗、`max_phrases_count` 與最短路徑）、`tools/src/init_database.rs`（建字典工具的輸入格式）
 - CC BY-SA 4.0：<https://creativecommons.org/licenses/by-sa/4.0/legalcode>；CC BY-ND 3.0 臺灣：<https://creativecommons.org/licenses/by-nd/3.0/tw/legalcode>
-- [REBUILD-PLAN-SoloEdition](../REBUILD-PLAN-SoloEdition-20260530-1325.md)（APK ≤ 12 MB）
+- [REBUILD-PLAN-SoloEdition](../REBUILD-PLAN-SoloEdition-20260530-1325.md)（APK ≤ 12 MB，不含 split data）
 - 善解 README：<https://github.com/Nanako0129/BopoMola/blob/b310201fa2c3395e9a5d63eb7ac32b8faf3c872b/README.md>（授權、採用說明、dev302 正確率、記憶體數字）
