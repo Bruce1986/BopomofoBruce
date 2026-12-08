@@ -54,6 +54,10 @@
 - 更正：開工時本機 main 停在 `9442d90`，一度誤以為 W1 停在 8 月。2026-12-07 05:40（UTC+8）`git fetch` 後看到：origin/main 在 `df8d83a`（#13），W1-A／B 的 PR #8／#9 仍開著。
 - 下一步：等 owner 裁決 ADR-0007（見 IMPROVEMENT_PLAN §7）。
 - 2026-12-08 補記：PR #8 已合併進 main（`dcad58b`），本分支已 merge main；PR #17 跑了 GGR 審查並修正 ADR 與計畫，修正內容見 PR #17 的 commit。
+- 2026-12-08 GGR 第 4 輪查到的關鍵事實（讀 main 的 `decoder-native/cmake/src/bpmf_wrapper.c`、`docs/devlog/w1a-decoder-native-20260810-1504.md` 與 libchewing 原始碼確認）：
+  - `bpmf_input()` 只讀最後一個音節的候選窗，沒有讀整句緩衝。以目前的 wrapper，補充字典的多字詞在 App 裡看不到效果。ADR-0007 因此加上「動工前提」：要等 PR #15 的 A1-4／B1-6 裁決讓 App 有多音節輸出路徑。
+  - 候選窗的排序依字典載入順序，不依詞頻（`sort_candidates_by_frequency` 預設關閉），同讀音的補充詞一律排在內建詞之後。
+- 這次的 GGR 跑滿四輪，每輪都還有意見，沒有收斂到連續兩輪乾淨；Codex 因額度用完沒有參與。
 
 ## 2026-09-13 — W1-C #10 排程深審班（Claude Code）
 
