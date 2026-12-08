@@ -63,7 +63,7 @@
    - CSV 檔頭寫 `# dc:license,CC-BY-SA-4.0` 等 metadata；`chewing-cli init-database` 會把它寫進 `.dat`。
    - App 的開源授權頁列出完整姓名標示，並註明「由善解輸入法詞庫篩選並重新計算詞頻」。
    - App 程式碼維持 Apache-2.0：資料檔只是一起打包，不會讓 App 變成 BY-SA。
-7. **啟用條件**：動工前提成立，而且第一階段的評測結果達到 IMPROVEMENT_PLAN §5 的門檻、`.dat` 的重建檢查通過（IMPROVEMENT_PLAN §3 第 9 步），才把 `bopomola.dat` 加進 `enabled_dicts`。沒達到就維持只用 libchewing 內建詞庫。
+7. **啟用條件**：動工前提成立，而且第一階段的評測結果達到 IMPROVEMENT_PLAN §5 的門檻、`.dat` 的重建檢查通過（IMPROVEMENT_PLAN §3 第 9 步），才把 `bopomola.dat` 加進 `enabled_dicts`。沒達到就維持只用 libchewing 內建詞庫。這些條件是必要條件，不是充分條件：§5 的門檻只保證「基準答對的句子沒變錯」與「字典有載入」，不保證有用；要不要啟用，由 owner 看 §5 報告的收益數字（基準打不出、加了才打得出的詞數）裁決。
 
 一句話：在「APK 12 MB、零網路、單人維護」的限制下，加掛一份精選補充字典，是不必推翻 ADR-0001 就能補上台灣專有名詞與新詞的做法之一；分開檔案、只加新詞，讓它隨時可以整份拿掉。
 
