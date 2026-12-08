@@ -72,7 +72,7 @@
 ### 正面
 
 - 補上 libchewing 缺的專有名詞與新詞，例如車站、醫院、學校、公司、資訊用語與網路用語。第一階段估計約 0.33 MB（依 `tsi.dat` 每詞約 28 bytes 推算，未實測）。
-- 補充字典是獨立檔案：要停用只需從 `enabled_dicts` 拿掉，不動 libchewing 內建詞庫，也不改 decoder 程式邏輯。
+- 補充字典是獨立檔案：要停用只需從 decoder 的字典清單拿掉一項（傳給 `enabled_dicts` 的字串與缺檔檢查都由這份清單產生，見 IMPROVEMENT_PLAN §3 第 9.3 條），不動 libchewing 內建詞庫。
 - 字典檔頭與 repo 內的 `NOTICE` 寫明授權與來源，日後要追查不必回頭翻對話紀錄。
 
 ### 負面

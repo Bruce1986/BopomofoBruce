@@ -54,6 +54,7 @@
 - 第一階段共 12 個請求（上表每列一個），依序送出。每個檔先寫成 `.part` 暫存檔，比對 SHA-256 相符才改名；不符就停。
 - 任何一個非 200（含 429、403、5xx、網路錯誤）就整支停下並以非零結束，不重試。`overlay-add.tsv` 約 20 MB，只為取其中 1,563 列 `slang`，仍是單一請求整檔下載。
 - 遇到 429 或 403 時，把解除時刻寫進快取目錄的冷卻檔：回應有 `Retry-After` 就照它，沒有就從現在起算 24 小時。冷卻期間腳本一個請求都不送；期滿後先只送一個請求試探，試探再失敗就把冷卻時間加倍。
+- 腳本不提供 `--force` 這類跳過冷卻的參數。理由：同一個善解版本只需要成功取檔一次，之後都讀快取，等 24 小時的代價小；被擋時繼續送請求，受影響的是開發者的對外 IP，一般瀏覽也可能被擋。確定已經解除（例如用瀏覽器開得到同一個網址）而要提早重跑時，由人手動刪掉冷卻檔；冷卻檔內容要寫明這個做法與被擋的網址、時間。
 - 每個請求記一行（時間、網址、HTTP 狀態）到快取目錄的請求紀錄。
 - 停止條件要有測試：用本機假伺服器讓第 1 個請求回 429，確認腳本立刻停、後面的請求一個都沒送、冷卻檔有寫入；先把停止條件拿掉，確認這個測試會變紅。
 - 要換善解版本時，改 commit 和雜湊表，另開 PR。
@@ -93,13 +94,13 @@
 6. **建 `.dat`**：用 submodule 裡 vendored libchewing 的 `tools` crate 在 host 端建 `chewing-cli`，執行 `chewing-cli init-database --csv bopomola.csv bopomola.dat`（參數以實際 `--help` 為準，未實測）。建置一律加 `--locked`，相依以 libchewing 的 `Cargo.lock` 的 checksum 驗證；manifest 記錄 rustc 版本與 libchewing 的 commit。這支工具與轉檔腳本只在開發機手動執行，不進 Gradle、CI 或 APK。
 7. **記錄**：把 `bopomola.dat` 的 SHA-256 寫進 `manifest.json`。
 8. **CI 只核對、不重建**，分兩道：
-   1. JVM 單元測試：manifest 同時記 `bopomola.csv` 與 `bopomola.dat` 的 SHA-256，測試檢查 `dict-src/bopomola/` 底下這兩個進版控的檔案都對得上。單元測試讀 `dict-src/` 而不是 `assets/chewing/`，是為了不依賴建置順序：`assets/chewing/` 被 `.gitignore` 排除，checkout 當下是空的，要等 Gradle 的 task 跑過才有檔。這道只擋得住「改了檔案卻沒更新 manifest」，擋不住三者一起改錯；CSV 與 `.dat` 是否互相對應，要等 §9 確認 `chewing-cli` 輸出穩定後，才能改成 CI 從 CSV 重建再比對。
+   1. JVM 單元測試：manifest 同時記 `bopomola.csv` 與 `bopomola.dat` 的 SHA-256，測試檢查 `dict-src/bopomola/` 底下這兩個進版控的檔案都對得上。單元測試讀 `dict-src/` 而不是 `assets/chewing/`，是為了不依賴建置順序：`assets/chewing/` 被 `.gitignore` 排除，checkout 當下是空的，要等 Gradle 的 task 跑過才有檔。測試取路徑不依賴工作目錄：從根專案、Android Studio 或 CI 執行時工作目錄可能不同，所以在 `decoder-native/build.gradle.kts` 的 `tasks.withType<Test>` 用 `systemProperty` 傳入模組目錄（例如 `projectDir.absolutePath`），測試由它組出 `dict-src/bopomola/` 的絕對路徑；拿不到這個屬性時測試直接失敗，不退回相對路徑。這道只擋得住「改了檔案卻沒更新 manifest」，擋不住三者一起改錯；CSV 與 `.dat` 是否互相對應，要等 §9 確認 `chewing-cli` 輸出穩定後，才能改成 CI 從 CSV 重建再比對。
    2. APK 內容檢查：`ci.yml` 已有一步讀 APK 內的 `assets/chewing/word.dat`、`tsi.dat` 並比對 SHA-256。比照加入 `bopomola.dat`（期望值讀 manifest），擋住「Gradle 沒把檔案打包進 APK」。
 9. **接上 decoder**（要等 §5 門檻通過，而且通過下面的重建檢查才做）。重建檢查：用同一份 CSV 重建兩次 `.dat`，兩次的 SHA-256 相同，也與進版控的 `.dat` 相同；做不到就不接上，或在 PR 寫明為何仍接上。依 main（`dcad58b`）上 `decoder-native/` 的現況，只改 `enabled_dicts` 不夠，要一起做：
    1. **把檔案放進 assets**：`fetch_chewing_data.sh` 只處理 upstream zip 裡的 `word.dat`、`tsi.dat`，而且兩者雜湊相符時會提早 `exit 0`，不要在這支腳本裡加。另開一個 Gradle copy task，把 `dict-src/bopomola/bopomola.dat` 複製進 `src/main/assets/chewing/`，宣告自己的 outputs，並讓 `package*Assets` 依附它（同 ADR-0006 處理 `fetchChewingData` 的方式）。
    2. **讓更新換得掉舊檔**：`ChewingDataPath.kt` 解壓 assets 時只看「檔案是否已存在」，快取目錄名只含 libchewing data 版本（`CHEWING_DATA_VERSION`）。`bopomola.dat` 日後重新校準時檔名不變，已安裝的裝置不會換新。快取目錄名要加上 `bopomola.dat` 的 SHA-256 前幾碼（或改成比對內容雜湊），並同步調整檢查版本一致的那段邏輯。
-   3. **缺檔要報錯，不能靜默退回**：libchewing 找不到字典檔時只記一行 log 就略過（`src/dictionary/loader.rs`），decoder 會在沒有補充字典的情況下照常運作。把 `bopomola.dat` 加進 `ChewingDataPath.kt` 的 `REQUIRED_CHEWING_FILES` 與 `bpmf_init()` 的可讀檢查。
-   4. **改 `enabled_dicts`**：`bpmf_wrapper.c` 從 `"word.dat,tsi.dat"` 改成 `"word.dat,tsi.dat,bopomola.dat"`。
+   3. **啟用中的字典缺檔要報錯，但停用只改一處**：libchewing 找不到 `enabled_dicts` 裡的檔案時只記一行 error log 就略過（`src/dictionary/loader.rs` 的 `load()`，libchewing `05ae6bcb`；`bpmf_init()` 傳 NULL logger，App 看不到這行），decoder 會在沒有補充字典的情況下照常運作。所以啟用中的字典缺檔要讓初始化失敗，但不能把 `bopomola.dat` 另外寫死成必要檔案：那樣要停用時得同時改 Kotlin 的 `REQUIRED_CHEWING_FILES`、C 的可讀檢查與 `enabled_dicts` 三處，違反 ADR-0007「隨時可以整份拿掉」。做法：「要載入哪些字典」只有一份清單，`bpmf_init()` 的可讀檢查與傳給 `chewing_new3()` 的 `enabled_dicts` 字串都由它產生；停用 `bopomola.dat` 就是從清單拿掉一項。Kotlin 端 `REQUIRED_CHEWING_FILES` 若仍各自維護，比照 `verifyChewingDataVersionSync` 加一道建置期檢查，兩邊清單不一致就建置失敗。清單放在 C 端或改由 Kotlin 傳入，由實作 PR 決定。
+   4. **加進字典清單**：把 `bopomola.dat` 加進上一條那份清單，傳給 libchewing 的 `enabled_dicts` 因此從 `"word.dat,tsi.dat"` 變成 `"word.dat,tsi.dat,bopomola.dat"`。
    5. **實機確認有載入**：裝置測試輸入一個只有補充字典才有的詞（例如名單層的車站名），第一候選必須是該詞；拿掉 `bopomola.dat` 再跑，這個測試必須變紅。
 
 ## 4. 詞頻校準
