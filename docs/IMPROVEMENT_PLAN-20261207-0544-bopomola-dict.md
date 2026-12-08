@@ -34,16 +34,21 @@
 | `data/packs/beauty-add.tsv` | 539 | `303136947178c81f3163d46c41d07300da8394e1f809176305d1517799f1e605` | 第一階段 |
 | `data/packs/meme-add.tsv` | 156 | `ec94c59f966e5a8abd5c01756d009a6e076d746e53ee0dfb94168844181db9b5` | 第一階段 |
 | `data/packs/meme-sources.tsv` | 141 | `a3046a37afc81951254dc504f08cc9a966aee1f48d68f50d0860a50ca36fee7b` | 只用 `class` 欄排除 `offensive` |
-| `data/packs/medical-add.tsv` | 1,222 | `c95faaf1d31a5e66337424051b2fc3aaf66895d2ac920bd059891ca88508e143` | 第二階段 |
-| `data/packs/acg-add.tsv` | 45,016 | `6d1c3a696f1bc1246004fe411c53844b6b84f16741bb83b98989cfe79a754b53` | 第二階段 |
 | `LICENSES/data.md` | 133 | `78806fbeb8eb3212addca92cc6e2b1b996a2565a000680eb278146a7a4afb8b6` | 授權核對的依據 |
+| `eval/dev/homophones.txt` | 165 句 | `42ddb8a5b4daf2475299fe6739439de05a10eda65373787771f35a99a72b5148` | §5 回歸集 |
+| `eval/dev/existing.txt` | 109 句 | `e7cc4dfadd76b85b43fa41b8d14ed81220ecca94e2a132f17eda3b6dff2f90f1` | §5 回歸集 |
+| `eval/dev/user-typing.txt` | 76 句 | `c061f66dfade21996803137320aa986a81a3e72e3e4e1dd559abd5dc04b68d08` | §5 回歸集 |
+| `eval/dev/user-reported.txt` | 203 句 | `08004326ec37f917913ccfef3e092afdedd8506aa016c5f9a95bebf20f1440fb` | §5 回歸集 |
+| `eval/dev/names/stores.txt` | 231 句 | `12f3cd942d2554c6d28d19f53b39b45cef7d34f0d6646a385204da39436da4df` | §5 收益集 |
+
+列數不含空行與 `#` 註解行。善解另有 `eval/sets/daily.txt`、`trap.txt`（共 109 句），但這 109 句全部也出現在上表四個 `eval/dev/` 檔裡，所以不另外取。第二階段的醫學（`data/packs/medical-add.tsv`）與動漫（`data/packs/acg-add.tsv`）不在本表，第二階段的 PR 再重新取檔、記雜湊。
 
 詞庫檔格式（四欄，tab 分隔）：`讀音（音節以 - 連接）	詞	log10 分數	標籤`，例如 `ㄊㄞˊ-ㄋㄢˊ-ㄈㄤˇ-ㄓ	臺南紡織	-4.60980192	names`。
 
 取檔規則（照全域規則 0.8 與 `external-requests.md`）：
 
 - 取檔腳本**只在開發者手動重建時跑**，不掛進 Gradle 或 CI。
-- 共 9 個請求，依序送出；任何一個非 200（含 429、403）就整支停下並以非零結束，不重試。
+- 第一階段共 12 個請求（上表每列一個），依序送出；任何一個非 200（含 429、403）就整支停下並以非零結束，不重試。`overlay-add.tsv` 約 20 MB，只為取其中 1,563 列 `slang`，仍是單一請求整檔下載。
 - 下載後先比對上表的 SHA-256，不符就停。要換版本時，改 commit 和雜湊表，另開 PR。
 
 ## 3. 轉檔流程
@@ -78,8 +83,13 @@
    之後每列 `詞,詞頻,ㄊㄞˊ ㄋㄢˊ ㄈㄤˇ ㄓ`，依讀音排序，讓 diff 穩定。
 6. **建 `.dat`**：用 submodule 裡 vendored libchewing 的 `tools` crate 在 host 端建 `chewing-cli`，執行 `chewing-cli init-database --csv bopomola.csv bopomola.dat`（參數以實際 `--help` 為準，未實測）。相依由 libchewing 的 `Cargo.lock` 鎖版本。
 7. **記錄**：把 `bopomola.dat` 的 SHA-256 寫進 `manifest.json`。
-8. **CI 只核對、不重建**：加一個測試，檢查 assets 裡的 `bopomola.dat` 雜湊等於 manifest 記的值，避免有人手改二進位檔卻沒更新 CSV。（「從 CSV 重建後雜湊相同」要先實測 `chewing-cli` 輸出是否穩定，見 §9。）
-9. **接上 decoder**：`bpmf_wrapper.c` 的 `enabled_dicts` 從 `"word.dat,tsi.dat"` 改成 `"word.dat,tsi.dat,bopomola.dat"`；`bopomola.dat` 隨 `fetch_chewing_data.sh` 解壓出的字典一起放進 `assets/chewing/`。這一步要等 §5 門檻通過才做。
+8. **CI 只核對、不重建**：manifest 同時記 `bopomola.csv` 與 `bopomola.dat` 的 SHA-256；加一個 JVM 單元測試，檢查 `dict-src/bopomola/` 底下這兩個進版控的檔案都對得上 manifest。核對的是 `dict-src/`，不是 `assets/chewing/`：後者被 `.gitignore` 排除，乾淨的 CI 上是空的，核對它的測試不可能變紅。這個測試只擋得住「改了檔案卻沒更新 manifest」，擋不住三者一起改錯；CSV 與 `.dat` 是否互相對應，要等 §9 確認 `chewing-cli` 輸出穩定後，才能改成 CI 從 CSV 重建再比對。
+9. **接上 decoder**（要等 §5 門檻通過才做）。依 PR #8 分支（`origin/feat/w1a-decoder-native`）的現況，只改 `enabled_dicts` 不夠，要一起做：
+   1. **把檔案放進 assets**：`fetch_chewing_data.sh` 只處理 upstream zip 裡的 `word.dat`、`tsi.dat`，而且兩者雜湊相符時會提早 `exit 0`，不要在這支腳本裡加。另開一個 Gradle copy task，把 `dict-src/bopomola/bopomola.dat` 複製進 `src/main/assets/chewing/`，宣告自己的 outputs，並讓 `package*Assets` 依附它（同 ADR-0006 處理 `fetchChewingData` 的方式）。
+   2. **讓更新換得掉舊檔**：`ChewingDataPath.kt` 解壓 assets 時只看「檔案是否已存在」，快取目錄名只含 libchewing data 版本（`CHEWING_DATA_VERSION`）。`bopomola.dat` 日後重新校準時檔名不變，已安裝的裝置不會換新。快取目錄名要加上 `bopomola.dat` 的 SHA-256 前幾碼（或改成比對內容雜湊），並同步調整檢查版本一致的那段邏輯。
+   3. **缺檔要報錯，不能靜默退回**：libchewing 找不到字典檔時只記一行 log 就略過（`src/dictionary/loader.rs`），decoder 會在沒有補充字典的情況下照常運作。把 `bopomola.dat` 加進 `ChewingDataPath.kt` 的 `REQUIRED_CHEWING_FILES` 與 `bpmf_init()` 的可讀檢查。
+   4. **改 `enabled_dicts`**：`bpmf_wrapper.c` 從 `"word.dat,tsi.dat"` 改成 `"word.dat,tsi.dat,bopomola.dat"`。
+   5. **實機確認有載入**：裝置測試輸入一個只有補充字典才有的詞（例如名單層的車站名），第一候選必須是該詞；拿掉 `bopomola.dat` 再跑，這個測試必須變紅。
 
 ## 4. 詞頻校準
 
@@ -99,60 +109,62 @@ libchewing 的詞分數是 $`\ln(\text{freq} / 10^{9})`$ 加詞長先驗，$`\te
 
 ### 換算公式
 
-每個詞包各一組參數：
+善解的分數是分級制，不是連續值：2026-12-07 實算，各詞包不同分數的種數是名單層 11、資訊 7、美妝 5、迷因 7、網路用語 23；名單層有 39% 的列落在最高分。換算要保住這些分級，所以以詞包內最高分 $`s_{\max}`$ 為錨：
 
 $$
-\text{freq} = \operatorname{clamp}\left(\operatorname{round}\left(10^{s + \Delta_{\text{pack}}} \times 10^{9}\right),\ 1,\ \mathrm{CAP}_{\text{pack}}\right)
+\text{freq} = \operatorname{clamp}\left(\operatorname{round}\left(\mathrm{CAP}_{\text{pack}} \times 10^{\gamma_{\text{pack}} (s - s_{\max})}\right),\ 1,\ \mathrm{CAP}_{\text{pack}}\right)
 $$
 
-- $`\Delta_{\text{pack}}`$：整體往下位移，保留詞包內部的相對順序。
-- $`\mathrm{CAP}_{\text{pack}}`$：上限，避免單一詞頻壓過同音的常用詞。
-- 起始值：$`\Delta = -2`$、$`\mathrm{CAP} = 321`$（`tsi.csv` 第 90 百分位）。依 ADR-0007 Context 第 3 點，長詞本來就比切開的短詞佔便宜，起點寧可保守。
+- $`\mathrm{CAP}_{\text{pack}}`$：詞包內最高分的詞拿到的詞頻，也是上限。
+- $`\gamma_{\text{pack}}`$：斜率。1 代表保留善解原本的機率比例，小於 1 代表把分級之間的差距壓小。
+- 起始值：$`\mathrm{CAP} = 321`$、$`\gamma = 1`$。321 是 `tsi.csv` 詞頻的第 90 百分位，意思是詞包裡最常用的詞，與 `tsi.csv` 前 10% 的詞同級。這只是搜尋起點，不代表比較保守：`tsi.csv` 的中位數只有 10。
+
+**自檢**（每組參數都要過，結果寫進 manifest）：換算後各詞包「不同詞頻值的種數」必須等於「來源不同分數的種數」，否則代表有分級被上限或下限 1 合併掉，這組參數無效。這條檢查會失敗：網路用語在 $`\mathrm{CAP} = 321`$、$`\gamma = 1`$ 時只剩 9 種詞頻（來源 23 種），大量低分詞被壓到下限 1；同一個 $`\mathrm{CAP}`$ 改用 $`\gamma = 0.5`$ 時是 21 種，仍不過；$`\mathrm{CAP} = 7617`$、$`\gamma = 0.5`$ 才保住全部 23 種（以上都是 2026-12-07 用釘選檔案實算）。
 
 ### 搜尋方式
 
-- 每個詞包的 $`\Delta`$ 在 $`\lbrace -4, -3, -2, -1, 0 \rbrace`$、$`\mathrm{CAP}`$ 在 $`\lbrace 100, 321, 1000, 7617 \rbrace`$ 之間做格點搜尋。
+- 每個詞包的 $`\mathrm{CAP}`$ 在 $`\lbrace 100, 321, 1000, 7617 \rbrace`$、$`\gamma`$ 在 $`\lbrace 0.5, 1, 2 \rbrace`$ 之間做格點搜尋，先用自檢淘汰。
 - 一次只動一個詞包，其他詞包先固定在起始值。
-- 選法：先滿足 §5 的回歸門檻，再挑專有名詞命中率最高的一組；同分時選詞頻較低的那組。
+- 選法：先滿足 §5 的回歸門檻，再挑專有名詞命中率最高的一組；同分時選 $`\mathrm{CAP}`$ 較低的那組。
 - 結果寫進 `manifest.json` 的 `calibration` 欄。
 
 ## 5. 評測與啟用門檻
 
 ### 評測工具
 
-host 端 Rust 測試，直接用 vendored `chewing` crate 組出兩種字典組合，對同一批讀音做整句轉換再比對：
+host 端測試（不經 JNI 與 Android），對兩種字典組合輸入同一批讀音再比對：
 
-- 基準：`word.dat + tsi.dat`
-- 實驗：`word.dat + tsi.dat + bopomola.dat`
+- 基準：`word.dat,tsi.dat`
+- 實驗：`word.dat,tsi.dat,bopomola.dat`
 
-不經過 JNI 與 Android，跑在開發機上，每換一組參數幾秒內出結果（未實測）。
+為了量到 App 實際走的路徑，兩個門檻各自定義用哪個介面：
+
+- **整句**：用 libchewing 的 C API，以和 `bpmf_init()` 相同的參數建 context（`chewing_new3(資料目錄, NULL, 字典清單, …)`，不帶使用者字典），**每句新建一個 context**，逐鍵輸入整句讀音後讀 `chewing_buffer_String()`。結果與原句完全相同才算對。不帶使用者字典、每句新建，是為了避免 libchewing 學到前面的句子，讓結果受句子順序影響。
+- **單詞**：在 host 端直接編譯 `bpmf_wrapper.c`，呼叫 `bpmf_input()`，取它回傳的第 0 個候選。這和 App 是同一段程式碼。
+
+最長的評測句 32 字，低於 libchewing 預設的自動送出門檻 39 字（`src/editor/mod.rs` 的 `auto_commit_threshold`），整句不會中途被送出。每換一組參數要跑多久，未實測。
 
 ### 評測集
 
-| 用途 | 來源（善解 commit `b310201f`） | 授權 | 句數 |
+| 用途 | 來源（善解 commit `b310201f`） | 授權 | 數量 |
 |---|---|---|---|
-| 回歸 | `eval/sets/daily.txt`、`eval/sets/trap.txt` | CC0 | 45＋64 |
-| 回歸 | `eval/dev/homophones.txt`、`existing.txt`、`user-typing.txt`、`user-reported.txt` | CC0 | 165＋109＋76＋203 |
+| 回歸 | `eval/dev/homophones.txt`、`existing.txt`、`user-typing.txt`、`user-reported.txt` | CC0 | 165＋109＋76＋203＝553 列，依句子去重後 551 句 |
 | 收益 | 第一階段詞本身（逐詞輸入讀音） | 同字典 | 約 1.2 萬 |
-| 收益 | `eval/dev/names/stores.txt` 等詞包評測詞表 | CC BY-SA 4.0（只用於評測，不進 APK） | 待數 |
+| 收益 | `eval/dev/names/stores.txt` | CC BY-SA 4.0（只用於評測，不進 APK） | 231 句 |
 
-句子檔格式是 `前文|要打的句子`；libchewing 沒有前文能力，只取 `|` 之後的句子。**不使用**善解標為 CC BY-ND 的評測檔（`eval/sets/moedict.txt`、`eval/variants.tsv`、`eval/forms*.tsv` 等）。
-
-### 評測句的讀音
-
-句子檔只有漢字，要先產生「正確讀音」才能模擬輸入。做法：用 `tsi.csv`＋`word.csv` 做最長詞比對取讀音；碰到多音字無法從詞決定讀音的句子，標記出來人工核對，核對結果和句子一起進版控。
+這些檔的每列格式是 `前文|句子|讀音`：讀音以空白分隔音節，一聲不標調號。libchewing 沒有前文能力，只用第 2 欄（句子）與第 3 欄（讀音）；讀音直接用善解附的，不自己產生。**不使用**善解標為 CC BY-ND 的評測檔（`eval/sets/moedict.txt`、`eval/variants.tsv`、`eval/forms*.tsv` 等）。
 
 ### 啟用門檻
 
 三條都要過，才做 §3 第 9 步：
 
-1. **回歸**：662 句回歸集的整句完全正確數，實驗組不少於基準組；任何一句由對變錯，都要列出來逐句判讀，並寫進 PR 描述。
+1. **回歸**：551 句（去重後）的整句完全正確數，實驗組不少於基準組；任何一句由對變錯，都要列出來逐句判讀，並寫進 PR 描述。
 2. **收益**：第一階段詞單獨輸入讀音時，第一候選就是該詞的比例 ≥ 90%。
 3. **大小**：`bopomola.dat` ≤ 1 MB。
 
 ### 驗證要能失敗
 
-正式評測前，先故意建一份把 $`\mathrm{CAP}`$ 設成 9,999,999 的字典，確認回歸門檻會擋下它。擋不下來，就代表評測集太弱，要先補評測集。
+正式評測前，先故意建一份把各詞包 $`\mathrm{CAP}`$ 都設成 9,999,999 的字典，確認回歸門檻會擋下它。擋不下來，就代表評測集太弱，要先補評測集。
 
 ## 6. 授權檢查清單
 
@@ -176,7 +188,7 @@ host 端 Rust 測試，直接用 vendored `chewing` crate 組出兩種字典組�
 
 | 順序 | 內容 | 依賴 |
 |---|---|---|
-| 1 | 評測工具＋回歸集讀音（含人工核對），先只跑基準組 | PR #8 合併 |
+| 1 | 評測工具（整句與單詞兩種量法），先只跑基準組 | PR #8 合併 |
 | 2 | 轉檔腳本＋`manifest.json`，產出 `bopomola.csv`／`.dat` | 無 |
 | 3 | 詞頻校準格點搜尋，選定參數 | 1、2 |
 | 4 | 「驗證要能失敗」那一輪，然後正式評測 | 3 |
@@ -187,7 +199,7 @@ host 端 Rust 測試，直接用 vendored `chewing` crate 組出兩種字典組�
 
 ## 8. 事前預測
 
-- 預期第一階段在 $`\Delta = -2`$、$`\mathrm{CAP} = 321`$ 附近就能讓回歸門檻通過，同時專有名詞命中率 ≥ 90%。**信心：五成。** 最大的不確定是長詞效應：名單層多是 4 字以上的詞，可能在 662 句裡切壞幾句。
+- 預期第一階段在 $`\mathrm{CAP} = 321`$、$`\gamma = 1`$ 附近（網路用語另用通過自檢的參數）就能讓回歸門檻通過，同時專有名詞命中率 ≥ 90%。**信心：五成。** 最大的不確定是長詞效應：名單層多是 4 字以上的詞，可能在 551 句裡切壞幾句。
 - 預期 `bopomola.dat` 約 0.3 MB（依 `tsi.dat` 每詞約 28 bytes 推算）。**信心：七成。**
 
 ## 9. 尚未查證或待決的事
@@ -196,4 +208,6 @@ host 端 Rust 測試，直接用 vendored `chewing` crate 組出兩種字典組�
 - libchewing 的多字典合併規則（取最大詞頻）與整句最短路徑，都只讀過原始碼，沒有實機驗證。
 - vendored `chewing` crate 能否在 host 端直接當函式庫組字典與轉換：未實測，不行就改用 host 端編的 C API。
 - 第一階段詞數「約 1.2 萬」是各來源扣掉 `tsi.csv` 已有詞的加總估計，還沒扣掉跨來源重複與 §3 第 3.4 條的非漢字列。
+- host 端量到的結果是否與 App 一致：整句門檻用 C API 讀組字緩衝，App 則是使用者逐段選字，兩者不完全相同。實機 smoke test 時，抽 20 句逐句對照 host 與實機的結果。
+- 同讀音的異體（例如「臺南紡織」與「台南紡織」）在善解只差 $`10^{-6}`$ 的分數，換算後一定同詞頻；同詞頻時 libchewing 的排序規則未查證，所以臺／台誰排前面不由本流程控制。
 - 已有詞的新讀音（約 400 列，主要是「一」「不」變調）要不要收：ADR-0007 列為開放問題。
