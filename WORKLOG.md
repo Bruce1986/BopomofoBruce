@@ -42,7 +42,7 @@
 - 新增 `docs/adr/0007-bopomola-supplementary-dictionary.md`（Proposed）與 `docs/IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md`（轉檔、詞頻校準、評測門檻）。只有文件，沒有程式碼。
 - 實測數字（2026-12-07 量測，用 awk 以「詞」欄比對；版本：善解 commit `b310201f`、libchewing-data v2026.3.22（commit `c44e81ae`）的 `tsi.csv`）：
   - 善解名單層 8,554 詞裡有 8,532 個不在 libchewing `tsi.csv`。
-  - 第一階段（名單層、資訊、網路用語、美妝、迷因）約 1.2 萬詞。這是各來源分別比對後的加總，尚未扣除跨來源重複。
+  - 第一階段（名單層、資訊、網路用語、美妝、迷因）約 1.2 萬詞。這是各來源逐列比對後的加總；2026-12-08 依 IMPROVEMENT_PLAN §3 的過濾重算（套到第 3.5 條為止），是 11,766 個（詞、讀音），跨來源重複為 0。
 - 讀 libchewing v0.12.0 原始碼確認（未實機驗證）：
   - 多字典合併時，同一個詞取**最大詞頻**，不是後面蓋前面。對話中一度說錯，已更正。
   - 整句轉換是各詞成本相加的最短路徑。
@@ -55,7 +55,7 @@
 - 下一步：等 owner 裁決 ADR-0007（見 IMPROVEMENT_PLAN §7）。
 - 2026-12-08 補記：PR #8 已合併進 main（`dcad58b`），本分支已 merge main；PR #17 跑了 GGR 審查並修正 ADR 與計畫，修正內容見 PR #17 的 commit。
 - 2026-12-08 GGR 第 4 輪查到的關鍵事實（讀 main 的 `decoder-native/cmake/src/bpmf_wrapper.c`、`docs/devlog/w1a-decoder-native-20260810-1504.md` 與 libchewing 原始碼確認）：
-  - `bpmf_input()` 只讀最後一個音節的候選窗，沒有讀整句緩衝。以目前的 wrapper，補充字典的多字詞在 App 裡看不到效果。ADR-0007 因此加上「動工前提」：要等 PR #15 的 A1-4／B1-6 裁決讓 App 有多音節輸出路徑。
+  - `bpmf_input()` 只讀最後一個音節的候選窗，沒有讀整句緩衝。以目前的 wrapper，補充字典的多字詞在 App 裡看不到效果。ADR-0007 因此加上「動工前提」：要等 App 有多音節輸出路徑，判斷方式是看 main 上的 `bpmf_wrapper.c`。相關待決事項是 PR #15 的 A1-4／B1-6；第 4 輪曾把 B1-6 的選項 B 誤寫成「候選窗列出多音節候選」，第 7 輪對照 PR #15 原文更正：它只是 `Candidate` 契約補欄位，本身不構成前提。
   - 候選窗的排序依字典載入順序，不依詞頻（`sort_candidates_by_frequency` 預設關閉），同讀音的補充詞一律排在內建詞之後。
 - 這次的 GGR 跑滿四輪，每輪都還有意見，沒有收斂到連續兩輪乾淨；Codex 因額度用完沒有參與。
 
