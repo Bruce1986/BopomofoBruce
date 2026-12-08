@@ -38,20 +38,22 @@
 
 ## 2026-12-07 — ADR-0007 草稿：加掛善解輸入法補充字典（Claude Code）
 
-- 起因：網友分享的開源注音輸入法「善解（BopoMola）」。先做了一輪安全檢查，結論是沒看到木馬跡象。過程只用 GitHub API 唯讀查看，沒有執行它的任何程式。
+- 起因：網友分享的開源注音輸入法「善解（BopoMola）」。用 GitHub API 唯讀看過它的 README、資料授權清單、Rust 相依清單、發佈流程設定，以及原始碼裡連網與執行外部程式的位置（關鍵字搜尋，不是逐行讀完），沒看到異常；沒有下載或執行它的安裝檔、模型檔與任何程式。本 ADR 只取它的詞庫 TSV，不涉及程式與模型。
 - 新增 `docs/adr/0007-bopomola-supplementary-dictionary.md`（Proposed）與 `docs/IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md`（轉檔、詞頻校準、評測門檻）。只有文件，沒有程式碼。
-- 實測數字（2026-12-07 量測，用 awk 以「詞」欄比對；版本：善解 commit `b310201f`、libchewing data submodule commit `05ae6bcb` 的 `tsi.csv`）：
+- 實測數字（2026-12-07 量測，用 awk 以「詞」欄比對；版本：善解 commit `b310201f`、libchewing-data v2026.3.22（commit `c44e81ae`）的 `tsi.csv`）：
   - 善解名單層 8,554 詞裡有 8,532 個不在 libchewing `tsi.csv`。
   - 第一階段（名單層、資訊、網路用語、美妝、迷因）約 1.2 萬詞。這是各來源分別比對後的加總，尚未扣除跨來源重複。
 - 讀 libchewing v0.12.0 原始碼確認（未實機驗證）：
   - 多字典合併時，同一個詞取**最大詞頻**，不是後面蓋前面。對話中一度說錯，已更正。
-  - 整句轉換是各詞成本相加的最短路徑，長詞天生佔便宜。所以加詞最大的風險是斷詞回歸，不是詞頻排序。
+  - 整句轉換是各詞成本相加的最短路徑。
+- 推論（未用評測驗證）：每多切一個詞就多付一次詞頻成本，所以加詞最大的風險預期是斷詞回歸，而不是詞頻排序。
 - 授權重點：
   - 補充字典獨立成檔，以 CC BY-SA 4.0 公開。
   - `萌典補詞`（CC BY-ND 3.0 臺灣）一律排除。
   - App 程式碼維持 Apache-2.0。
 - 更正：開工時本機 main 停在 `9442d90`，一度誤以為 W1 停在 8 月。2026-12-07 05:40（UTC+8）`git fetch` 後看到：origin/main 在 `df8d83a`（#13），W1-A／B 的 PR #8／#9 仍開著。
-- 下一步：等 owner 裁決 ADR-0007；動工要等 PR #8 合併（見 IMPROVEMENT_PLAN §7）。
+- 下一步：等 owner 裁決 ADR-0007（見 IMPROVEMENT_PLAN §7）。
+- 2026-12-08 補記：PR #8 已合併進 main（`dcad58b`），本分支已 merge main；PR #17 跑了 GGR 審查並修正 ADR 與計畫，修正內容見 PR #17 的 commit。
 
 ## 2026-09-13 — W1-C #10 排程深審班（Claude Code）
 

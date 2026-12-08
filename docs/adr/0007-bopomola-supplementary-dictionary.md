@@ -3,14 +3,14 @@
 - 日期：2026-12-07
 - 狀態：Proposed
 - 提議者：Bruce
-- 相關：[ADR-0001](0001-libchewing-decoder-backend.md)（decoder 用 libchewing；本 ADR 不改這個決定）、ADR-0006（libchewing v0.12.0 建置管線，目前在 PR #8 的分支上，尚未進 main）、[ADR-0005](0005-no-cloud-sync-v1.md)（v1 零網路，所以字典只能隨 APK 內附）
+- 相關：[ADR-0001](0001-libchewing-decoder-backend.md)（decoder 用 libchewing；本 ADR 不改這個決定）、[ADR-0006](0006-libchewing-rust-build-pipeline.md)（libchewing v0.12.0 建置管線與字典取得方式，已隨 PR #8 進 main）、[ADR-0005](0005-no-cloud-sync-v1.md)（v1 零網路，所以字典只能隨 APK 內附）
 - 轉檔與校準流程：[IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md](../IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md)
 
 ## Context（背景）
 
-[善解輸入法（BopoMola）](https://github.com/Nanako0129/BopoMola) 是 2026-11 出現的開源注音輸入法（macOS／Windows，程式 Apache-2.0，資料多為 CC BY-SA 4.0）。它的詞庫收了大量台灣專有名詞與新詞，作者在 README 表示歡迎其他專案採用。
+[善解輸入法（BopoMola）](https://github.com/Nanako0129/BopoMola) 是開源注音輸入法（macOS／Windows）。依它的 README：程式碼為 Apache-2.0，詞庫與模型歡迎其他專案採用；依它的 `LICENSES/data.md`：資料多為 CC BY-SA 4.0。它的詞庫收了大量台灣專有名詞與新詞。
 
-2026-12-07 用 libchewing data submodule（commit `05ae6bcb`，`tsi.csv` 的 `dc:identifier` 為 2025.11.17，160,458 列）逐詞比對善解 `main`（commit `b310201f`）的詞庫：
+2026-12-07 用 libchewing-data v2026.3.22（libchewing v0.12.0 的 data submodule，commit `c44e81ae`，也就是 ADR-0006 實際內附 `tsi.dat` 的來源）的 `dict/chewing/tsi.csv`（160,458 列；檔頭 `dc:identifier` 寫 2025.11.17，沒有隨 release 更新，不能當版本號）逐詞比對善解 `main`（commit `b310201f`）的詞庫：
 
 | 善解詞庫 | 列數 | `tsi.csv` 沒有的詞 |
 |---|---|---|
@@ -24,15 +24,17 @@
 | `overlay-add.tsv` 標籤 `wikt`（維基詞典標題） | 262,663 | 257,802 |
 | `overlay-add.tsv` 標籤 `zhwiki`（中文維基標題） | 71,264 | 71,092 |
 
-善解的詞幾乎全是 libchewing 沒有的，這是本 ADR 想拿的東西。善解「整句正確率約 95%」靠的是它自己的 n-gram 與小模型重排（模型檔合計約 264 MB），**那部分不在本 ADR 範圍內**：libchewing 只有單詞詞頻，搬詞庫不會搬到前後文能力。
+善解的詞幾乎全是 libchewing 沒有的，這是本 ADR 想拿的東西。善解 README 公布的整句正確率（自家 `dev302` 開發集：聊天 95.0%、書面 95.7%）是它整套解碼器的成績；依 README，它每鍵用詞庫與統計模型解碼，停頓時再用小模型重排前 8 名。這些模型**不在本 ADR 範圍內**：libchewing 只有單詞詞頻，搬詞庫不會搬到前後文能力，所以那個正確率不能拿來預期本 ADR 的效果。
 
-讀 vendored libchewing v0.12.0 原始碼確認的三件事（讀程式碼得到，尚未實機驗證）：
+讀 vendored libchewing v0.12.0 原始碼確認的事（讀程式碼得到，尚未實機驗證）：
 
 1. `chewing_new3()` 的 `enabled_dicts` 接受逗號分隔的字典清單（`capi/src/io.rs`）。目前 `bpmf_wrapper.c` 傳 `"word.dat,tsi.dat"`。
 2. 多份字典合併時取聯集；同一個詞出現在多份字典時，**取最大詞頻**，不是後面蓋前面（`src/dictionary/layered.rs` 的 `Layered::lookup`）。補充字典只能把詞頻往上推，不能往下壓。
-3. 整句轉換是最短路徑：每個詞的成本是 $`-\left(\ln(\text{freq} / 10^{9}) + \text{詞長先驗}\right)`$，整句成本是各詞相加（`src/conversion/chewing.rs`）。每多切一刀就多付一個詞的成本，所以**長詞很容易贏過切開的短詞**。加進大量多字詞，影響最大的是斷詞，其次才是同長度同音詞之間的詞頻排序。
+3. 整句轉換是最短路徑：每個詞的成本是 $`-\left(\ln(\text{freq} / 10^{9}) + \text{詞長先驗}\right)`$，整句成本是各詞相加。詞長先驗是固定值：2 音節最輕（-0.42），1 音節 -1.52，5 音節以上最重（-4.43、-4.79）。每個區間只保留成本最低的前 10 個詞（`max_phrases_count`）。以上都在 `src/conversion/chewing.rs`。
 
-限制：APK 目標 12 MB 以內（REBUILD-PLAN-SoloEdition）、v1 零網路、單人維護。
+由第 3 點推論（尚未用評測驗證）：每多切一刀就多付一次 $`\ln(\text{freq} / 10^{9})`$（詞頻在 1～1,000 之間時約 -14 到 -21），遠大於詞長先驗的差距，所以字典裡有整詞時，整詞通常會贏過切開的短詞。加進大量多字詞，斷詞變動的風險預期會大於同長度同音詞之間的詞頻排序。
+
+限制：APK 目標 12 MB 以內（REBUILD-PLAN-SoloEdition）、v1 零網路、單人維護。APK 這一項目前已經有缺口：ADR-0006 的 K7 補記（2026-09-08）記錄「APK 增量 < 4 MB」的驗收實測沒通過，解法（精簡字典、ABI splits 等）待 owner 裁決。本 ADR 第一階段預估只多約 0.33 MB，是在那個缺口之外再加上去的量。
 
 ## Decision（決定）
 
@@ -45,14 +47,14 @@
 3. **分階段收詞**：
    - 第一階段：名單層、資訊、網路用語、美妝、迷因（排除 `meme-sources.tsv` 標為 `offensive` 的 28 詞），約 1.2 萬詞。
    - 第二階段（另開 PR，要先過評測）：醫學、動漫與遊戲。
-   - 暫不收：維基詞典與中文維基標題（約 33 萬詞）。罕見詞比例高（例如「一丁丁子」「一一月」），依第 3 點的路徑成本，最可能把常用句子切壞。
+   - 暫不收：維基詞典與中文維基標題（約 33 萬詞）。罕見詞比例高（例如「一丁丁子」「一一月」），依 Context 的推論，切壞常用句子的風險預期最高（未驗證）。
 4. **一律排除的資料**：
    - `overlay-add.tsv` 標籤 `萌典補詞` 的 19,607 列：詞目來自教育部《重編國語辭典修訂本》，授權 CC BY-ND 3.0 臺灣，不准改作；我們的篩選與改詞頻屬於改作。
    - 善解 `eval/` 下所有標 CC BY-ND 的檔案：善解自己標明只能用於評測。
    - 善解的模型檔（`*.sjlm`、`*.sjt3`、`*.sjtl` 等）：本 ADR 不取用模型，詞頻只用詞庫檔本身的分數欄重新校準。
 5. **詞頻重新校準**：善解的分數是 log10 機率。直接換算（$`10^{\text{分數}} \times 10^{9}`$）的話，名單層分數中位數 -4.18 會變成約 6.6 萬的詞頻，落在 `tsi.csv` 前 1% 以上（`tsi.csv` 詞頻中位數 10、第 99 百分位 7,617）。轉檔時改以詞包內最高分為錨，依詞包設定上限與斜率重新換算，保住善解原本的分數分級；參數由評測決定，流程見 IMPROVEMENT_PLAN §4。
 6. **授權義務**：
-   - `bopomola.dat` 與它的來源 CSV 以 CC BY-SA 4.0 公開，CSV 進 repo，`.dat` 由腳本可重現建出。
+   - `bopomola.dat` 與它的來源 CSV 以 CC BY-SA 4.0 公開，兩者都進 repo。這是 ADR-0006「二進位資料不進 git、靠腳本下載」的例外：補充字典沒有上游可以下載，要用 host 端的 `chewing-cli` 自己建，而 ADR-0006 刻意不把這一步放進建置流程；檔案也只有約 0.33 MB（估計）。同一份 CSV 能否逐位元組重建出同一個 `.dat` 尚未實測（IMPROVEMENT_PLAN §9）。
    - CSV 檔頭寫 `# dc:license,CC-BY-SA-4.0` 等 metadata；`chewing-cli init-database` 會把它寫進 `.dat`。
    - App 的開源授權頁列出完整姓名標示，並註明「由善解輸入法詞庫篩選並重新計算詞頻」。
    - App 程式碼維持 Apache-2.0：資料檔只是一起打包，不會讓 App 變成 BY-SA。
@@ -70,30 +72,34 @@
 
 ### 負面
 
-- **建置管線多一個 host 端工具**：要建出 `.dat` 得跑 `chewing-cli init-database`，ADR-0006 當初刻意避開這一步。緩解：`.dat` 由開發者手動重建後連同雜湊一起進版控，CI 只核對雜湊，不在每次建置時現編（細節見 IMPROVEMENT_PLAN §3）。
-- **斷詞回歸的風險**：見 Context 第 3 點。只靠評測集擋，評測集涵蓋不到的句子仍可能變差。
+- **建置管線多一個 host 端工具**：要建出 `.dat` 得跑 `chewing-cli init-database`，ADR-0006 當初刻意避開這一步。緩解：`.dat` 由開發者手動重建後連同雜湊一起進版控，CI 只核對雜湊，不在每次建置時現編（細節見 IMPROVEMENT_PLAN §3）。代價是審查者無法單靠 CI 確認 `.dat` 真的由 CSV 產出，要等確認重建結果穩定後才能補上。
+- **斷詞回歸的風險**：見 Context 第 3 點之後的推論。只靠評測集擋，評測集涵蓋不到的句子仍可能變差。
 - **詞頻校準是手工調出來的經驗值**：善解的分數本來是給它自己有前後文模型的解碼器用的，換到 libchewing 的單詞模型沒有理論上正確的換算方式。
 - **授權負擔變重**：App 授權頁要多列一長串來源。每次同步善解詞庫，都要重新核對它的 `LICENSES/data.md` 有沒有新增授權不相容的來源。
-- **依賴一個很新的上游**：善解 2026-11-08 才開 repo，單人維護、更新頻繁。本 ADR 釘選 commit，不追最新版，同步要另開 PR。
+- **依賴一個很新的上游**：依 GitHub API，善解的 repo 建立於 2026-11-08（2026-12-07 查詢，本 PR 未附證據）。本 ADR 釘選 commit，不追最新版，同步要另開 PR。
 
 ### 開放問題
 
-- 已有詞的新讀音（例如「一」「不」的變調讀音，約 400 列）要不要收？第一階段不收，等評測框架建好後另行評估。
+- 已有詞的新讀音要不要收？第一階段來源裡，詞已在 `tsi.csv` 的只有 37 列（2026-12-07 實算：名單層 22、資訊 11、美妝 1、網路用語 3）。「一」「不」等變調讀音另在善解 `data/lexicon/sandhi-add.tsv`，不在本 ADR 的取檔範圍，列數未清點。第一階段不收，等評測框架建好後另行評估。
+- 與個人字典的互動：ADR-0001 規定個人字典（Room）與 libchewing 的結果加權合併，補充字典的詞頻上限會影響個人字典要多大的權重才翻得過去。待 W2-A2（個人字典）落地後評估，本 ADR 不設計。
+- ADR-0006 K7 的 APK 缺口若裁決走「精簡字典」，要一併重評是否仍加掛補充字典。
 - 姓名標示的完整文字要放在 `:settings` 的哪個畫面（W2-C 範圍）。
 - 重評條件：(1) 第一階段評測達不到門檻；(2) libchewing 上游自己大量補進同類詞；(3) 善解改變資料授權。任一成立就重開本 ADR。
 
 ## Alternatives considered（替代方案）
 
-- **整個換成善解的 Rust 引擎**：核心是 Apache-2.0，有 C 介面，除了 Windows 系統套件外沒有第三方相依，技術上可能接得起來（未實測能否編成 Android 版）。沒選：模型檔約 264 MB、作者實測記憶體約 380 MB，遠超 APK 12 MB 的目標，零網路又不能事後下載；而且要推翻 ADR-0001／0006，改為依賴一個才一個月大的上游。
+- **整個換成善解的 Rust 引擎**：程式碼是 Apache-2.0（README）。2026-12-07 用 GitHub API 唯讀查看時，看到核心有 C 介面、除 Windows 系統套件外沒有第三方相依，模型檔（Release 附件）合計約 264 MB；這些本 PR 未附證據，能否編成 Android 版也未實測。沒選：依 README，作者實測引擎記憶體約 380 MB；模型檔大小遠超 APK 12 MB 的目標，零網路又不能事後下載；而且要推翻 ADR-0001／0006，改為依賴一個很新的上游。
 - **把善解的詞直接併進 `tsi.csv`**：檔案少一份。沒選：LGPL 與 CC BY-SA 會混在同一份作品裡，日後要停用或更新也很難整份拿掉。
-- **全收（約 38 萬詞，估計約 11 MB）**：覆蓋最廣。沒選：幾乎吃光 APK 預算，而且罕見詞會依上面的路徑成本切壞常用句。
+- **全收（約 38 萬詞，估計約 11 MB）**：覆蓋最廣。沒選：罕見詞比例高，依 Context 的推論最可能切壞常用句；約 11 MB 的體積在 APK 已有缺口（ADR-0006 K7）時也不可能放得進去。
 - **不採用，只靠 libchewing 上游與個人字典**：零風險。沒選：善解名單層 8,554 個專有名詞裡有 8,532 個不在 `tsi.csv`；個人字典要使用者一個一個學，新裝好的 App 遇到這些詞只能靠逐字選。
-- **改用 McBopomofo（小麥注音）的詞庫**：善解的基底就是它（MIT）。沒選：它缺的正是善解在名單層與詞包補上的那些詞；不過授權比 BY-SA 單純，第二階段如果碰到授權問題，可以回頭評估。
+- **改用 McBopomofo（小麥注音）的詞庫**：善解的基底就是它（MIT）。沒選：善解的名單層與詞包是在小麥基底之外另行補進的詞（依善解 `LICENSES/data.md`），只用小麥基底就拿不到這些詞；本 PR 沒有拿 `mcbpmf-data.txt` 與 `tsi.csv` 比對。不過授權比 BY-SA 單純，第二階段如果碰到授權問題，可以回頭評估。
 
 ## References
 
 - 善解輸入法：<https://github.com/Nanako0129/BopoMola>（本 ADR 依據 commit `b310201fa2c3395e9a5d63eb7ac32b8faf3c872b`）
 - 善解資料授權清單：<https://github.com/Nanako0129/BopoMola/blob/b310201fa2c3395e9a5d63eb7ac32b8faf3c872b/LICENSES/data.md>
-- libchewing v0.12.0（commit `05ae6bcb9309c466a1b32d69c146bc583be04747`）：`capi/src/io.rs`（`chewing_new3`）、`src/dictionary/layered.rs`（多字典合併）、`src/conversion/chewing.rs`（評分與最短路徑）、`tools/src/init_database.rs`（建字典工具的輸入格式）
+- libchewing-data v2026.3.22（commit `c44e81aef24b06f1509f19e1be54c99812d0c43f`）：`dict/chewing/tsi.csv`（比對基準）
+- libchewing v0.12.0（commit `05ae6bcb9309c466a1b32d69c146bc583be04747`）：`capi/src/io.rs`（`chewing_new3`）、`src/dictionary/layered.rs`（多字典合併）、`src/conversion/chewing.rs`（評分、詞長先驗、`max_phrases_count` 與最短路徑）、`tools/src/init_database.rs`（建字典工具的輸入格式）
 - CC BY-SA 4.0：<https://creativecommons.org/licenses/by-sa/4.0/legalcode>；CC BY-ND 3.0 臺灣：<https://creativecommons.org/licenses/by-nd/3.0/tw/legalcode>
 - [REBUILD-PLAN-SoloEdition](../REBUILD-PLAN-SoloEdition-20260530-1325.md)（APK ≤ 12 MB）
+- 善解 README：<https://github.com/Nanako0129/BopoMola/blob/b310201fa2c3395e9a5d63eb7ac32b8faf3c872b/README.md>（授權、採用說明、dev302 正確率、記憶體數字）
