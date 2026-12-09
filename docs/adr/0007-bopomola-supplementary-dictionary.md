@@ -37,7 +37,7 @@
 
 由第 3 點推論（尚未用評測驗證）：每多切一刀就多付一次 $`\ln(\text{freq} / 10^{9})`$（詞頻在 1～1,000 之間時約 -14 到 -21），遠大於詞長先驗的差距，所以字典裡有整詞時，整詞通常會贏過切開的短詞。加進大量多字詞，斷詞變動的風險預期會大於同長度同音詞之間的詞頻排序。這只比較段數不同的路徑；段數相同、只有切點移動時（例如「我是｜覺得」對「我｜視覺的」，都是 2 段），勝負由詞頻與詞長先驗共同決定。
 
-限制：APK 目標 12 MB 以內（REBUILD-PLAN-SoloEdition 原文為「APK ≤ 12 MB（不含 split data）」；repo 內沒有定義「split data」指什麼，本 ADR 把內附字典算在 12 MB 之內）、v1 零網路、單人維護。APK 這一項目前已經有缺口：ADR-0006 的 K7 補記（2026-09-08）記錄「APK 增量 < 4 MB」的驗收實測沒通過，解法（精簡字典、ABI splits 等）待 owner 裁決。本 ADR 第一階段預估只多約 0.33 MB，是在那個缺口之外再加上去的量。
+限制：APK 目標 12 MB 以內（REBUILD-PLAN-SoloEdition 原文為「APK $`\le 12`$ MB（不含 split data）」；repo 內沒有定義「split data」指什麼，本 ADR 把內附字典算在 12 MB 之內）、v1 零網路、單人維護。APK 這一項目前已經有缺口：ADR-0006 的 K7 補記（2026-09-08）記錄「APK 增量 $`\lt 4`$ MB」的驗收實測沒通過，解法（精簡字典、ABI splits 等）待 owner 裁決。本 ADR 第一階段預估只多約 0.33 MB，是在那個缺口之外再加上去的量。
 
 ## Decision（決定）
 
@@ -49,7 +49,7 @@
 
 - **「預設輸出」指什麼**：App 在動工前提一選定的路徑上、不經使用者選字就呈現的結果。走整句路徑就是組字結果；走候選窗路徑就是第一候選。候選窗依字典在清單裡首次出現的順序排列，使用者詞庫排在最後（`src/dictionary/layered.rs` 的 `Layered::lookup`），`sort_candidates_by_frequency` 又預設關閉（Context 第 4 點），所以在候選窗路徑上，學到的詞不會自動排到第一，要另外處理。
 - **只在候選層加權不夠**：ADR-0001 寫個人字典「候選詞時與 libchewing 結果加權合併」，DEVPLAN 的 W2-A 也是「libchewing 結果 ⊕ 個人字典加權」。照這個規格做，整句組字仍由 libchewing 決定，同一個補充詞下次會再冒出來，滿足不了這一條。W2-A 要另外把使用者改過的整段寫進 libchewing 的使用者詞庫（例如用 `chewing_userphrase_add`，`capi/src/io.rs`）。要不要因此開新 ADR 或更新 DEVPLAN，由 owner 決定；本 ADR 不改 ADR-0001。
-- **libchewing 自己的自動學詞不夠**（讀 v0.12.0 原始碼確認，未實機驗證）：新學到的詞，詞頻設成同讀音所有詞的最高詞頻＋10（`src/editor/estimate.rs`），一定贏過同讀音的補充詞。但送出時的自動學詞（`src/editor/mod.rs` 的 `collect_new_phrases`）是把每個詞段原樣學進去，再把連續的單字合併成一個詞，不會把「沒」＋「新聞」合成「沒新聞」。使用者只改第一個字、其餘自動組成「新聞」時，學到的是「沒」與「新聞」；依成本公式推算（未實跑），「梅心聞」詞頻 1 時下次仍會勝出（約 −22.18 對 −22.24）。反過來，使用者沒發現被換掉、直接送出「梅心聞」時，「梅心聞」本身會被學進使用者詞庫，詞頻變成 11（同讀音最高詞頻 1＋10），詞頻 1 就失效；自動學到的詞若也存檔寫回，干擾詞會被永久加強。自動學詞要不要存檔，或關掉它（`chewing.disable_auto_learn_phrase`）只存使用者改過的整段，由 W2-A 決定。
+- **libchewing 自己的自動學詞不夠**（讀 v0.12.0 原始碼確認，未實機驗證）：新學到的詞，詞頻設成同讀音所有詞的最高詞頻加 10（`src/editor/estimate.rs`），一定贏過同讀音的補充詞。但送出時的自動學詞（`src/editor/mod.rs` 的 `collect_new_phrases`）是把每個詞段原樣學進去，再把連續的單字合併成一個詞，不會把「沒」＋「新聞」合成「沒新聞」。使用者只改第一個字、其餘自動組成「新聞」時，學到的是「沒」與「新聞」；依成本公式推算（未實跑），「梅心聞」詞頻 1 時下次仍會勝出（約 $`-22.18`$ 對 $`-22.24`$）。反過來，使用者沒發現被換掉、直接送出「梅心聞」時，「梅心聞」本身會被學進使用者詞庫，詞頻變成 11（同讀音最高詞頻 $`1 + 10`$），詞頻 1 就失效；自動學到的詞若也存檔寫回，干擾詞會被永久加強。自動學詞要不要存檔，或關掉它（`chewing.disable_auto_learn_phrase`）只存使用者改過的整段，由 W2-A 決定。
 - **目前沒有可存檔的使用者詞庫**：`bpmf_init()` 傳 NULL userpath，這時 libchewing 只掛一個記憶體內的使用者詞庫（`src/dictionary/layered.rs` 的 `Layered::new`），學到或寫入的詞都不存檔，App 重啟就消失。存檔與每次啟動時把詞寫回 libchewing，由 W2-A（Room）負責。
 - **判斷分兩段**，都在 §7 第 5 步之前：
   1. W2-A 設計定案時，紙上判斷：設計寫明改字後寫入整段、存檔並在啟動時寫回、自動學詞的處置，以及在動工前提一選定的路徑上怎麼讓學到的詞成為預設輸出。缺任何一項就不成立。
@@ -128,5 +128,5 @@
 - libchewing-data v2026.3.22（commit `c44e81aef24b06f1509f19e1be54c99812d0c43f`）：`dict/chewing/tsi.csv`（比對基準）
 - libchewing v0.12.0（commit `05ae6bcb9309c466a1b32d69c146bc583be04747`）：`capi/src/io.rs`（`chewing_new3`）、`src/dictionary/layered.rs`（多字典合併）、`src/conversion/chewing.rs`（評分、詞長先驗、`max_phrases_count` 與最短路徑）、`tools/src/init_database.rs`（建字典工具的輸入格式）
 - CC BY-SA 4.0：<https://creativecommons.org/licenses/by-sa/4.0/legalcode>；CC BY-ND 3.0 臺灣：<https://creativecommons.org/licenses/by-nd/3.0/tw/legalcode>
-- [REBUILD-PLAN-SoloEdition](../REBUILD-PLAN-SoloEdition-20260530-1325.md)（APK ≤ 12 MB，不含 split data）
+- [REBUILD-PLAN-SoloEdition](../REBUILD-PLAN-SoloEdition-20260530-1325.md)（APK $`\le 12`$ MB，不含 split data）
 - 善解 README：<https://github.com/Nanako0129/BopoMola/blob/b310201fa2c3395e9a5d63eb7ac32b8faf3c872b/README.md>（授權、採用說明、dev302 正確率、記憶體數字）
