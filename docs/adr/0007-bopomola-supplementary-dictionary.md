@@ -1,7 +1,7 @@
 # ADR-0007：在 libchewing 內建詞庫之上，加掛一份由善解輸入法詞庫轉出的補充字典
 
 - 日期：2026-12-07
-- 狀態：Proposed。owner 裁決、而且 Decision 的第一條「動工前提」成立之前，不開任何實作 PR（第二條「動工前提之二」只卡接上 decoder，見 Decision）。依 `docs/adr/README.md` 的流程，本 ADR 要等裁決後改成 Accepted（或 Rejected）才合併。
+- 狀態：Accepted（2026-12-10 owner 裁決）。Accepted 的是方向與決策規則，不是啟用：Decision 的第一條「動工前提」成立之前，不開任何實作 PR（第二條「動工前提之二」只卡接上 decoder）；要不要啟用，另由 owner 依評測報告裁決（Decision 第 7 點）。依 `docs/adr/README.md`，Accepted 後本檔內容不再修改，開放問題的答案記在 IMPROVEMENT_PLAN §9 或新的 ADR。
 - 提議者：Bruce
 - 相關：[ADR-0001](0001-libchewing-decoder-backend.md)（decoder 用 libchewing；本 ADR 不改這個決定）、[ADR-0006](0006-libchewing-rust-build-pipeline.md)（libchewing v0.12.0 建置管線與字典取得方式，已隨 PR #8 進 main）、[ADR-0005](0005-no-cloud-sync-v1.md)（v1 零網路，所以字典只能隨 APK 內附）
 - 轉檔與校準流程：[IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md](../IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md)

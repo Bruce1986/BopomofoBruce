@@ -1,7 +1,7 @@
 # IMPROVEMENT_PLAN：善解補充字典的轉檔與詞頻校準流程
 
 - 日期：2026-12-07 05:44（UTC+8）
-- 對應決策：[ADR-0007](adr/0007-bopomola-supplementary-dictionary.md)（Proposed）
+- 對應決策：[ADR-0007](adr/0007-bopomola-supplementary-dictionary.md)（Accepted，2026-12-10）
 - 狀態：草稿。本文件只寫流程與門檻，**還沒有任何程式碼或字典檔**。
 
 ## 目錄
