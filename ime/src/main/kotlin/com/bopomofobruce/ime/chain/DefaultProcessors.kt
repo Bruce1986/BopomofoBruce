@@ -194,6 +194,9 @@ internal class DirectInputProcessor(
         // Shift 放到 decoder.commit 之後才用掉：commit 拋例外時 Shift 仍保留，重按同一鍵還是大寫。
         val shifted = action is KeyAction.Character && shift.consume()
         return ProcessResult.TextCommit(
+            // Kotlin 的 String.uppercase()（無參數）固定用 Locale.ROOT，不受系統語系影響
+            // （土耳其語系下 'i' 仍轉成 'I'）；與已棄用、會跟系統語系走的 toUpperCase() 不同。
+            // 測試 `shift uppercase ignores the default locale` 釘住此行為。
             prefix + (if (shifted) text.uppercase() else text),
             InputState.EMPTY,
         )

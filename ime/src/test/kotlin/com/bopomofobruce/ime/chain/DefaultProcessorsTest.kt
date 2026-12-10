@@ -185,6 +185,19 @@ class DefaultProcessorsTest {
     }
 
     @Test
+    fun `shift uppercase ignores the default locale`() {
+        val saved = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr-TR"))
+        try {
+            val c = chain()
+            c.press(KeyAction.Shift, KeyAction.Character('i'))
+            assertEquals("I", context.getCommittedText()) // 跟系統語系走會變成 'İ'（U+0130）
+        } finally {
+            java.util.Locale.setDefault(saved)
+        }
+    }
+
+    @Test
     fun `shift while composing keeps composing and uppercases the next character`() {
         val c = chain()
         c.type("ㄋㄧˇ")
