@@ -141,6 +141,7 @@ $$
 \text{freq} = \operatorname{clamp}\left(\operatorname{round}\left(\mathrm{CAP}_{\text{pack}} \times 10^{\gamma_{\text{pack}} (s - s_{\max})}\right),\ 1,\ \mathrm{CAP}_{\text{pack}}\right)
 $$
 
+- $`s`$：該詞在善解詞包裡的分數（$`\log_{10}`$ 機率）；$`s_{\max}`$：同一詞包裡的最高分。
 - $`\mathrm{CAP}_{\text{pack}}`$：詞包內最高分的詞拿到的詞頻，也是上限。
 - $`\gamma_{\text{pack}}`$：斜率。1 代表保留善解原本的機率比例，小於 1 代表把分級之間的差距壓小。
 - 起始值：$`\mathrm{CAP} = 321`$、$`\gamma = 1`$。321 是 `tsi.csv` 詞頻的第 90 百分位，意思是詞包裡最常用的詞，與 `tsi.csv` 前 10% 的詞同級。這只是搜尋起點，不代表比較保守：`tsi.csv` 的中位數只有 10。
@@ -169,7 +170,7 @@ host 端測試（不經 JNI 與 Android），對兩種字典組合輸入同一�
 
 評測一律用整句介面，原因見 ADR-0007 Context 第 5 點：App 目前的 `bpmf_input()` 只讀最後一個音節的候選窗，補充詞在那條路徑上出不來，量了也沒有意義。動工前提成立後，若 App 的路徑不是整句轉換（例如改成從詞首列出多音節候選），要再補一套貼近該路徑的量法。
 
-- **整句介面**：用 libchewing 的 C API，以和 `bpmf_init()` 相同的參數建 context（`chewing_new3(資料目錄, NULL, 字典清單, …)`，不帶使用者字典），共用同一個 context，每句開始前呼叫 `chewing_Reset()`，逐鍵輸入整句讀音後讀 `chewing_buffer_String()`。不每句新建，是因為碰撞差異測試有一萬多句，每句重新載入字典太慢。回歸集是結果與原句完全相同才算對；碰撞差異測試則只比較兩組輸出是否相同。libchewing 只在送出（commit）時自動學詞（`src/editor/mod.rs`），評測不送出、不帶使用者字典，所以預期不會學到前面的句子。這個預期要有守門：每次評測另抽一批句子（至少 50 句，含回歸集與碰撞差異測試各一部分）、每句用新建的 context 重跑，輸出必須與共用 context 的結果完全相同，不同就停、評測作廢。建 context 前先檢查資料目錄的 `word.dat`、`tsi.dat` 可讀，而且 SHA-256 等於 `fetch_chewing_data.sh` 釘住的期望值，不符就停，兩個雜湊寫進評測報告：libchewing 缺 `tsi.dat` 只記一行 log，兩檔都缺時會退回內建的 mini 字典（`src/dictionary/loader.rs`、`src/editor/mod.rs`），評測會照樣跑完，結果卻不能代表 App。
+- **整句介面**：用 libchewing 的 C API，以和 `bpmf_init()` 相同的參數建 context（`chewing_new3(資料目錄, NULL, 字典清單, NULL, NULL)`，與 `bpmf_wrapper.c` 相同：不帶使用者字典、不掛 logger），共用同一個 context，每句開始前呼叫 `chewing_Reset()`，逐鍵輸入整句讀音後讀 `chewing_buffer_String()`。不每句新建，是因為碰撞差異測試有一萬多句，每句重新載入字典太慢。回歸集是結果與原句完全相同才算對；碰撞差異測試則只比較兩組輸出是否相同。libchewing 只在送出（commit）時自動學詞（`src/editor/mod.rs`），評測不送出、不帶使用者字典，所以預期不會學到前面的句子。這個預期要有守門：每次評測另抽一批句子（至少 50 句，含回歸集與碰撞差異測試各一部分）、每句用新建的 context 重跑，輸出必須與共用 context 的結果完全相同，不同就停、評測作廢。建 context 前先檢查資料目錄的 `word.dat`、`tsi.dat` 可讀，而且 SHA-256 等於 `fetch_chewing_data.sh` 釘住的期望值，不符就停，兩個雜湊寫進評測報告：libchewing 缺 `tsi.dat` 只記一行 log，兩檔都缺時會退回內建的 mini 字典（`src/dictionary/loader.rs`、`src/editor/mod.rs`），評測會照樣跑完，結果卻不能代表 App。
 
 最長的評測句 32 字，低於 libchewing 預設的自動送出門檻 39 字（`src/editor/mod.rs` 的 `auto_commit_threshold`），整句不會中途被送出。每換一組參數要跑多久，未實測。
 
