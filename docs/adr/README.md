@@ -28,7 +28,7 @@ ADR（Architectural Decision Record）的目的：把「當下為什麼這樣選
 - [ADR-0004](0004-no-hilt-manual-di.md) — 手動 DI，不引入 Hilt
 - [ADR-0005](0005-no-cloud-sync-v1.md) — v1 不做雲端同步
 - [ADR-0006](0006-libchewing-rust-build-pipeline.md) — libchewing 建置管線改為 CMake + Corrosion（cargo cross-compile），字典改下載 upstream 預建資料包
-- [ADR-0007](0007-bopomola-supplementary-dictionary.md) — 在 libchewing 內建詞庫之上加掛善解補充字典（方向與決策規則；動工與啟用另有前提）
+- [ADR-0007](0007-bopomola-supplementary-dictionary.md) — 在 libchewing 內建詞庫之上加掛善解補充字典（方向與決策規則；動工與啟用另有前提）。後果段「週／周等其他字形異體不比照」那句裡關於週／周的部分已由 2026-12-11 owner 裁決改為比照台／臺（其他字形異體仍不比照），見 [IMPROVEMENT_PLAN §9](../IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md#9-尚未查證或待決的事)，這一點以計畫為準
 
 ---
 
