@@ -9,8 +9,9 @@ package com.bopomofobruce.common.text
  * - 聲調放在音節 **後面**：二聲 U+02CA ˊ、三聲 U+02C7 ˇ、四聲 U+02CB ˋ、輕聲 U+02D9 ˙。
  * - 一聲不標，以 ASCII 空白 U+0020 結束音節（大千配列的空白鍵＝一聲鍵）；字串最後一個一聲音節可省略空白。
  *
- * 出處：`bpmf.h` 在 W1-A 分支 `feat/w1a-decoder-native` 的 `decoder-native/cmake/include/bpmf.h`，下文引用的
- * `word.csv` 在同分支 libchewing submodule 的 `data/dict/chewing/word.csv`；W1-A 合併前 main 上都找不到。
+ * 出處：`bpmf.h` 在 `decoder-native/cmake/include/bpmf.h`；下文引用的 `word.csv` 在 libchewing submodule
+ * （`decoder-native/cmake/libchewing`）底下再一層的 `data` submodule（chewing/libchewing-data），路徑
+ * `data/dict/chewing/word.csv`。兩層 submodule 都要先抓下來才看得到。
  *
  * 刻意未處理、待 owner 裁決（動手前先問）：中點（· ‧ ・）當輕聲、輕聲前置（`˙ㄇㄚ`）、字源相近的漢字（丫／幺／又）、零寬字元（U+200B 等）。這些字元目前 [normalize]
  * 原樣保留；中點、字源相近的漢字、零寬字元讓 [isValidSequence] 回 `false`，但輕聲前置只有 `˙` 在開頭、空白或聲調後才回
