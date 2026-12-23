@@ -7,7 +7,7 @@ package com.bopomofobruce.decoder
  * library 就能測。語意照 `bpmf.h`：
  * - [init] 失敗回 `0L`。
  * - [input] 回傳 `bpmf_input()` 的 `'\n'` 串接字串原始 bytes（標準 UTF-8）；0 個候選時為空陣列。
- * - [commit] 的 index 對應最近一次 [input] 的順序，越界是 no-op。
+ * - [commit] 的 index 對應最近一次 [input] 的順序，越界是 no-op；同一次 [input] 的結果只接受一次 [commit]。
  * - [free] 每個非 0 handle 只能呼叫一次（`bpmf_free` 不防 double free）。
  */
 internal interface BpmfNative {

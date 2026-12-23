@@ -23,6 +23,8 @@ import java.io.Closeable
 class ChewingZhuyinDecoder internal constructor(private val native: BpmfNative, dataPath: String) :
     ZhuyinDecoder, Closeable {
 
+    // 不標 @Volatile：呼叫都在同一個 dispatcher 上 serialise 時，前後兩個工作之間已有可見性保證；違反契約而並行時
+    // 它也擋不住 use-after-free（input 讀完 handle、進了 native 之後，close 照樣可以 free），只會讓人以為可以跨執行緒 close。
     private var handle: Long = native.init(dataPath)
 
     /** 最近一次 [input] 的候選，與各自在 `bpmf_input()` 結果裡的 index。 */

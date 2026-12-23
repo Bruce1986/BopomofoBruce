@@ -1,6 +1,6 @@
 # W2-A1 — `:decoder` JNI binding + `ChewingZhuyinDecoder`（2026-11-20）
 
-> 產生時間：2026-11-20（UTC+8）。疊在 `feat/w1a-decoder-native`（PR #8）上的 `feat/w2-decoder-jni`。
+> 產生時間：2026-11-20（UTC+8）。分支 `feat/w2-decoder-jni`；原本疊在 PR #8 上，#8 已於 2026-12-07 以 squash 合進 main，2026-12-24 併入 main。
 > 只含 JNI 與 `ZhuyinDecoder` 實作；Room 個人字典與候選合併是另一包（W2-A2）。
 
 ## 做了什麼
@@ -29,9 +29,12 @@
   50 輪 init／input／commit／free，`detect_leaks=1` 無錯；`ㄋㄧˇㄏㄠˇ` → `好 郝 㚼 㝀`；`ㄏㄠˇx`、modified UTF-8 的 U+0000
   （`C0 80`）與 U+20000 都回 0 bytes；`libbpmf.so` 不存在、或只匯出 `bpmf_init` 時 `JNI_OnLoad` 回 `JNI_ERR`。
 - 對 glue 的 12 個單點突變，harness 殺掉 5 個（拿掉兩處 `ReleaseStringUTFChars`、init 不擋 NULL、只複製 1 byte、不呼叫
-  `bpmf_free`）。存活 7 個：`count > 0`、dlopen NULL、負 index 三道是冗餘防禦；不檢查 `p_init`、不檢查 `p_free` 兩個要
+  `bpmf_free`）。存活 7 個：`count > 0`、dlopen NULL、負 index 三道是冗餘防禦（負 index 在 2026-12-24 的 stub harness 已測得到，見下一點）；不檢查 `p_init`、不檢查 `p_free` 兩個要
   「只缺一個符號」的 stub 才測得到；commit 丟掉 index 0 在 `bpmf.h` 的 API 上觀察不到；多複製結尾 NUL（最後一個候選帶 `\u0000`）只有裝置測試的
   控制字元斷言守，尚未在實機跑過。
+- 2026-12-24：`commit` 多擋 handle 0（`bpmf.h` 沒有承諾 `bpmf_commit` 可收 NULL；目前的實作會自己擋，所以對外行為不變）。
+  用只記錄呼叫的假 `libbpmf.so` 在主機上跑：handle 0、負 index 都沒有轉呼叫，合法輸入照轉；拿掉 handle 檢查後對應那條變紅。
+  harness 一樣不在 repo。
 
 ## 未驗證／已知缺口
 

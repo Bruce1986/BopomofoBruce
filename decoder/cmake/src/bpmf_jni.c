@@ -78,7 +78,9 @@ JNIEXPORT void JNICALL Java_com_bopomofobruce_decoder_JniBpmfNative_commit(
     JNIEnv* env, jobject thiz, jlong handle, jint index) {
     (void)env;
     (void)thiz;
-    if (index >= 0) { /* bpmf_commit 也會拒絕，但不讓負數經 size_t 轉型繞回來。 */
+    /* bpmf.h 對 input／free 寫明可收 NULL handle，對 commit 沒有寫，所以在這裡擋；負 index bpmf_commit 也會拒絕，
+     * 但不讓負數經 size_t 轉型繞回來。 */
+    if (handle != 0 && index >= 0) {
         p_commit((void*)(intptr_t)handle, (size_t)index);
     }
 }
