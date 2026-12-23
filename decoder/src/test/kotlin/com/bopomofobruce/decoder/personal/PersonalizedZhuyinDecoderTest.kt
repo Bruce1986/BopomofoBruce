@@ -109,6 +109,14 @@ class PersonalizedZhuyinDecoderTest {
     }
 
     @Test
+    fun `a candidate rebuilt by the caller is still recognised by its text`() {
+        val offered = decoder.input("ㄊㄚ").single { it.text == "她" }
+        decoder.commit(offered.copy(score = 0f, source = SYMBOL))
+        assertEquals(listOf(Candidate("她", 0.5f, PRIMARY)), primary.committed)
+        assertEquals(listOf("她", "他", "它"), textsFor("ㄊㄚ"))
+    }
+
+    @Test
     fun `a failing dictionary is reported and typing goes on`() {
         val broken = IllegalStateException("disk full")
         val failing = PersonalizedZhuyinDecoder(primary, ThrowingDictionary(broken), errors::add)

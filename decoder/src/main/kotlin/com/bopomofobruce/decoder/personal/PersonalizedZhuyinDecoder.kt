@@ -27,25 +27,30 @@ class PersonalizedZhuyinDecoder(
 
     private var lastReading: ZhuyinReading? = null
 
-    /** 最近一次 [input] 回傳的候選，對應到 [primary] 的原候選；只有個人字典才有的詞對應 null。 */
-    private var lastCandidates: Map<Candidate, Candidate?> = emptyMap()
+    /**
+     * 最近一次 [input] 回傳的候選文字，對應到 [primary] 的原候選；只有個人字典才有的詞對應 null。
+     *
+     * 用文字當鍵：同一次回傳裡文字不重複，而呼叫端交回來的 [Candidate] 可能是重建過的（分數是浮點數），整個物件比對會漏掉。
+     */
+    private var lastCandidates: Map<String, Candidate?> = emptyMap()
 
     override fun input(buffer: String): List<Candidate> {
         val primaryByText = primary.input(buffer).associateByFirst { it.text }
         val reading = ZhuyinReading.parse(buffer)
-        val personalWords = reading?.let(::findOrReport).orEmpty()
 
-        val merged = LinkedHashMap<Candidate, Candidate?>()
-        for (word in LinkedHashSet(personalWords) + primaryByText.keys) {
-            val original = primaryByText[word]
-            val source =
-                if (original == null || word in personalWords) CandidateSource.PERSONAL
-                else original.source
-            merged[Candidate(word, 1f / (merged.size + 1), source)] = original
+        val originals = LinkedHashMap<String, Candidate?>()
+        val merged = ArrayList<Candidate>()
+        fun add(word: String, source: CandidateSource) {
+            if (word in originals) return
+            originals[word] = primaryByText[word]
+            merged.add(Candidate(word, 1f / (merged.size + 1), source))
         }
+        reading?.let(::findOrReport)?.forEach { add(it, CandidateSource.PERSONAL) }
+        primaryByText.values.forEach { add(it.text, it.source) }
+
         lastReading = reading
-        lastCandidates = merged
-        return merged.keys.toList()
+        lastCandidates = originals
+        return merged
     }
 
     /**
@@ -54,8 +59,8 @@ class PersonalizedZhuyinDecoder(
      * 只轉告、不學習的兩種情況：buffer 解析不出讀音；候選的字數和讀音的音節數不同。
      */
     override fun commit(candidate: Candidate) {
-        if (candidate !in lastCandidates) return
-        lastCandidates[candidate]?.let(primary::commit)
+        if (candidate.text !in lastCandidates) return
+        lastCandidates[candidate.text]?.let(primary::commit)
         val reading = lastReading ?: return
         // primary 目前可能只給最後一個音節的候選（bpmf.h）；字數和音節數對不上就不是整段讀音的詞，學了之後會一直排在第一。
         if (candidate.text.codePointCount(0, candidate.text.length) != reading.syllableCount) return

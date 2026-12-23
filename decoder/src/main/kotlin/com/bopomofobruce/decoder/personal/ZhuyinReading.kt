@@ -42,7 +42,7 @@ value class ZhuyinReading private constructor(val key: String) {
         var medial = ""
         var rhyme = ""
 
-        fun isEmpty() = (initial + medial + rhyme).isEmpty()
+        fun isEmpty() = initial.isEmpty() && medial.isEmpty() && rhyme.isEmpty()
 
         fun finish(tone: String): String {
             val syllable = initial + medial + rhyme + tone
