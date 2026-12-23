@@ -5,7 +5,6 @@ import com.bopomofobruce.common.CandidateSource.PERSONAL
 import com.bopomofobruce.common.CandidateSource.PRIMARY
 import com.bopomofobruce.common.CandidateSource.SYMBOL
 import com.bopomofobruce.common.ZhuyinDecoder
-import java.io.IOException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -82,6 +81,13 @@ class PersonalizedZhuyinDecoderTest {
     }
 
     @Test
+    fun `a candidate of an unparsable buffer still reaches the primary`() {
+        choose("ㄋㄧˇˇㄏㄠˇ", "郝")
+        assertEquals(listOf("郝"), primary.committed.map { it.text })
+        assertEquals(listOf("好", "郝"), textsFor("ㄋㄧˇˇㄏㄠˇ"))
+    }
+
+    @Test
     fun `a character outside the BMP counts as one syllable`() {
         choose("ㄍㄤˋ", "𠠵")
         assertEquals(listOf("𠠵", "槓"), textsFor("ㄍㄤˋ"))
@@ -104,7 +110,7 @@ class PersonalizedZhuyinDecoderTest {
 
     @Test
     fun `a failing dictionary is reported and typing goes on`() {
-        val broken = IOException("disk full")
+        val broken = IllegalStateException("disk full")
         val failing = PersonalizedZhuyinDecoder(primary, ThrowingDictionary(broken), errors::add)
         val result = failing.input("ㄊㄚ")
         assertEquals(listOf("他", "她", "它"), result.map { it.text })
@@ -134,7 +140,8 @@ class PersonalizedZhuyinDecoderTest {
                         Candidate("她", 0.5f, PRIMARY),
                         Candidate("它", 0.25f, SYMBOL),
                     )
-                "ㄋㄧˇㄏㄠˇ" -> listOf(Candidate("好", 1f, PRIMARY), Candidate("郝", 0.5f, PRIMARY))
+                "ㄋㄧˇㄏㄠˇ",
+                "ㄋㄧˇˇㄏㄠˇ" -> listOf(Candidate("好", 1f, PRIMARY), Candidate("郝", 0.5f, PRIMARY))
                 "ㄍㄤˋ" -> listOf(Candidate("槓", 1f, PRIMARY), Candidate("𠠵", 0.5f, PRIMARY))
                 "ㄔㄨㄥˊ" ->
                     listOf(

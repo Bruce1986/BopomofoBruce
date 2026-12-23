@@ -58,6 +58,27 @@ class RoomPersonalDictionaryTest {
     }
 
     @Test
+    fun latestChoiceBeatsAMoreFrequentOneInTheSameMillisecond() {
+        repeat(3) { dictionary.record(ta, "她") }
+        dictionary.record(ta, "他")
+        assertEquals(listOf("他", "她"), dictionary.find(ta))
+    }
+
+    @Test
+    fun theSameWordUnderTwoReadingsIsKeptApart() {
+        val chong = ZhuyinReading.parse("ㄔㄨㄥˊ")!!
+        val zhong = ZhuyinReading.parse("ㄓㄨㄥˋ")!!
+        dictionary.record(chong, "重")
+        repeat(3) { dictionary.record(zhong, "重") }
+        dictionary.record(chong, "重")
+        assertEquals(2, database.dao().find(chong.key).single().freq)
+        assertEquals(3, database.dao().find(zhong.key).single().freq)
+        dictionary.delete(chong, "重")
+        assertEquals(emptyList<String>(), dictionary.find(chong))
+        assertEquals(listOf("重"), dictionary.find(zhong))
+    }
+
+    @Test
     fun deleteRemovesOneWordOfOneReading() {
         dictionary.record(ta, "她")
         dictionary.record(ta, "他")

@@ -21,9 +21,7 @@ internal data class PersonalDictEntry(
 
 @Dao
 internal interface PersonalDictDao {
-    @Query(
-        "SELECT * FROM personal_dict WHERE zhuyin = :zhuyin ORDER BY last_used_at DESC, freq DESC, word"
-    )
+    @Query("SELECT * FROM personal_dict WHERE zhuyin = :zhuyin ORDER BY last_used_at DESC")
     fun find(zhuyin: String): List<PersonalDictEntry>
 
     /**

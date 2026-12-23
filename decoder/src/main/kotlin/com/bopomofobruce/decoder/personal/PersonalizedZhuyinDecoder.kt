@@ -14,7 +14,7 @@ import com.bopomofobruce.common.ZhuyinDecoder
  *
  * [onDictionaryError]：字典讀寫失敗（例如磁碟滿）時呼叫，然後當作沒有個人字典繼續。不往外拋，因為 `:ime` 是先 [commit] 再上屏，拋出去使用者就打不了字。
  *
- * 每次 [commit] 都會寫進磁碟，目前沒有「這一欄不要學習」的開關。`:ime` 接上之前要補：密碼欄位與帶 `IME_FLAG_NO_PERSONALIZED_LEARNING`
+ * 學習時會寫進磁碟，目前沒有「這一欄不要學習」的開關。`:ime` 接上之前要補：密碼欄位與帶 `IME_FLAG_NO_PERSONALIZED_LEARNING`
  * 的欄位（例如瀏覽器無痕模式）不可以留下紀錄。
  *
  * 執行緒規則同 [ZhuyinDecoder]。不負責關閉 [primary]。
@@ -48,7 +48,11 @@ class PersonalizedZhuyinDecoder(
         return merged.keys.toList()
     }
 
-    /** 學習並轉告 [primary]。不是最近一次 [input] 回傳的候選時不做事。 */
+    /**
+     * 轉告 [primary] 並學習。不是最近一次 [input] 回傳的候選時不做事。
+     *
+     * 只轉告、不學習的兩種情況：buffer 解析不出讀音；候選的字數和讀音的音節數不同。
+     */
     override fun commit(candidate: Candidate) {
         if (candidate !in lastCandidates) return
         lastCandidates[candidate]?.let(primary::commit)
