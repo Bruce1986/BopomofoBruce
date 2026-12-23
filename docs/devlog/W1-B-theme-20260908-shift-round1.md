@@ -437,7 +437,7 @@ L(#FF0000) = 0.2126   L(#00FF00) = 0.7152   L(#0000FF) = 0.0722   L(#FFFFFF) = 1
 - `1e-9` 恰當（最小真突變位移 2.8e-4、浮點雜訊上界 2.7e-16，兩側各留五個數量級），但缺推導，
   且**不可為了與 `5e-4` 風格一致而放寬**——放到 1e-4 以上，門檻縮小那一類就靜默失守。已補註。
 - `5e-4` 那段的依據引錯：IEEE-754 **並未**要求 `pow` 正確捨入，正確依據是 JLS 對
-  `Math.pow` 的「誤差 ≤ 1 ulp」（逐位元一致要 `StrictMath`）——而同 repo 的
+  `Math.pow` 的「誤差 $\le 1$ ulp」（逐位元一致要 `StrictMath`）——而同 repo 的
   `BuiltInThemesContrastTest` 寫的正是「JLS 不保證跨 JVM 逐位元一致」，兩處方向相反。已統一。
 - 測試名 `the linear segment below the gamma threshold is pinned` 只描述了一半（`#0B0B0B`
   釘的是門檻**上方**）。已改成 `the gamma threshold boundary is pinned from both sides`。
@@ -531,7 +531,7 @@ owner 對兩項 W1-B 的待裁決事項給了決定，本節記錄實作與驗�
 | 項目 | 現況 |
 |---|---|
 | 實體裝置 | **已連線**：`ASUS_AI2302`（Zenfone 10），Android 15 / **API 35** |
-| Material You 支援 | ✓ API 35 ≥ 31，**動態取色路徑在這台上是真的會走到的** |
+| Material You 支援 | ✓ API 35（ $\ge 31$ ），**動態取色路徑在這台上是真的會走到的** |
 | `:theme` 的 instrumentation runner | **已宣告**：`testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"` |
 | version catalog | 已有 `androidx-test-ext-junit`、`androidx-test-runner`、`androidx-test-espresso-core`，甚至 `de.mannodermaus.junit5:android-test-runner`（androidTest 的 JUnit 5 支援） |
 | `adb` | `$ANDROID_HOME/platform-tools/adb`，裝置已授權 |
@@ -858,7 +858,7 @@ Light `keyFill` 改成 `#FEFEFE`（色值不設絕對快照是刻意的）；亮
     另外「與 `BuiltInThemes` 的 1.84 是同一個數字只是巧合」也不對：選到的色值 `#4A4458` 確實相同，是背景不同才讓數字不同。
 - 🟡 **測試碼的 13 處敘述**（都只改文字）：
   - `ContrastFormulaKnownValuesTest`：黑白那條對「三個權重改掉」並非全綠（值改掉會紅，只有互相對調才綠）；class KDoc 的
-    「除了黑白之外全部是反算」與後補的權重測試矛盾；容差論證引用的 `pow` 值是另一條測試的；「JLS 規定 `pow` 誤差 ≤ 1 ulp」
+    「除了黑白之外全部是反算」與後補的權重測試矛盾；容差論證引用的 `pow` 值是另一條測試的；「JLS 規定 `pow` 誤差 $\le 1$ ulp」
     出處寫錯（是 `java.lang.Math` 的 Javadoc，`BuiltInThemesContrastTest` 同一個錯）；R↔B 對調的紅燈條數是舊快照。
   - `BuiltInThemesContrastTest`：把 `candidateHighlight` 的舊色 `#4A4458` 說成 `keyAccent` 的舊值（應是 `#4F378B`）；
     「R−2、G−1」漏了 B−2（照字面改不會翻紅）；「與 `candidateHighlight` 同源地無法三全其美」停在已被推翻的狀態；
@@ -1059,3 +1059,6 @@ Light `keyFill` 改成 `#FEFEFE`（色值不設絕對快照是刻意的）；亮
 
 不採納的三條，理由寫在程式碼註解：動態取色的預覽不注入 `sdkInt`（`ThemePreviews.kt`）、候選角色清單維持「先列再 map」（`MaterialYouTheme.kt`）、
 `4.5` 門檻不加容差（`BuiltInThemesContrastTest` 的 class KDoc；原本那段「換 JVM 可能翻紅」的說法高估了浮點差異，一併更正）。
+
+獨立複審（同日）補正兩處 KDoc：`from` 改成會接 `Resources.NotFoundException` 之後，`sdkInt` 注入版本「會在執行期崩潰」與動態取色預覽「只會讓 render 失敗」
+這兩句已不成立——缺資源時是退回固定色盤。動態取色預覽因此可能悄悄顯示 Light 色盤，已寫進它的 KDoc。產品行為 0 改動。

@@ -116,6 +116,7 @@
   實機上由 SystemUI 桌布取色服務於執行期寫入，Layoutlib 沙盒是否模擬依版本而異
   ——所以它可能顏色不準，也可能直接 render 失敗，兩種都沒被排除。刻意不在 preview
   裡加 try/catch 掩蓋（那是為推測中的失敗加防禦碼），改為誠實記載未驗證。
+  （2026-12-24 後 `from` 本身會接 `Resources.NotFoundException`，所以多了第三種可能：缺資源而退回 Light 色盤，見該 preview 的 KDoc。）
 - **B15**：`MaterialYouTheme` 原本是普通 class，`from()` 每次 `new`，相同輸入
   兩次呼叫不相等；`LightTheme`/`DarkTheme` 卻是 `object`（天然單例、相等）。已
   改成 `data class`（配 `@ConsistentCopyVisibility` 消除 Kotlin 對「非 public
@@ -154,7 +155,7 @@
 
   **深色主題的取捨（重要，非疏漏）**：Dark 的兩個門檻**數學上無法同時滿足**——
   background 近黑（相對亮度 0.0113）、candidateText 近白（0.7633），高亮色要對
-  background 達 3:1 需要亮度 >= 0.1339，要讓白字達 AA 4.5:1 需要亮度 <= 0.1307，
+  background 達 3:1 需要亮度 $L \ge 0.1339$ ，要讓白字達 AA 4.5:1 需要 $L \le 0.1307$ ，
   可行區間為空。根因是 `KeyboardColors` 沒有「高亮候選專用文字色」（M3 的
   `onSecondaryContainer`），contracts-v1 已凍結。**選擇文字可讀性優先**：高亮的作用
   是指示選中，`:ime` 還能用邊框/底線補強；候選字看不清楚沒有替代方案。最終取

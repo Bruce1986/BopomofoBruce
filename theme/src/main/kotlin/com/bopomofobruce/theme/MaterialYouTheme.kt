@@ -80,7 +80,7 @@ private constructor(override val id: String, val styleSheet: StyleSheet) : Keybo
 
         /**
          * 測試與退化路徑 `@Preview` 用的 SDK 注入版本。**不要在正式程式碼呼叫**——傳入與裝置實際 API 等級不符的 [sdkInt] 會讓 `< 31` 的裝置走進
-         * `@RequiresApi(S)` 的動態取色路徑而在執行期崩潰。
+         * `@RequiresApi(S)` 的動態取色路徑：那裡沒有動態色資源，只會繞一圈退回固定色盤，還留下一行誤導人的「缺資源」log。
          */
         @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
         internal fun from(context: Context, darkMode: Boolean, sdkInt: Int): MaterialYouTheme {
