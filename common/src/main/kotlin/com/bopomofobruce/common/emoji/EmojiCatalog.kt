@@ -135,5 +135,6 @@ object EmojiCatalog {
                 ),
         )
 
-    private fun parse(table: String): List<String> = table.trim().split(Regex("\\s+"))
+    private fun parse(table: String): List<String> =
+        table.split(Regex("\\s+")).filter { it.isNotEmpty() }
 }
