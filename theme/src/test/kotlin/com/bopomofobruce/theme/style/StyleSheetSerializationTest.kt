@@ -4,6 +4,7 @@ import com.bopomofobruce.common.KeyboardColors
 import com.bopomofobruce.common.KeyboardDimens
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
@@ -88,9 +89,10 @@ class StyleSheetSerializationTest {
 
         assertEquals(original, decoded)
         // wire format 應該重用 :common 的 hex 慣例，而不是另立一套數字格式。
-        assert(encoded.contains("\"background\":\"0xFF1E1E1E")) {
-            "expected hex-string ARGB in encoded StyleSheet, got: $encoded"
-        }
+        assertTrue(
+            encoded.contains("\"background\":\"0xFF1E1E1E"),
+            "expected hex-string ARGB in encoded StyleSheet, got: $encoded",
+        )
     }
 
     @Test

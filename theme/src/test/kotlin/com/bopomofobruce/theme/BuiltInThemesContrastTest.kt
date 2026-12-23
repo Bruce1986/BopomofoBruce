@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test
  * `background` ≥3:1」**一度被判定為數學上互斥**，2026-09-08 實測推翻： 那只在 `candidateText` 維持 M3 的 #E6E1E5 時成立（差
  * 0.0032）。`candidateText` 改純白後兩條 門檻同時成立，本檔的候選高亮門檻因此回到規範值 **3.0**。推導見 [DarkTheme] 的註解。
  *
- * **給日後調色的人：這裡有兩處餘裕極薄，紅了不一定是真的退步。**（2026-09-08 深審實測）
+ * **給日後調色的人：這裡有兩處餘裕極薄，很小的改色就會翻紅。**（2026-09-08 深審實測）
  * - `DarkTheme` 的 `keyAccent` 對 `background` 現值 2.9485、門檻 2.9，**餘裕只有 0.0485**。 ⚠️
  *   **這一半還沒解決**：`keyAccent` 配的是 `keyText`（仍是 M3 的 #E6E1E5，本次未動）， 所以它的亮度上限仍是 0.1307、仍達不到 1.4.11 的
  *   3.0。若日後把 `keyText` 也提到純白， `keyAccent` 同樣會有解（例如 #767676：白字 4.54、對 background 3.77、對 keyFill
@@ -26,9 +26,8 @@ import org.junit.jupiter.api.Test
  *   美術微調都可能弄紅 CI。
  * - `DarkTheme` 的 `keyText/keyAccent` 是 **4.500011**，貼著 4.5 門檻到百萬分之幾。
  *   （`candidateText/candidateHighlight` 一度也是 4.500039，但 2026-09-08 改成白字＋#6B6B6B 之後已經是
- *   5.3292，不再貼邊。）`kotlin.math.pow` 底層是 `java.lang.Math.pow`， 它的 API 規格（Javadoc）**不保證**跨 JVM
- *   廠商／版本／架構逐位元一致（`StrictMath` 才保證）。CI 固定的 ubuntu + Temurin 組合目前綠，但在別的 JDK 或架構上本機重跑若翻紅，**先確認是不是浮點差異
- *   而不是顏色真的退步**。
+ *   5.3292，不再貼邊。）餘裕約 1.1e-5，仍遠大於浮點差異：`Math.pow` 的規格容許跨 JVM 不逐位元一致，但誤差上限是 1 ulp， 換算到比值是 1e-15 等級。
+ *   所以斷言**不加容差**——換 JVM 或架構不會讓它翻紅，翻紅就是顏色或公式變了。
  *
  * `keyText/keyFill` 是一般鍵的字疊在一般鍵底色上，鍵盤上被讀最多次的畫素，門檻同樣是 AA 的 4.5 （G1：原本只鎖 3.0，Light 17.1:1／Dark 11.1:1
  * 的實測餘裕巨大，鬆門檻擋不住「keyFill 調到 3.x:1 仍全綠」的回歸）。`candidateText` 對 `background`（候選列上未被選中、也就是大多數候選字

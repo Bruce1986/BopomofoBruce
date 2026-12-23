@@ -20,7 +20,7 @@ private const val TAG = "PhotoBackgroundLayer"
  * 用 Coil 載入 [PhotoBackground.uri]，套上模糊、透明度、色調，鋪成鍵盤面板最底層背景。
  * - 模糊走 `Modifier.blur()`：這個 API 在 Android 12（API 31）以前（`< 31`）是 **no-op**——Compose 沒有軟體
  *   fallback，`RenderEffect` 是硬體合成才有的機制。本模組 `minSdk = 28`，所以只在 `Build.VERSION.SDK_INT >=
- *   Build.VERSION_CODES.S`（API 31）時才套用 `.blur()`；`< 31` 一律跳過模糊， 只疊 `.alpha()` 與
+ *   Build.VERSION_CODES.S`（API 31）、而且半徑大於 0 時才套用 `.blur()`；`< 31` 一律跳過模糊， 只疊 `.alpha()` 與
  *   [PhotoBackground.tint]（見下）當降級效果——不假裝有模糊。
  * - [PhotoBackground.tint] 用 `ColorFilter.tint(..., BlendMode.SrcAtop)` 疊加：`SrcAtop` 的合成結果是 「用 tint
  *   的 alpha 混合 tint 顏色與底圖」，**不是**「保留底圖亮度層次再上色」。tint 的 alpha 就是疊色強度本身—— 使用者從一般調色盤挑色時 alpha 常是
@@ -35,12 +35,6 @@ private const val TAG = "PhotoBackgroundLayer"
 fun PhotoBackgroundLayer(background: PhotoBackground, modifier: Modifier = Modifier) {
     val colorFilter =
         background.tint?.let { ColorFilter.tint(it.toComposeColor(), BlendMode.SrcAtop) }
-    val blurModifier =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Modifier.blur(background.blurRadiusDp.dp)
-        } else {
-            Modifier
-        }
     AsyncImage(
         model = background.uri,
         contentDescription = null,
@@ -54,9 +48,21 @@ fun PhotoBackgroundLayer(background: PhotoBackground, modifier: Modifier = Modif
             // 訊息帶不帶 uri **未查證**——不論哪種都可能帶出 uri，所以一律不傳。
             // 只記 scheme 與例外型別名稱；別拿 errorType 反推「是不是授權失效」，那個對應關係沒有驗證過。
             val scheme = background.uri.substringBefore(':', missingDelimiterValue = "")
-            val errorType = it.result.throwable::class.java.name
+            val errorType = it.result.throwable.javaClass.name
             Log.w(TAG, "Failed to load photo background (scheme=$scheme, error=$errorType)")
         },
-        modifier = modifier.fillMaxSize().alpha(background.opacity).then(blurModifier),
+        // alpha 不必另外判斷 1f：Compose 1.7.5 的 `Modifier.alpha(1f)` 直接回傳原本的 Modifier（反組譯所見）。
+        modifier =
+            modifier
+                .fillMaxSize()
+                .alpha(background.opacity)
+                .then(photoBlurModifier(background.blurRadiusDp, Build.VERSION.SDK_INT)),
     )
 }
+
+/**
+ * 真的要模糊時才回傳 `Modifier.blur`。半徑 0 不能交給它自己略過：預設的 edge treatment 會裁切，`Modifier.blur(0.dp)` 仍會建一個
+ * graphicsLayer（Compose 1.7.5 反組譯所見）。
+ */
+internal fun photoBlurModifier(radiusDp: Float, sdkInt: Int): Modifier =
+    if (sdkInt >= Build.VERSION_CODES.S && radiusDp > 0f) Modifier.blur(radiusDp.dp) else Modifier

@@ -3,24 +3,35 @@ package com.bopomofobruce.theme
 import android.content.Context
 import android.content.res.Resources
 import android.os.Build
+import android.util.Log
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import com.bopomofobruce.theme.color.contrastRatio
 import com.bopomofobruce.theme.color.toKeyboardUInt
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.parallel.Execution
+import org.junit.jupiter.api.parallel.ExecutionMode
 
 /**
  * `sdkInt < 31` 的退化分支驗到色盤內容（純 Kotlin 邏輯，不需要 Android runtime）。`>= 31` 分支有幾層：「正式入口會依 provider 分流」與「預設
- * provider 讀的是平台等級」（relaxed mock，stub 色盤）；「只換 id 與 colors」；以及依 resource id 餵色階 fixture 的四條——
+ * provider 讀的是平台等級」（relaxed mock，stub 色盤）；「只換 id 與 colors」；系統缺動態色資源時退回固定色盤；以及依 resource id 餵色階 fixture 的四條——
  * 角色映射與不撞色；選出的是過文字門檻者中分離度最好的；`keyAccent` 的參照色含 `keyFill`、候選清單沒被縮減；兩個呼叫處都沒有把文字門檻放寬到預設 4.5 以下（殘餘區間見該條
  * KDoc）。**真實桌布會產生什麼色值、對比度是否達標，仍未覆蓋**（這裡沒有 Robolectric、也沒有實機）— 見 devlog 與 [MaterialYouTheme] 上的 KDoc
  * 說明。
+ *
+ * `SAME_THREAD`：有幾條會暫時換掉全域的 [MaterialYouTheme.sdkIntProvider]，日後就算打開 JUnit 平行執行，本類別各條也不能同時跑。
+ * 別的測試類別不要讀寫它。
  */
+@Execution(ExecutionMode.SAME_THREAD)
 class MaterialYouThemeTest {
 
     // <31 的分支不會呼叫 context 上任何方法；>=31 的分支經由 dynamicLightColorScheme 去讀 context，
@@ -55,6 +66,44 @@ class MaterialYouThemeTest {
 
         assertEquals(DarkTheme.colors, theme.colors)
         assertEquals(DarkTheme.dimens, theme.dimens)
+    }
+
+    /** 系統缺動態色資源時不能讓鍵盤起不來：退回與 `< 31` 相同的色盤，並留一行 log。 */
+    @Test
+    fun `missing dynamic color resources fall back to the built-in palette`() {
+        val missing = mockk<Resources.NotFoundException>(relaxed = true)
+        val brokenContext = contextWhoseColorsThrow(missing)
+
+        mockkStatic(Log::class) {
+            every { Log.w(any<String>(), any<String>(), any()) } returns 0
+
+            for ((darkMode, builtIn) in listOf(false to LightTheme, true to DarkTheme)) {
+                val theme =
+                    MaterialYouTheme.from(brokenContext, darkMode, sdkInt = Build.VERSION_CODES.S)
+
+                assertEquals(builtIn.colors, theme.colors, "darkMode=$darkMode")
+                assertEquals(MaterialYouTheme.ID, theme.id)
+            }
+
+            verify(exactly = 2) { Log.w(any<String>(), any<String>(), missing) }
+        }
+    }
+
+    /** 只接 `Resources.NotFoundException`：接得更寬會把程式錯誤悄悄變成「主題怪怪的」。 */
+    @Test
+    fun `other failures while reading dynamic colors still propagate`() {
+        val bug = IllegalStateException("boom")
+
+        val thrown =
+            assertThrows<IllegalStateException> {
+                MaterialYouTheme.from(
+                    contextWhoseColorsThrow(bug),
+                    darkMode = false,
+                    sdkInt = Build.VERSION_CODES.S,
+                )
+            }
+
+        assertSame(bug, thrown)
     }
 
     @Test
@@ -446,6 +495,12 @@ class MaterialYouThemeTest {
                 val id = firstArg<Int>()
                 idToColor[id] ?: error("dynamicTonalPalette 讀了 fixture 沒提供的 resource id $id")
             }
+        return mockk(relaxed = true) { every { this@mockk.resources } returns resources }
+    }
+
+    private fun contextWhoseColorsThrow(error: Throwable): Context {
+        val resources = mockk<Resources>()
+        every { resources.getColor(any<Int>(), any()) } throws error
         return mockk(relaxed = true) { every { this@mockk.resources } returns resources }
     }
 

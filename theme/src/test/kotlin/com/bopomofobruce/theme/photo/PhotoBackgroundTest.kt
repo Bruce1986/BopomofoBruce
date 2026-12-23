@@ -39,9 +39,10 @@ class PhotoBackgroundTest {
         val decoded = json.decodeFromString(PhotoBackground.serializer(), encoded)
 
         assertEquals(original, decoded)
-        assert(encoded.contains("\"tint\":\"0x804A90E2\"")) {
-            "expected UIntHexSerializer wire format for tint, got: $encoded"
-        }
+        assertTrue(
+            encoded.contains("\"tint\":\"0x804A90E2\""),
+            "expected UIntHexSerializer wire format for tint, got: $encoded",
+        )
     }
 
     @Test
@@ -145,7 +146,7 @@ class PhotoBackgroundTest {
         val error =
             assertThrows(IllegalArgumentException::class.java) { PhotoBackground(uri = secret) }
 
-        assert(!error.message.orEmpty().contains("alice")) { "例外訊息帶出了完整 uri：${error.message}" }
+        assertFalse(error.message.orEmpty().contains("alice"), "例外訊息帶出了完整 uri：${error.message}")
     }
 
     /**
@@ -260,6 +261,27 @@ class PhotoBackgroundTest {
                 "android.resource2://com.bopomofobruce/drawable/bg",
             )) {
             assertThrows(IllegalArgumentException::class.java, { PhotoBackground(uri = uri) }, uri)
+        }
+    }
+
+    /** scheme 對、但後面不是 `://` 的寫法載不出來，要在建構時就拒絕，而且訊息一樣不帶出冒號後的內容。 */
+    @Test
+    fun `rejects a local scheme that is not followed by a double slash`() {
+        for (uri in
+            listOf(
+                "content:",
+                "content:secret/42",
+                "content:/secret/42",
+                "content:secret://42",
+                "android.resource:secret/bg",
+            )) {
+            val error =
+                assertThrows(
+                    IllegalArgumentException::class.java,
+                    { PhotoBackground(uri = uri) },
+                    uri,
+                )
+            assertFalse(error.message.orEmpty().contains("secret"), "例外訊息帶出了 uri：${error.message}")
         }
     }
 

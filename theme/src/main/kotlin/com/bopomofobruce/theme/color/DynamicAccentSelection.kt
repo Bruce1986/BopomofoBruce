@@ -23,12 +23,13 @@ internal fun relativeLuminance(argb: UInt): Double {
     val g = ((argb shr 8) and 0xFFu).toInt()
     val b = (argb and 0xFFu).toInt()
 
-    fun channel(c: Int): Double {
-        val srgb = c / 255.0
-        return if (srgb <= 0.03928) srgb / 12.92 else ((srgb + 0.055) / 1.055).pow(2.4)
-    }
+    return 0.2126 * linearChannel(r) + 0.7152 * linearChannel(g) + 0.0722 * linearChannel(b)
+}
 
-    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+/** 單一 8-bit sRGB channel 轉線性光（分段函式，常數見 [relativeLuminance] 的 KDoc）。 */
+private fun linearChannel(c: Int): Double {
+    val srgb = c / 255.0
+    return if (srgb <= 0.03928) srgb / 12.92 else ((srgb + 0.055) / 1.055).pow(2.4)
 }
 
 /** WCAG 對比度公式：(較亮的 +0.05) / (較暗的 +0.05)，恆為 >= 1。 */
@@ -120,5 +121,5 @@ fun pickAccentColor(
             { candidate: UInt -> contrastRatio(candidate, textPartner) }
         }
 
-    return pool.maxWithOrNull(compareBy(scoreBy)) ?: effectiveCandidates.first()
+    return pool.maxByOrNull(scoreBy) ?: effectiveCandidates.first()
 }

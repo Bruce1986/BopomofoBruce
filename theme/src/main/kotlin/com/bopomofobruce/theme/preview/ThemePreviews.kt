@@ -1,11 +1,13 @@
 package com.bopomofobruce.theme.preview
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -48,13 +50,14 @@ private fun ThemeSwatch(theme: KeyboardTheme, modifier: Modifier = Modifier) {
             listOf("你", "妳", "擬").forEachIndexed { index, candidate ->
                 Box(
                     modifier =
-                        Modifier.background(
-                            if (index == 0) {
-                                theme.colors.candidateHighlight.toComposeColor()
-                            } else {
-                                Color.Transparent
-                            }
-                        ),
+                        Modifier.fillMaxHeight()
+                            .background(
+                                if (index == 0) {
+                                    theme.colors.candidateHighlight.toComposeColor()
+                                } else {
+                                    Color.Transparent
+                                }
+                            ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -105,22 +108,23 @@ private fun DarkThemePreview() {
 }
 
 /**
- * 用 `@Preview(apiLevel = 30)` 指定 API 30（<31）的 host，意圖是走 [MaterialYouTheme]「讀不到動態色時退化為 Light 色盤」的路徑；
- * `apiLevel` 不指定的話由 tooling 自行決定跑在哪個等級。**這條 preview 也沒有在 Android Studio 實際開啟過**：分流看的是
- * `Build.VERSION.SDK_INT`，Layoutlib 的 `SDK_INT` 是否跟著 `apiLevel` 走沒有驗證，所以「展示的是退化路徑」是預期、不是已確認的事。
- * 實際桌布取色（>=31 分支）仍須實機驗證，見 devlog。
+ * 展示 [MaterialYouTheme]「讀不到動態色時退化為 Light 色盤」的路徑。Layoutlib 的 `SDK_INT` 是否跟著 `apiLevel` 走沒有驗證，
+ * 所以分流不靠它，直接注入 `sdkInt = 30`；`apiLevel = 30` 只是讓 host 盡量接近真的舊裝置。**這條 preview 沒有在 Android Studio
+ * 實際開啟過**。實際桌布取色（>=31 分支）仍須實機驗證，見 devlog。
  */
+@SuppressLint("VisibleForTests") // 注入版本只對測試與這裡開放，見該 overload 的 KDoc。
 @Preview(name = "Material You (fallback)", showBackground = true, apiLevel = 30)
 @Composable
 private fun MaterialYouThemeFallbackPreview() {
     val context = LocalContext.current
-    val theme = remember { MaterialYouTheme.from(context, darkMode = false) }
+    val theme = remember { MaterialYouTheme.from(context, darkMode = false, sdkInt = 30) }
     ThemeSwatch(theme = theme)
 }
 
 /**
  * 用 `@Preview(apiLevel = 35)` 指定 >=31 的 host，意圖是走 [MaterialYouTheme]
- * 的動態取色分支（`dynamicLightColorScheme`）。
+ * 的動態取色分支（`dynamicLightColorScheme`）。這裡**刻意不注入 `sdkInt`**：material3 自己讀 `Build.VERSION.SDK_INT`
+ * 決定取色方式，注入改不到它；host 的 `SDK_INT` 若其實 `< 31`，硬走動態分支只會讓 render 失敗。
  *
  * **這條 preview 從未在 Android Studio 內實際開啟驗證過**，只確認過編譯通過。若 Layoutlib 的 `SDK_INT` 跟著 `apiLevel = 35`
  * 走（**這一步是推論，沒有在 Studio 驗證**）， 走的會是 material3 在 `SDK_INT >= 34` 的路徑：各角色直接讀

@@ -18,9 +18,10 @@ import kotlinx.serialization.UseSerializers
  *   不要把它當成已驗證的平台行為。無論走哪條路，沒取得持久授權的 URI 存進 [uri]，都會在授權失效後讓相片背景悄悄消失 （唯一訊號是 [PhotoBackgroundLayer] 的一行
  *   `Log.w`，見該檔 KDoc）。
  *
- *   **只接受本機 scheme**（[LOCAL_URI_SCHEMES]）：[PhotoBackgroundLayer] 把 [uri] 原樣交給 Coil，而 Coil 2 對
- *   `http(s)` 字串會走網路載入。IME 看得到使用者輸入的所有文字，ADR-0005 承諾純本地；這個型別會被寫進設定、將來也可能從主題 JSON 反序列化，
- *   所以「相片背景永遠是本機資源」由 `init` 自己強制，不寄託在「沒有任何模組申請 `INTERNET` 權限」這個外部事實上。
+ *   **只接受本機 scheme 且後面緊接 `://`**（[LOCAL_URI_SCHEMES]；authority 是什麼、有沒有都不驗）：[PhotoBackgroundLayer] 把
+ *   [uri] 原樣交給 Coil，而 Coil 2 對 `http(s)` 字串會走網路載入。IME 看得到使用者輸入的所有文字，ADR-0005
+ *   承諾純本地；這個型別會被寫進設定、將來也可能從主題 JSON 反序列化， 所以「相片背景永遠是本機資源」由 `init` 自己強制，不寄託在「沒有任何模組申請 `INTERNET`
+ *   權限」這個外部事實上。
  *
  *   **反序列化的呼叫端契約**（與 `StyleSheet` 的 O2 同一件事，但 [PhotoBackground] 不在 `StyleSheet` 裡、那段涵蓋不到）： `init` 的
  *   `require` 在 decode 時丟的是**裸的** `IllegalArgumentException`，不是 `SerializationException`—— 只接
@@ -57,6 +58,10 @@ data class PhotoBackground(
             // 冒號前就是路徑本身。長得不像 scheme 的就不印出來。
             val shown = if (SCHEME_SHAPE.matches(scheme)) "'$scheme'" else "not a uri scheme"
             "PhotoBackground uri must use a local scheme $LOCAL_URI_SCHEMES, but was $shown"
+        }
+        // `content:media/42` 這種沒有 `//` 的寫法不是 ContentResolver／資源系統的 URI，放行只會變成一張悄悄消失的背景。
+        require(uri.startsWith("://", startIndex = scheme.length)) {
+            "PhotoBackground uri must have '://' right after its scheme '$scheme'"
         }
         require(blurRadiusDp in 0f..MAX_BLUR_RADIUS_DP) {
             "blurRadiusDp must be within 0f..$MAX_BLUR_RADIUS_DP, but was $blurRadiusDp"

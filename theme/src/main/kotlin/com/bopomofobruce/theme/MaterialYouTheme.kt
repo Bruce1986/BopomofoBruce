@@ -1,7 +1,9 @@
 package com.bopomofobruce.theme
 
 import android.content.Context
+import android.content.res.Resources
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -14,12 +16,14 @@ import com.bopomofobruce.theme.color.toKeyboardUInt
 import com.bopomofobruce.theme.style.StyleSheet
 import kotlin.ConsistentCopyVisibility
 
+private const val TAG = "MaterialYouTheme"
+
 /**
  * Material You 動態色主題。Android 12+（API 31，`Build.VERSION_CODES.S`）讀系統桌布色；<31 沒有
  * `dynamicLightColorScheme` / `dynamicDarkColorScheme` 可用，退化為固定的 [LightTheme] / [DarkTheme] 色盤 （id
  * 仍回報 [ID]，讓呼叫端知道「使用者選的是 Material You」，即使實際顏色是退化值）。
  *
- * SDK 等級不在分支處直接讀 `Build.VERSION.SDK_INT`，而是經 `sdkIntProvider`（正式入口）或 `sdkInt` 參數（測試專用
+ * SDK 等級不在分支處直接讀 `Build.VERSION.SDK_INT`，而是經 `sdkIntProvider`（正式入口）或 `sdkInt` 參數（測試與 preview 用的
  * overload）注入，是為了讓分流可以在純 JVM unit test 下驗證，不需要 Robolectric（本專案目前沒有引入）。>=31 分支在 JVM 測試裡可以依 resource
  * id 餵一組 `system_accent*`／`system_neutral*` 色階（material3 在 `SDK_INT < 34` 時經 `Resources.getColor`
  * 讀它們）， 角色映射與 `keyAccent`／`candidateHighlight` 不撞色因此有守門（見 `MaterialYouThemeTest`）；**真實桌布會產生什麼色值、
@@ -68,14 +72,14 @@ private constructor(override val id: String, val styleSheet: StyleSheet) : Keybo
          * 動態路徑不保證對比：所有候選角色對 `keyText` 都不到 4.5 時，`keyAccent`／`candidateHighlight` 會是「文字對比最高、 但仍低於
          * 4.5」的那個色（見 `pickAccentColor` 的第 3 點），本函式不會以任何方式通知呼叫端。
          *
-         * 本函式不接任何例外：`>= 31` 時 material3 的 `dynamicLightColorScheme`／`dynamicDarkColorScheme`
-         * 讀系統色資源若丟例外，會原樣傳給呼叫端。
+         * `>= 31` 時若系統缺少動態色資源（`Resources.NotFoundException`），退回與 `< 31` 相同的固定色盤並記一行 `Log.w`——
+         * 主題讀不到系統色不該讓鍵盤起不來。只接這一種例外，其他的照樣傳給呼叫端。
          */
         fun from(context: Context, darkMode: Boolean): MaterialYouTheme =
             from(context, darkMode, sdkIntProvider())
 
         /**
-         * 測試用的 SDK 注入版本。**不要在正式程式碼呼叫**——傳入與裝置實際 API 等級不符的 [sdkInt] 會讓 `< 31` 的裝置走進
+         * 測試與退化路徑 `@Preview` 用的 SDK 注入版本。**不要在正式程式碼呼叫**——傳入與裝置實際 API 等級不符的 [sdkInt] 會讓 `< 31` 的裝置走進
          * `@RequiresApi(S)` 的動態取色路徑而在執行期崩潰。
          */
         @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
@@ -88,7 +92,12 @@ private constructor(override val id: String, val styleSheet: StyleSheet) : Keybo
             @Suppress("NewApi")
             val colors =
                 if (sdkInt >= Build.VERSION_CODES.S) {
-                    dynamicColorsFor(context, darkMode)
+                    try {
+                        dynamicColorsFor(context, darkMode)
+                    } catch (e: Resources.NotFoundException) {
+                        Log.w(TAG, "Dynamic color resources missing, using built-in colors", e)
+                        fallback.colors
+                    }
                 } else {
                     fallback.colors
                 }
@@ -117,6 +126,8 @@ private constructor(override val id: String, val styleSheet: StyleSheet) : Keybo
             // 注意：本函式的角色映射與不撞色在 JVM 以 resource id 色階 fixture 守門（MaterialYouThemeTest，
             // 2026-09-15 補），但沒有 Robolectric、也沒有實機驗證——實際桌布的數字未經驗證。在那組色階 fixture 上，選出的
             // keyAccent 對 background 是 light 1.62:1／dark 2.88:1，**低於 3.0**（見下方 I1 段與 devlog 總表）。
+            // 先列角色、再一次 map：順序就是偏好，角色清單要一眼看得完。只在建立主題時算一次，不在按鍵或繪製路徑上，
+            // 多一個中間 List 無妨。
             val accentCandidates =
                 listOf(
                         scheme.primaryContainer,

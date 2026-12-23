@@ -24,6 +24,7 @@
 | 歷班第 5～8 輪 | 本檔 `# 排程深審 2026-09-15 第 1～4 輪` | 2026-09-15 |
 | 歷班第 9 輪 | 本檔 `# 排程深審 2026-09-22 第 1 輪` | 2026-09-22 |
 | 歷班第 10 輪起 | 本檔 `# 手動 GGR fix-loop … 第 N 輪（歷班第 N+9 輪）` | 2026-10-10 起 |
+| Gemini 意見處理（不算一輪） | 本檔 `# Gemini 意見處理 2026-12-24` | 2026-12-24 |
 | 歷班第 30 輪起 | 本檔 `# 排程深審 2026-10-14 …（歷班第 N 輪）` | 2026-10-14 起 |
 
 手動 GGR fix-loop 各節的標題有兩個數字：「第 N 輪」是那次 fix-loop 自己的輪次，「歷班第 M 輪」是接續前面各班的累計輪次，M＝N＋9。
@@ -56,7 +57,7 @@
 
 **B. 契約與邊界**
 
-8. `PhotoBackground` 只驗 scheme、不驗 authority：`android.resource://其他套件名/…` 會通過白名單。Coil 2.6 的 `ResourceUriFetcher`
+8. `PhotoBackground` 只驗 scheme 與緊接的 `://`、不驗 authority：`android.resource://其他套件名/…` 會通過白名單。Coil 2.6 的 `ResourceUriFetcher`
    在 authority 不是本套件時會經 `PackageManager.getResourcesForApplication` 去讀（2026-10-12 反組譯所見，未實機驗證）。
    讀到的是別的 app 的 APK 資源、只拿來當圖片畫，沒有外送路徑；要不要限定本套件由 owner 決定。**這一項在本表之前沒有任何記載。**
 8b. `:common` 的 `KeyboardDimens` 四個欄位只擋負值與非有限值、沒有上限（contracts-v1 凍結，本 PR 不能動）。太大時壞的是
@@ -74,7 +75,7 @@
 12b. 接手指引（內容都在 KDoc，這裡只指路）：W2-C 做選圖與相片背景之前先讀 `PhotoBackground.kt` 的 class KDoc 與 `PhotoBackgroundLayer.kt` 的
     KDoc——載入失敗時背景只是不畫、唯一訊號是一行 `Log.w`（只記 scheme 與例外類別名稱）；scheme 只收小寫；模糊在 API 30 以下不套用；
     持久授權與解碼失敗的 log 規則。W2-B 把主題接進 IME 之前先讀 `MaterialYouTheme.from` 的 KDoc——回傳的是呼叫當下的快照、不監聽桌布或深色模式變更、
-    不通知 fallback、本身不接例外。`from` 回傳的 dimens／shapes／typography 沿用內建主題的預設值；總表 8b 的「要自己夾住」只針對從 JSON 解出來的 `StyleSheet.dimens`
+    不通知 fallback、只接 `Resources.NotFoundException`（退回固定色盤並記一行 log），其他例外照樣往外丟。`from` 回傳的 dimens／shapes／typography 沿用內建主題的預設值；總表 8b 的「要自己夾住」只針對從 JSON 解出來的 `StyleSheet.dimens`
     （shapes／typography 在 `init` 已有上限，見 8a）。
 
 **C. 驗證缺口**
@@ -116,8 +117,8 @@
 
 > ⚠️ **更正（round 2）**：本節原文還寫了「把 `contrastRatio` 的 `+0.05` 偏移拿掉，結果相同」，
 > 並把它與 gamma 突變並列為等效證據。**那是錯的，而且我沒有自己驗算就寫進了永久紀錄。**
-> 移除 `+0.05` 偏移在數學上**只會讓比值變大**：`L1 ≥ L2 ≥ 0` 時
-> `L1/L2 ≥ (L1+0.05)/(L2+0.05)` 恆成立（分子分母同加正常數會把比值拉向 1）。而
+> 移除 `+0.05` 偏移在數學上**只會讓比值變大**： $L_1 \ge L_2 \ge 0$ 時
+> $L_1/L_2 \ge (L_1+0.05)/(L_2+0.05)$ 恆成立（分子分母同加正常數會把比值拉向 1）。而
 > `BuiltInThemesContrastTest` 的 12 條全是 `ratio >= 門檻` 的下限檢查，所以這個突變**不論修正
 > 前後都不可能讓它們變紅**——它從一開始就不是能區分修正前後的突變。實測確認：修正後這個
 > 突變下 `BuiltInThemesContrastTest` 0 紅、只有 `AccentColorSelectionTest` 1 紅（後者測的是
@@ -195,7 +196,7 @@ reviewer 推翻了我原本的假設（「2.9 是為了讓現值通過而調鬆�
    要覆蓋需要引入 Robolectric（`@Config(sdk = ...)`）。**加測試框架相依屬設計決定，未自行處理。**
    這與已登記的「動態色實際桌布數字未實機驗證」不同：那是值對不對，這是**開關有沒有接上**。
 2. HANDOVER §3-3 深色對比取捨——**「數學上互斥」只在 `candidateText` 維持 `#E6E1E5` 時成立**。
-   實測：對 `background` 達 3:1 需相對亮度 ≥ 0.1339，白字達 4.5:1 需 ≤ 0.1307，差 0.0032（是
+   實測：對 `background` 達 3:1 需相對亮度 $L \ge 0.1339$ ，白字達 4.5:1 需 $L \le 0.1307$ ，差 0.0032（是
    險些擦身而過，不是根本不可能）。`candidateText` 改純白後上限放寬到 0.1833，可行區間非空
    ——光是灰階就有 16 個解，例如 `#676767`（對 background 3.03、白字 5.66）。
    代價：`KeyboardColors` 只有單一 `candidateText` 欄位（`:common` 已凍結），改色會同時影響
@@ -321,7 +322,7 @@ round 2 的整個動機就是「round 1 寫了沒驗算的突變宣稱」。結�
 
 ## D. 容差 5e-4 的依據補進 KDoc
 
-reviewer 實測：`d(ratio)/d(gamma) ≈ 2.53`，期望值 4.5422 與精確值 4.542224959605253 只差
+reviewer 實測： $d(\text{ratio})/d\gamma \approx 2.53$ ，期望值 4.5422 與精確值 4.542224959605253 只差
 2.5e-5，裕度約 4.75e-4——換算下來 **gamma 只要偏離 2.4 約 ±0.00019（相對誤差 0.008%）就會
 讓這條紅**，而且是全套 60 條裡唯一會紅的（其餘都只做 `>= 門檻` 的粗檢查）。它比看起來緊得多。
 也不會偶發紅：IEEE-754 在同一份程式碼與輸入下是決定性的，跨平台 `pow()` 差異約 1 ULP
@@ -329,9 +330,9 @@ reviewer 實測：`d(ratio)/d(gamma) ≈ 2.53`，期望值 4.5422 與精確值 4
 
 ## E. 更正框的數學論證少了一個退化點
 
-round 2 寫「移除偏移在數學上只會讓比值變大，對所有 `L1 ≥ L2 ≥ 0` 恆成立」。`L2 > 0` 時交叉
-相乘可證無誤；但 **`L1 = L2 = 0`（黑色自比）時左式是 `0/0`，IEEE-754 下是 `NaN`**，既不是
-「變大」也不滿足 `≥`（`NaN >= x` 恆為 false）。不影響該節的結論（那個突變確實無法區分修正
+round 2 寫「移除偏移在數學上只會讓比值變大，對所有 $L_1 \ge L_2 \ge 0$ 恆成立」。 $L_2 > 0$ 時交叉
+相乘可證無誤；但 $L_1 = L_2 = 0$ （黑色自比）時左式是 $0/0$ ，IEEE-754 下是 NaN，既不是
+「變大」也不滿足 $\ge$ （ $\text{NaN} \ge x$ 恆為 false）。不影響該節的結論（那個突變確實無法區分修正
 前後），但論證少了一個 case，已補上但書。
 
 ## 已驗證、沒有問題
@@ -1031,7 +1032,7 @@ Light `keyFill` 改成 `#FEFEFE`（色值不設絕對快照是刻意的）；亮
   各自最後一次跑的結果：正確性（第 14 輪）、資安／跨環境（第 15 輪）、規格對照（第 17 輪）零 finding；其餘視角最後一次都還有 finding 並已處理。
 - 留給之後的事（不在本 PR 做）：`theme/src/main` 的註解行數與程式碼行數接近 1:1，其中 `pickAccentColor` 的 KDoc 與 `MaterialYouTheme` 呼叫處註解各疊了三、四層更正。
   建議 merge 後另開一支只動註解的 PR，把沿革搬進 devlog、原始碼只留現況與原因。`MaterialYouThemeTest` 的色階測試綁在 material3 1.3.1 讀資源的方式上，
-  升 compose BOM 時若轉紅，先讀該檔 class KDoc。`sdkIntProvider` 是全域可變狀態，測試靠循序執行才安全，日後若開 JUnit 平行執行要先處理。
+  升 compose BOM 時若轉紅，先讀該檔 class KDoc。`sdkIntProvider` 是全域可變狀態，測試靠循序執行才安全，日後若開 JUnit 平行執行要先處理（2026-12-24 已在 `MaterialYouThemeTest` 標 `SAME_THREAD`）。
 
 # 排程深審 2026-10-14 afternoon 第 1 輪（歷班第 30 輪）
 
@@ -1042,3 +1043,19 @@ Light `keyFill` 改成 `#FEFEFE`（色值不設絕對快照是刻意的）；亮
   `ContrastFormulaKnownValuesTest` 權重測試 KDoc 寫 R↔B 對調時「本條以外另有 5 條紅」，在 95 條下重跑是 6 條（本輪實跑，連本條共 7 條紅）；
   `PhotoBackgroundLayer` KDoc「API 31 以下是 no-op」與程式碼（`>= 31` 才套用）字面矛盾，改成「`< 31`」。
 
+# Gemini 意見處理 2026-12-24
+
+處理 PR 上累積的 31 條未解意見（多條重複），並合進最新 main。測試 95 → 100 條、0 failures。
+
+行為改動（都有測試，逐條驗過拿掉會紅）：
+
+- `PhotoBackgroundLayer`：半徑 0 時不再套 `Modifier.blur`。Compose 1.7.5 的 `Modifier.blur(0.dp)` 在預設 edge treatment 下仍會建 graphicsLayer
+  （反組譯所見）；`Modifier.alpha(1f)` 則直接回傳原 Modifier，不必另外判斷。條件抽成 `photoBlurModifier`，SDK 分流也因此第一次有測試。
+- `PhotoBackground`：scheme 後面必須緊接 `://`，`content:media/42` 這種寫法改在建構時拒絕；訊息不帶出冒號後的內容。authority 仍不驗（總表 8）。
+- `MaterialYouTheme.from`：缺動態色資源（`Resources.NotFoundException`）時退回固定色盤並記一行 `Log.w`。只接這一種例外。
+
+其他：預覽的候選字底色填滿候選列高度；退化路徑的預覽直接注入 `sdkInt = 30`；選色改用 `maxByOrNull`（同分仍取前者）；`relativeLuminance` 的區域函式
+抽成 `linearChannel`；測試裡的 Kotlin `assert` 換成 JUnit 斷言；`MaterialYouThemeTest` 標 `SAME_THREAD`；兩份 devlog 的不等式改用 LaTeX。
+
+不採納的三條，理由寫在程式碼註解：動態取色的預覽不注入 `sdkInt`（`ThemePreviews.kt`）、候選角色清單維持「先列再 map」（`MaterialYouTheme.kt`）、
+`4.5` 門檻不加容差（`BuiltInThemesContrastTest` 的 class KDoc；原本那段「換 JVM 可能翻紅」的說法高估了浮點差異，一併更正）。
