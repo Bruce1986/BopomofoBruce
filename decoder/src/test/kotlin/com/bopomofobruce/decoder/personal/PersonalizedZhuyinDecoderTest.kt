@@ -74,6 +74,21 @@ class PersonalizedZhuyinDecoderTest {
     }
 
     @Test
+    fun `choosing a personal-only word again moves it back to the front`() {
+        dictionary.record(ZhuyinReading.parse("ㄊㄚ")!!, "塔")
+        choose("ㄊㄚ", "她")
+        choose("ㄊㄚ", "塔")
+        assertEquals(listOf("塔", "她", "他", "它"), textsFor("ㄊㄚ"))
+    }
+
+    @Test
+    fun `an unparsable buffer does not learn under the previous reading`() {
+        decoder.input("ㄊㄚ")
+        choose("ㄋㄧˇˇㄏㄠˇ", "郝")
+        assertEquals(listOf("他", "她", "它"), textsFor("ㄊㄚ"))
+    }
+
+    @Test
     fun `a last-syllable candidate is not learned for the whole buffer`() {
         choose("ㄋㄧˇㄏㄠˇ", "郝")
         assertEquals(listOf("好", "郝"), textsFor("ㄋㄧˇㄏㄠˇ"))

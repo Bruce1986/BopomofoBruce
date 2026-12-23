@@ -32,7 +32,8 @@ class ZhuyinReadingTest {
 
     @Test
     fun `different tones and different syllable breaks stay apart`() {
-        assertEquals(5, listOf("ㄇㄚ", "ㄇㄚˊ", "ㄇㄚˇ", "ㄇㄚˋ", "ㄇㄚ˙").map(::keyOf).toSet().size)
+        val tones = listOf("ㄇㄚ", "ㄇㄚˊ", "ㄇㄚˇ", "ㄇㄚˋ", "ㄇㄚ˙")
+        assertEquals(tones, tones.map(::keyOf))
         assertEquals("ㄒㄧ ㄢ", keyOf("ㄒㄧ ㄢ"))
         assertEquals("ㄒㄧㄢ", keyOf("ㄒㄧㄢ"))
     }
@@ -40,6 +41,7 @@ class ZhuyinReadingTest {
     @Test
     fun `syllables are counted by tone marks and separating spaces`() {
         assertEquals(1, ZhuyinReading.parse("ㄇㄚ ")?.syllableCount)
+        assertEquals(2, ZhuyinReading.parse("ㄒㄧ ㄢ")?.syllableCount)
         assertEquals(3, ZhuyinReading.parse("ㄊㄞˊㄅㄟˇㄓㄢˋ")?.syllableCount)
     }
 
