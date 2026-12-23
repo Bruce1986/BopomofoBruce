@@ -1,0 +1,82 @@
+package com.bopomofobruce.decoder.personal
+
+import com.bopomofobruce.common.Candidate
+import com.bopomofobruce.common.CandidateSource
+import com.bopomofobruce.common.ZhuyinDecoder
+
+/**
+ * 把個人字典疊在另一個 [ZhuyinDecoder] 上（ADR-0001：候選層合併）。
+ *
+ * 個人詞排在最前、最近選過的第一個，所以改字一次之後，同一個讀音的第一候選就是改過的結果。後面接 [primary] 的候選，重複的只留個人詞那一個。 分數依合併後的名次重給 `1 / (名次 +
+ * 1)`，因為 `:ime` 會依分數重排，而兩邊的原始分數不能互比。
+ *
+ * **只影響候選，不影響 libchewing 的整句組字**：ADR-0007「動工前提之二」還需要把詞寫回 libchewing 的使用者詞庫，不在這裡。
+ *
+ * [onDictionaryError]：字典讀寫失敗（例如磁碟滿）時呼叫，然後當作沒有個人字典繼續。不往外拋，因為 `:ime` 是先 [commit] 再上屏，拋出去使用者就打不了字。
+ *
+ * 每次 [commit] 都會寫進磁碟，目前沒有「這一欄不要學習」的開關。`:ime` 接上之前要補：密碼欄位與帶 `IME_FLAG_NO_PERSONALIZED_LEARNING`
+ * 的欄位（例如瀏覽器無痕模式）不可以留下紀錄。
+ *
+ * 執行緒規則同 [ZhuyinDecoder]。不負責關閉 [primary]。
+ */
+class PersonalizedZhuyinDecoder(
+    private val primary: ZhuyinDecoder,
+    private val dictionary: PersonalDictionary,
+    private val onDictionaryError: (Exception) -> Unit,
+) : ZhuyinDecoder {
+
+    private var lastReading: ZhuyinReading? = null
+
+    /** 最近一次 [input] 回傳的候選，對應到 [primary] 的原候選；只有個人字典才有的詞對應 null。 */
+    private var lastCandidates: Map<Candidate, Candidate?> = emptyMap()
+
+    override fun input(buffer: String): List<Candidate> {
+        val primaryByText = primary.input(buffer).associateByFirst { it.text }
+        val reading = ZhuyinReading.parse(buffer)
+        val personalWords = reading?.let(::findOrReport).orEmpty()
+
+        val merged = LinkedHashMap<Candidate, Candidate?>()
+        for (word in LinkedHashSet(personalWords) + primaryByText.keys) {
+            val original = primaryByText[word]
+            val source =
+                if (original == null || word in personalWords) CandidateSource.PERSONAL
+                else original.source
+            merged[Candidate(word, 1f / (merged.size + 1), source)] = original
+        }
+        lastReading = reading
+        lastCandidates = merged
+        return merged.keys.toList()
+    }
+
+    /** 學習並轉告 [primary]。不是最近一次 [input] 回傳的候選時不做事。 */
+    override fun commit(candidate: Candidate) {
+        if (candidate !in lastCandidates) return
+        lastCandidates[candidate]?.let(primary::commit)
+        val reading = lastReading ?: return
+        // primary 目前可能只給最後一個音節的候選（bpmf.h）；字數和音節數對不上就不是整段讀音的詞，學了之後會一直排在第一。
+        if (candidate.text.codePointCount(0, candidate.text.length) != reading.syllableCount) return
+        try {
+            dictionary.record(reading, candidate.text)
+        } catch (e: Exception) {
+            onDictionaryError(e)
+        }
+    }
+
+    override fun reset() {
+        lastReading = null
+        lastCandidates = emptyMap()
+        primary.reset()
+    }
+
+    private fun findOrReport(reading: ZhuyinReading): List<String> =
+        try {
+            dictionary.find(reading)
+        } catch (e: Exception) {
+            onDictionaryError(e)
+            emptyList()
+        }
+}
+
+/** 同鍵時留第一個；標準庫的 `associateBy` 留最後一個，會丟掉名次較前的候選。 */
+private fun <T, K> List<T>.associateByFirst(key: (T) -> K): Map<K, T> =
+    LinkedHashMap<K, T>().also { map -> forEach { map.putIfAbsent(key(it), it) } }
