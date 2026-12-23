@@ -71,7 +71,7 @@ class MaterialYouThemeTest {
     /** 系統缺動態色資源時不能讓鍵盤起不來：退回與 `< 31` 相同的色盤，並留一行 log。 */
     @Test
     fun `missing dynamic color resources fall back to the built-in palette`() {
-        val missing = mockk<Resources.NotFoundException>(relaxed = true)
+        val missing = Resources.NotFoundException()
         val brokenContext = contextWhoseColorsThrow(missing)
 
         mockkStatic(Log::class) {
