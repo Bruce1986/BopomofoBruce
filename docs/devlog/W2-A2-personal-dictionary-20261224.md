@@ -27,4 +27,4 @@
 
 - JVM 測試 22 條全過；五個突變（不擋過時候選、不比字數、把合併後的候選傳給 primary、漏掉 ㄩ、個人詞不排前面）各讓測試變紅。
 - **`RoomPersonalDictionaryTest` 編得過，但還沒有在實機跑過**：2026-12-24 裝到 Galaxy Z Flip 4 時被手機端的安裝驗證擋下（`INSTALL_FAILED_VERIFICATION_FAILURE`），沒有為此改手機的安全設定。
-- 替代驗證：從原始碼抽出三句 SQL 原文，配合 `decoder/schemas` 的建表語句，在主機的 SQLite 3 上跑計數、排序、時鐘停住與倒退、破音字、刪除，結果正確；五個 SQL 突變各讓檢查變紅。這沒有涵蓋 Room 的開檔、重開後資料還在，也不是 Android 9 的 SQLite 版本。
+- 替代驗證：從原始碼抽出三句 SQL 原文，配合 `decoder/schemas` 的建表語句，在主機的 SQLite 3 上跑計數、排序、時鐘停住與倒退、破音字、刪除，結果正確；五個 SQL 突變各讓檢查變紅（一次性腳本，沒有放進 repo）。這沒有涵蓋 Room 的開檔、重開後資料還在，也不是 Android 9 的 SQLite 版本。
