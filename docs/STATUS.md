@@ -35,7 +35,7 @@
 | W2-A | W2 | `:decoder` JNI binding + 個人字典（Room） | 🔵 Backlog | — | — | — | — | — |
 | W2-B | W2 | `:ime` InputMethodService + Compose IME view | 🔵 Backlog | — | — | — | — | — |
 | W2-C | W2 | `:settings` 設定頁 + FirstRun | 🔵 Backlog | — | — | — | — | — |
-| W2-D | W2 | emoji 鍵盤 + 簡繁／字串工具（`:common` 例外擴充） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2d2-emoji | feat/w2-emoji-keyboards（emoji 部分；字串工具在 #12，簡繁轉換待 owner 裁決） | — | 2026-12-24 01:30 |
+| W2-D | W2 | emoji 鍵盤 + 簡繁／字串工具（`:common` 例外擴充） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2d2-emoji | feat/w2-emoji-keyboards（emoji 部分；字串工具在 #12，簡繁轉換待 owner 裁決） | [#19](https://github.com/Bruce1986/BopomofoBruce/pull/19) | 2026-12-24 01:30 |
 | W3-1 | W3 | `:app` wiring（手動 DI、Manifest 補完、整合） | 🔵 Backlog | — | — | — | — | — |
 | W3-2 | W3 | Beta 5 人試打 + P0 修 | 🔵 Backlog | — | — | — | — | — |
 | W4-A | W4 | Privacy policy、README 上線版、Play 截圖／資料安全表 | 🔵 Backlog | — | — | — | — | — |
@@ -52,7 +52,7 @@
 - W1-A  ../BopomofoBruce-w1a-decoder-native  feat/w1a-decoder-native  PR —  agent=sonnet-A  since=2026-08-10 15:03  heartbeat=2026-08-11 13:36（fix-loop 收斂：12 輪、連續兩輪零 finding；測試 JVM 9＋實機 4）
 - W1-B  ../BopomofoBruce-w1b-theme  feat/w1b-theme  PR —  agent=sonnet-B  since=2026-08-10 15:03  heartbeat=2026-08-11 13:36（fix-loop 收斂：19 輪、連續兩輪零 finding；測試 52）
 - W1-C  ../BopomofoBruce-w1c-keyboards  feat/w1c-keyboards  PR —  agent=sonnet-C  since=2026-08-10 15:03  heartbeat=2026-08-11 13:36（fix-loop 收斂：14 輪、連續兩輪零 finding；測試 37）
-- W2-D  ../../worktrees/BopomofoBruce-w2d2-emoji  feat/w2-emoji-keyboards  PR —  agent=claude-lead  since=2026-12-24 01:04
+- W2-D  ../../worktrees/BopomofoBruce-w2d2-emoji  feat/w2-emoji-keyboards  PR #19  agent=claude-lead  since=2026-12-24 01:04
 
 > 註：本波三包的 STATUS 記帳由 lead 統一維護（三個子代理同時開工，避免同一檔案三方衝突）；子代理不改本檔。
 > `.claude/worktrees/` 下四個 W0 殘留 worktree 仍在，其中三個含未提交殘值，見 [REVIEW-ProjectStatus-20260807-0209.md §三](REVIEW-ProjectStatus-20260807-0209.md)，撿完殘值後清除。
