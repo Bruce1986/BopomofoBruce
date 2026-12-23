@@ -52,6 +52,7 @@
 - W1-A  ../BopomofoBruce-w1a-decoder-native  feat/w1a-decoder-native  PR —  agent=sonnet-A  since=2026-08-10 15:03  heartbeat=2026-08-11 13:36（fix-loop 收斂：12 輪、連續兩輪零 finding；測試 JVM 9＋實機 4）
 - W1-B  ../BopomofoBruce-w1b-theme  feat/w1b-theme  PR —  agent=sonnet-B  since=2026-08-10 15:03  heartbeat=2026-08-11 13:36（fix-loop 收斂：19 輪、連續兩輪零 finding；測試 52）
 - W1-C  ../BopomofoBruce-w1c-keyboards  feat/w1c-keyboards  PR —  agent=sonnet-C  since=2026-08-10 15:03  heartbeat=2026-08-11 13:36（fix-loop 收斂：14 輪、連續兩輪零 finding；測試 37）
+- W2-D  ../../worktrees/BopomofoBruce-w2d2-emoji  feat/w2-emoji-keyboards  PR —  agent=claude-lead  since=2026-12-24 01:04
 
 > 註：本波三包的 STATUS 記帳由 lead 統一維護（三個子代理同時開工，避免同一檔案三方衝突）；子代理不改本檔。
 > `.claude/worktrees/` 下四個 W0 殘留 worktree 仍在，其中三個含未提交殘值，見 [REVIEW-ProjectStatus-20260807-0209.md §三](REVIEW-ProjectStatus-20260807-0209.md)，撿完殘值後清除。

@@ -35,7 +35,8 @@ object EmojiActions {
     /**
      * 這顆鍵要切去的鍵盤 id（用 [EmojiKeyboards.byId] 查）；不是切頁鍵時回 null。
      *
-     * 切頁是「換掉目前這一頁」，不是再往下一層：`:ime` 不可以把它記成 `switch_back` 的來源，否則翻幾頁就要按幾次「返回」。
+     * `switch_back` 的來源只在**從別的鍵盤進來時**記：目前頁的 id 用 [EmojiKeyboards.byId] 查得到，就表示只是在這些頁之間切換，不要更新來源，否則
+     * 「返回」只會退到上一個 emoji 頁，回不到原本的鍵盤。
      */
     fun targetKeyboardId(action: KeyAction): String? = contentAfter(SHOW_KEYBOARD_PREFIX, action)
 

@@ -1,6 +1,7 @@
 package com.bopomofobruce.common.emoji
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -56,103 +57,147 @@ class EmojiCatalogTest {
         assertEquals(emptyList<String>(), malformed)
     }
 
+    /** 一次擋掉三種錯：比 Emoji 11 新、該帶 U+FE0F 卻沒帶（或多帶）、根本不是 emoji。 */
     @Test
-    fun `exactly the emojis that default to text style carry the emoji style selector`() {
-        val wrong =
-            allEmojis.filter { emoji ->
-                emoji.endsWith("\uFE0F") != (emoji.codePointAt(0) in TEXT_STYLE_BY_DEFAULT)
-            }
-        assertEquals(emptyList<String>(), wrong)
+    fun `an emoji goes without the emoji style selector exactly when Android 9 draws it in color`() {
+        assertEquals(emptyList<String>(), allEmojis.filterNot(::hasRightStyle))
+
+        assertTrue(hasRightStyle("😀"))
+        assertTrue(hasRightStyle("❤️"))
+        for (wrong in listOf("🥱", "❤", "🕶", "😀\uFE0F", "x")) {
+            assertFalse(hasRightStyle(wrong), wrong)
+        }
     }
 
     @Test
-    fun `no emoji is newer than Emoji 11, the last version Android 9 can draw`() {
-        val tooNew = allEmojis.filter { emoji -> emoji.codePoints().anyMatch(::isNewerThanEmoji11) }
-        assertEquals(emptyList<String>(), tooNew)
-        assertTrue(
-            isNewerThanEmoji11("🥱".codePointAt(0)),
-            "the Emoji 12 yawning face must be caught",
+    fun `category ids are frozen`() {
+        assertEquals(
+            listOf(
+                "smileys",
+                "people",
+                "nature",
+                "food",
+                "activities",
+                "travel",
+                "objects",
+                "symbols",
+            ),
+            EmojiCategory.entries.map { it.id },
         )
+        assertEquals(
+            listOf("laugh", "sweat", "surprise", "sad", "angry"),
+            KaomojiCategory.entries.map { it.id },
+        )
+    }
+
+    @Test
+    fun `each kaomoji category holds its typical face`() {
+        val typical =
+            mapOf(
+                KaomojiCategory.LAUGH to "(^_^)",
+                KaomojiCategory.SWEAT to "(^_^;)",
+                KaomojiCategory.SURPRISE to "(O_O)",
+                KaomojiCategory.SAD to "(T_T)",
+                KaomojiCategory.ANGRY to "(`Д´)",
+            )
+        val misplaced =
+            typical.filterNot { (category, face) -> face in KaomojiCatalog.kaomojisOf(category) }
+        assertEquals(emptyMap<KaomojiCategory, String>(), misplaced)
+    }
+
+    private fun hasRightStyle(emoji: String): Boolean {
+        val isColorByDefault = COLOR_BY_DEFAULT.any { emoji.codePointAt(0) in it }
+        return emoji.endsWith("\uFE0F") != isColorByDefault
     }
 
     private fun duplicatesIn(entries: List<String>) =
         entries.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
 
-    /** 範圍取自 Unicode 資料的 Age 屬性：Emoji 11 之後才加入、落在常用 emoji 區塊的碼位。 */
-    private fun isNewerThanEmoji11(codePoint: Int): Boolean =
-        codePoint >= 0x1FA70 || NEWER_RANGES.any { codePoint in it }
-
     private companion object {
         const val VS16 = 0xFE0F
 
-        /** 表中沒有 Unicode `Emoji_Presentation` 屬性的碼位。新增 emoji 時若也沒有這個屬性，要一起加進來。 */
-        val TEXT_STYLE_BY_DEFAULT =
-            setOf(
-                0x203C,
-                0x2049,
-                0x2122,
-                0x2328,
-                0x23F8,
-                0x23F9,
-                0x25B6,
-                0x2600,
-                0x2601,
-                0x260E,
-                0x261D,
-                0x265F,
-                0x267B,
-                0x2699,
-                0x26A0,
-                0x26F0,
-                0x26F7,
-                0x26F8,
-                0x2702,
-                0x2708,
-                0x2709,
-                0x270C,
-                0x270D,
-                0x2716,
-                0x2744,
-                0x2764,
-                0x27A1,
-                0x2B05,
-                0x2B06,
-                0x2B07,
-                0x1F321,
-                0x1F327,
-                0x1F336,
-                0x1F3CB,
-                0x1F3CC,
-                0x1F3CD,
-                0x1F3CE,
-                0x1F3D5,
-                0x1F3D6,
-                0x1F3DD,
-                0x1F3DF,
-                0x1F3F3,
-                0x1F56F,
-                0x1F5A5,
-                0x1F5A8,
-                0x1F5B1,
-                0x1F5FA,
-                0x1F6CF,
-                0x1F6E1,
-                0x1F6F3,
-            )
         val REGIONAL_INDICATORS = 0x1F1E6..0x1F1FF
-        val NEWER_RANGES =
+
+        /** Unicode 屬性 `Emoji_Presentation` 為真、且 Unicode 11 以前就有的全部碼位（Perl 5.34 產生）。 */
+        val COLOR_BY_DEFAULT =
             listOf(
-                0x1F6D5..0x1F6DF,
-                0x1F6FA..0x1F6FF,
-                0x1F7E0..0x1F7FF,
-                0x1F90C..0x1F90F,
-                0x1F93F..0x1F93F,
-                0x1F971..0x1F972,
-                0x1F977..0x1F979,
-                0x1F97B..0x1F97B,
-                0x1F9A3..0x1F9AF,
-                0x1F9BA..0x1F9BF,
-                0x1F9C3..0x1F9CF,
+                0x231A..0x231B,
+                0x23E9..0x23EC,
+                0x23F0..0x23F0,
+                0x23F3..0x23F3,
+                0x25FD..0x25FE,
+                0x2614..0x2615,
+                0x2648..0x2653,
+                0x267F..0x267F,
+                0x2693..0x2693,
+                0x26A1..0x26A1,
+                0x26AA..0x26AB,
+                0x26BD..0x26BE,
+                0x26C4..0x26C5,
+                0x26CE..0x26CE,
+                0x26D4..0x26D4,
+                0x26EA..0x26EA,
+                0x26F2..0x26F3,
+                0x26F5..0x26F5,
+                0x26FA..0x26FA,
+                0x26FD..0x26FD,
+                0x2705..0x2705,
+                0x270A..0x270B,
+                0x2728..0x2728,
+                0x274C..0x274C,
+                0x274E..0x274E,
+                0x2753..0x2755,
+                0x2757..0x2757,
+                0x2795..0x2797,
+                0x27B0..0x27B0,
+                0x27BF..0x27BF,
+                0x2B1B..0x2B1C,
+                0x2B50..0x2B50,
+                0x2B55..0x2B55,
+                0x1F004..0x1F004,
+                0x1F0CF..0x1F0CF,
+                0x1F18E..0x1F18E,
+                0x1F191..0x1F19A,
+                0x1F1E6..0x1F1FF,
+                0x1F201..0x1F201,
+                0x1F21A..0x1F21A,
+                0x1F22F..0x1F22F,
+                0x1F232..0x1F236,
+                0x1F238..0x1F23A,
+                0x1F250..0x1F251,
+                0x1F300..0x1F320,
+                0x1F32D..0x1F335,
+                0x1F337..0x1F37C,
+                0x1F37E..0x1F393,
+                0x1F3A0..0x1F3CA,
+                0x1F3CF..0x1F3D3,
+                0x1F3E0..0x1F3F0,
+                0x1F3F4..0x1F3F4,
+                0x1F3F8..0x1F43E,
+                0x1F440..0x1F440,
+                0x1F442..0x1F4FC,
+                0x1F4FF..0x1F53D,
+                0x1F54B..0x1F54E,
+                0x1F550..0x1F567,
+                0x1F57A..0x1F57A,
+                0x1F595..0x1F596,
+                0x1F5A4..0x1F5A4,
+                0x1F5FB..0x1F64F,
+                0x1F680..0x1F6C5,
+                0x1F6CC..0x1F6CC,
+                0x1F6D0..0x1F6D2,
+                0x1F6EB..0x1F6EC,
+                0x1F6F4..0x1F6F9,
+                0x1F910..0x1F93A,
+                0x1F93C..0x1F93E,
+                0x1F940..0x1F945,
+                0x1F947..0x1F970,
+                0x1F973..0x1F976,
+                0x1F97A..0x1F97A,
+                0x1F97C..0x1F9A2,
+                0x1F9B0..0x1F9B9,
+                0x1F9C0..0x1F9C2,
+                0x1F9D0..0x1F9FF,
             )
     }
 }

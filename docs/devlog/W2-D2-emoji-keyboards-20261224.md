@@ -4,7 +4,7 @@
 
 - `:common` `emoji/`：emoji 表（8 類、每類 64 個）與顏文字表（5 類、每類 12 個）。
 - `:keyboards` `emoji/`：`EmojiKeyboards` 把兩張表排成 16 頁 emoji（8×4）與 5 頁顏文字（3×4），每頁都有分類頁籤與控制列；`EmojiActions` 定義按鍵的 `Custom` id 格式。
-- 只加檔案，不動 contracts-v1 的任何型別，也不動既有配列。
+- 除了 `Keyboards.kt` 一行 KDoc 與 `docs/STATUS.md`，只加檔案；不動 contracts-v1 的任何型別，也不動既有配列。
 
 ## 維護者的選擇（未經 owner 確認）
 
@@ -15,7 +15,7 @@
 
 ## 待辦
 
-- `:ime`（W2-B2）要處理 `EmojiActions` 的兩種前綴；插字前先結清 composing（比照 `Character`）；切 emoji 頁時不可以更新 `switch_back` 的來源。`.com`、AM／PM 也有同樣的 composing 問題（PR #15 §2c）。
+- `:ime`（W2-B2）要處理 `EmojiActions` 的兩種前綴；插字前先結清 composing（比照 `Character`）；`switch_back` 的來源只在從別的鍵盤進 emoji 頁時記，頁與頁之間切換不更新。`.com`、AM／PM 也有同樣的 composing 問題（PR #15 §2c）。
 - 入口鍵放在哪一份配列、哪個位置：owner 決定（會改鍵盤布局，需實機錄影）。放在符號頁的話，`:ime` 要記兩層以上的來源。
 - README 的第三方元件還列著 emoji2；owner 確認不接之後再改。
 - 顏文字是否有缺字未在實機看過，優先看 `(╥_╥)`、`(╬°Д°)`、`(｡•́︿•̀｡)`、`(╯°□°)╯︵ ┻━┻`（最長，另看會不會被截斷）。
