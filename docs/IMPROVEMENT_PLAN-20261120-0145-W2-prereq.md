@@ -31,7 +31,7 @@
 
 | 項目 | 狀態 |
 |---|---|
-| W1-A `:decoder-native`（PR #8） | 開啟中，head `5aa105a`，CI 綠、MERGEABLE，待 owner merge |
+| W1-A `:decoder-native`（PR #8） | 開啟中，head `5aa105a`，CI 綠、MERGEABLE，待 owner merge（2026-12-24 更新：已於 2026-12-07 合併，`dcad58b`） |
 | W1-B `:theme`（PR #9） | 開啟中，head `ea5e0ca`，CI 綠、MERGEABLE，待 owner merge |
 | W1-C `:keyboards`（PR #10） | 已於 2026-09-16 合併（`9442d90`） |
 | W0 收尾（PR #11） | 開啟中，CI 綠，待 owner merge |
@@ -193,7 +193,7 @@ JNI glue 擺放已由子包選定（理由見該分支 `docs/devlog/W2-A1-decode
 
 | 包 | 範圍 | 基底 | 依賴的裁決 |
 |---|---|---|---|
-| W2-A1 | `:decoder` JNI binding＋`ZhuyinDecoder` 真實實作＋`DecoderModule` | 疊在 PR #8 上（stacked） | §5a B1-6、§5c A1-4（影響驗收與 `Candidate` 契約） |
+| W2-A1 | `:decoder` JNI binding＋`ZhuyinDecoder` 真實實作＋`DecoderModule` | 疊在 PR #8 上（stacked；2026-12-24 更新：#8 已合併，#16 現在的 base 是 main） | §5a B1-6、§5c A1-4（影響驗收與 `Candidate` 契約） |
 | W2-A2 | `:decoder` Room 個人字典 | main | 無（W2-A1 之後再開，避免同時改 `decoder/build.gradle.kts`） |
 | W2-B1a | `:ime` processor chain dispatcher（純 Kotlin） | main | 無 |
 | W2-B1b | `:ime` 預設 processor（注音／選字／退格／Enter／Shift／直接輸入） | 疊在 W2-B1a 上 | §5a B1-2、B1-5、B1-8、B1-10 會改它的行為；切換鍵與 `Custom` 先回 `Unhandled`（§5a） |

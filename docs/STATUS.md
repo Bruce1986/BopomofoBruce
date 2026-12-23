@@ -29,13 +29,13 @@
 
 | ID | Wave | 範圍（獨占模組／檔案） | 狀態 | 認領者 | Worktree | 分支 | PR | 更新時間 |
 |----|------|----------------------|------|--------|----------|------|----|---------|
-| W1-A | W1 | `:decoder-native` libchewing → libbpmf.so | 🟣 In review | claude-lead | ../BopomofoBruce-w1a-decoder-native | feat/w1a-decoder-native | [#8](https://github.com/Bruce1986/BopomofoBruce/pull/8)（CI 綠，待 owner merge） | 2026-11-20 01:55 |
+| W1-A | W1 | `:decoder-native` libchewing → libbpmf.so | ✅ Merged | claude-lead | — | feat/w1a-decoder-native | [#8](https://github.com/Bruce1986/BopomofoBruce/pull/8)（2026-12-07 合併） | 2026-11-20 01:55 |
 | W1-B | W1 | `:theme` Material You + 自訂相片背景 | 🟣 In review | claude-lead | ../BopomofoBruce-w1b-theme | feat/w1b-theme | [#9](https://github.com/Bruce1986/BopomofoBruce/pull/9)（CI 綠，待 owner merge） | 2026-11-20 01:55 |
 | W1-C | W1 | `:keyboards` 注音 4×10、符號、數字、密碼 | ✅ Merged | sonnet-C | — | feat/w1c-keyboards | [#10](https://github.com/Bruce1986/BopomofoBruce/pull/10) | 2026-09-16 |
-| W2-A1 | W2 | `:decoder` JNI binding + `ZhuyinDecoder` 真實實作（疊在 #8 上） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2a-decoder-jni | feat/w2-decoder-jni | [#16](https://github.com/Bruce1986/BopomofoBruce/pull/16)（base＝#8 分支） | 2026-11-20 17:23 |
+| W2-A1 | W2 | `:decoder` JNI binding + `ZhuyinDecoder` 真實實作（#8 已合併） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2a-decoder-jni | feat/w2-decoder-jni | [#16](https://github.com/Bruce1986/BopomofoBruce/pull/16)（#8 已合併，base 現為 main） | 2026-11-20 17:23 |
 | W2-A2 | W2 | `:decoder` 個人字典（Room） | 🔵 Backlog | — | — | — | — | — |
-| W2-B1a | W2 | `:ime` processor chain dispatcher（純 Kotlin） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2b1a-chain | feat/w2-ime-processor-chain-core | [#13](https://github.com/Bruce1986/BopomofoBruce/pull/13) | 2026-11-20 10:40 |
-| W2-B1b | W2 | `:ime` 預設 processor（疊在 #13 上） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2b1b-defaults | feat/w2-ime-default-processors | [#14](https://github.com/Bruce1986/BopomofoBruce/pull/14) | 2026-11-20 10:40 |
+| W2-B1a | W2 | `:ime` processor chain dispatcher（純 Kotlin） | ✅ Merged | claude-lead | — | feat/w2-ime-processor-chain-core | [#13](https://github.com/Bruce1986/BopomofoBruce/pull/13)（2026-12-01 合併） | 2026-11-20 10:40 |
+| W2-B1b | W2 | `:ime` 預設 processor（#13 已合併） | ✅ Merged | claude-lead | — | feat/w2-ime-default-processors | [#14](https://github.com/Bruce1986/BopomofoBruce/pull/14)（2026-12-24 合併） | 2026-11-20 10:40 |
 | W2-B2/B3 | W2 | `:ime` InputMethodService＋Compose 元件 | ⛔ Blocked | — | — | — | — | 待 owner 裁決 [W2 前置 §1–§3、§5a](IMPROVEMENT_PLAN-20261120-0145-W2-prereq.md) |
 | W2-C | W2 | `:settings` 設定頁 + FirstRun | 🔵 Backlog | — | — | — | — | — |
 | W2-D1 | W2 | `:common` 全形／半形、注音 normalize | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2d-text-utils | feat/w2-common-text-utils | [#12](https://github.com/Bruce1986/BopomofoBruce/pull/12) | 2026-11-20 10:40 |
@@ -53,11 +53,8 @@
 
 > 認領 / 開工時 append；merge 後刪。
 
-- W1-A  ../BopomofoBruce-w1a-decoder-native  feat/w1a-decoder-native  PR #8  agent=claude-lead  since=2026-08-10 15:03  heartbeat=2026-11-20 01:55（待 owner merge）
 - W1-B  ../BopomofoBruce-w1b-theme  feat/w1b-theme  PR #9  agent=claude-lead  since=2026-08-10 15:03  heartbeat=2026-11-20 01:55（待 owner merge）
 - W2-A1  ../../worktrees/BopomofoBruce-w2a-decoder-jni  feat/w2-decoder-jni  PR #16  agent=claude-lead  since=2026-11-20 01:40
-- W2-B1a  ../../worktrees/BopomofoBruce-w2b1a-chain  feat/w2-ime-processor-chain-core  PR #13  agent=claude-lead  since=2026-11-20 01:40
-- W2-B1b  ../../worktrees/BopomofoBruce-w2b1b-defaults  feat/w2-ime-default-processors  PR #14  agent=claude-lead  since=2026-11-20 01:40
 - W2-D1  ../../worktrees/BopomofoBruce-w2d-text-utils  feat/w2-common-text-utils  PR #12  agent=claude-lead  since=2026-11-20 01:40
 
 > 註：本波三包的 STATUS 記帳由 lead 統一維護（三個子代理同時開工，避免同一檔案三方衝突）；子代理不改本檔。
@@ -112,3 +109,4 @@
 | 2026-06-20 | Bruce | 初始化 STATUS.md，17 包全部 Backlog |
 | 2026-08-07 | claude-lead（審查） | W1-A/B/C 幽靈認領（06-20 認領後 48 天無 heartbeat、worktree/分支從未建立）依 stale 規則退回 Backlog；全案審查報告見 [REVIEW-ProjectStatus-20260807-0209.md](REVIEW-ProjectStatus-20260807-0209.md)；續跑 vs 冷凍待 owner 拍板 |
 | 2026-11-20 | claude-lead | 主表對齊現況（#8／#9 待 merge、#10 已合併）；W2 拆成 A1／A2／B1／B2-B3／D1／D2，A1、B1、D1 開工；B2/B3 等 [W2 前置裁決](IMPROVEMENT_PLAN-20261120-0145-W2-prereq.md) |
+| 2026-12-24 | claude-lead | 主表 PR 狀態更正成現況：#8（12-07）、#13（12-01）、#14（12-24）已合併；#9、#12、#16 仍 OPEN。只改狀態，不動待裁決內容 |
