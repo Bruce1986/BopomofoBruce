@@ -15,7 +15,8 @@ import com.bopomofobruce.keyboards.StaticKeyboardDef
  *
  * 不放進 [Keyboards.all]：那份清單的測試要求每個 `Custom` id 逐一登記，這裡的 id 帶內容（見 [EmojiActions]），改由本套件自己的測試守。
  *
- * **目前沒有入口**：既有配列還沒有「開 emoji」的鍵。加在哪裡會改變鍵盤布局，留給 owner 決定。
+ * **目前沒有入口**：既有配列還沒有「開 emoji」的鍵。加在哪裡會改變鍵盤布局，留給 owner 決定。若放在符號頁，`:ime` 就要記兩層以上的來源：只記一層時， 「密碼 → 符號 →
+ * emoji」返回兩次回不到密碼鍵盤。
  */
 object EmojiKeyboards {
     const val EMOJI_COLUMNS: Int = 8

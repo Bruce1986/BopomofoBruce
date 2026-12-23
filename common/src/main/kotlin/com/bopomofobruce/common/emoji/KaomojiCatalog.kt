@@ -28,7 +28,7 @@ object KaomojiCatalog {
                     "(=^・^=)",
                     "ヽ(^o^)ノ",
                     "(｡･ω･｡)",
-                    "(´・ω・`)",
+                    "(o^▽^o)",
                 ),
             KaomojiCategory.SWEAT to
                 listOf(
@@ -70,7 +70,7 @@ object KaomojiCatalog {
                     "(ToT)",
                     "(>﹏<)",
                     "(╥_╥)",
-                    "_(:3」∠)_",
+                    "(´・ω・`)",
                     "orz",
                     "(｡•́︿•̀｡)",
                     "(つ﹏⊂)",

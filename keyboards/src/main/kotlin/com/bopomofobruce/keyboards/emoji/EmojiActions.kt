@@ -24,7 +24,12 @@ object EmojiActions {
         return KeyAction.Custom(SHOW_KEYBOARD_PREFIX + keyboardId)
     }
 
-    /** 這顆鍵要上屏的文字；不是插字鍵時回 null。 */
+    /**
+     * 這顆鍵要上屏的文字；不是插字鍵時回 null。
+     *
+     * `:ime` 上屏前要先結清 composing（比照 [KeyAction.Character]：先送 highlight 候選，沒有候選就送原文）。處理鏈對 `Custom` 回
+     * `Unhandled` 且保留 composing，直接 `commitText` 的話，emoji 會跑到還沒選完的字前面。
+     */
     fun insertedText(action: KeyAction): String? = contentAfter(INSERT_TEXT_PREFIX, action)
 
     /**

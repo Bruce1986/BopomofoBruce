@@ -9,7 +9,6 @@ import com.bopomofobruce.common.emoji.KaomojiCategory
 import com.bopomofobruce.keyboards.Keyboards
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class EmojiKeyboardsTest {
@@ -110,14 +109,30 @@ class EmojiKeyboardsTest {
     }
 
     @Test
-    fun `every page can go back, delete and press enter`() {
+    fun `control keys do what their labels say`() {
         for (page in allPages) {
             assertEquals(
                 KeyAction.Custom(Keyboards.GENERIC_BACK_CUSTOM_ID),
                 page.keyLabelled("返回").action,
             )
-            assertTrue(KeyAction.Backspace in page.actions(), page.id)
-            assertTrue(KeyAction.Enter in page.actions(), page.id)
+            assertEquals(KeyAction.Backspace, page.keyLabelled("⌫").action, page.id)
+            assertEquals(KeyAction.Enter, page.keyLabelled("⏎").action, page.id)
+        }
+        for (page in EmojiKeyboards.kaomojiPages) {
+            assertEquals(KeyAction.Space, page.keyLabelled("空白").action, page.id)
+        }
+    }
+
+    @Test
+    fun `tabs show the category icon or name`() {
+        for (page in EmojiKeyboards.emojiPages) {
+            assertEquals(
+                EmojiCategory.entries.map { it.tabEmoji },
+                page.rows.first().map { it.label },
+            )
+        }
+        for (page in EmojiKeyboards.kaomojiPages) {
+            assertEquals(listOf("笑", "汗", "驚", "悲", "不悅"), page.rows.first().map { it.label })
         }
     }
 

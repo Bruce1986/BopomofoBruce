@@ -57,6 +57,15 @@ class EmojiCatalogTest {
     }
 
     @Test
+    fun `exactly the emojis that default to text style carry the emoji style selector`() {
+        val wrong =
+            allEmojis.filter { emoji ->
+                emoji.endsWith("\uFE0F") != (emoji.codePointAt(0) in TEXT_STYLE_BY_DEFAULT)
+            }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    @Test
     fun `no emoji is newer than Emoji 11, the last version Android 9 can draw`() {
         val tooNew = allEmojis.filter { emoji -> emoji.codePoints().anyMatch(::isNewerThanEmoji11) }
         assertEquals(emptyList<String>(), tooNew)
@@ -75,6 +84,61 @@ class EmojiCatalogTest {
 
     private companion object {
         const val VS16 = 0xFE0F
+
+        /** 表中沒有 Unicode `Emoji_Presentation` 屬性的碼位。新增 emoji 時若也沒有這個屬性，要一起加進來。 */
+        val TEXT_STYLE_BY_DEFAULT =
+            setOf(
+                0x203C,
+                0x2049,
+                0x2122,
+                0x2328,
+                0x23F8,
+                0x23F9,
+                0x25B6,
+                0x2600,
+                0x2601,
+                0x260E,
+                0x261D,
+                0x265F,
+                0x267B,
+                0x2699,
+                0x26A0,
+                0x26F0,
+                0x26F7,
+                0x26F8,
+                0x2702,
+                0x2708,
+                0x2709,
+                0x270C,
+                0x270D,
+                0x2716,
+                0x2744,
+                0x2764,
+                0x27A1,
+                0x2B05,
+                0x2B06,
+                0x2B07,
+                0x1F321,
+                0x1F327,
+                0x1F336,
+                0x1F3CB,
+                0x1F3CC,
+                0x1F3CD,
+                0x1F3CE,
+                0x1F3D5,
+                0x1F3D6,
+                0x1F3DD,
+                0x1F3DF,
+                0x1F3F3,
+                0x1F56F,
+                0x1F5A5,
+                0x1F5A8,
+                0x1F5B1,
+                0x1F5FA,
+                0x1F6CF,
+                0x1F6E1,
+                0x1F6F3,
+            )
         val REGIONAL_INDICATORS = 0x1F1E6..0x1F1FF
         val NEWER_RANGES =
             listOf(

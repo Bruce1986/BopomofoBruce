@@ -15,8 +15,10 @@
 
 ## 待辦
 
-- `:ime`（W2-B2）要處理 `EmojiActions` 的兩種前綴；切 emoji 頁時不可以更新 `switch_back` 的來源。
-- 入口鍵放在哪一份配列、哪個位置：owner 決定（會改鍵盤布局，需實機錄影）。
+- `:ime`（W2-B2）要處理 `EmojiActions` 的兩種前綴；插字前先結清 composing（比照 `Character`）；切 emoji 頁時不可以更新 `switch_back` 的來源。`.com`、AM／PM 也有同樣的 composing 問題（PR #15 §2c）。
+- 入口鍵放在哪一份配列、哪個位置：owner 決定（會改鍵盤布局，需實機錄影）。放在符號頁的話，`:ime` 要記兩層以上的來源。
+- README 的第三方元件還列著 emoji2；owner 確認不接之後再改。
+- 顏文字是否有缺字未在實機看過，優先看 `(╥_╥)`、`(╬°Д°)`、`(｡•́︿•̀｡)`、`(╯°□°)╯︵ ┻━┻`（最長，另看會不會被截斷）。
 - DEVPLAN 驗收「Pixel 6＋Pixel 4a 顯示正常」：`:ime` 還沒有畫面，未驗證。
 - 簡繁轉換不在本包，見 PR #15 的 D1-5。
 
