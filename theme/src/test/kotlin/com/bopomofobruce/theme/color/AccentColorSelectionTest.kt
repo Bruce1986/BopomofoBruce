@@ -65,7 +65,7 @@ class AccentColorSelectionTest {
      * 改用兩個「不同的 UInt」但分離度分數精確相等的候選：`relativeLuminance()`／`contrastRatio()` 只看 `(argb shr 16) and
      * 0xFF` 等低 24 bit（R/G/B），完全不看最上面的 alpha byte（bit 24-31）。 `earlierCandidate` 與 `laterCandidate`
      * 的 RGB 完全相同、只差 alpha byte（0x11 vs 0x99），因此兩者的 `contrastRatio` 是數學上精確相等（同一個 double
-     * 值），不是四捨五入湊巧相等——可以真正驗證 `maxWithOrNull(compareBy(...))` 在 compare == 0 時保留先出現的候選，而不是恰好兩個一樣的值。
+     * 值），不是四捨五入湊巧相等——可以真正驗證 `maxByOrNull` 在分數相等時保留先出現的候選，而不是恰好兩個一樣的值。
      */
     @Test
     fun `keeps the earlier candidate on an exact tie`() {
