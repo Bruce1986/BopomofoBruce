@@ -32,7 +32,7 @@
 | W1-A | W1 | `:decoder-native` libchewing → libbpmf.so | 🟠 In progress | sonnet-A | ../BopomofoBruce-w1a-decoder-native | feat/w1a-decoder-native | —（fix-loop 已收斂，尚未開 PR） | 2026-08-11 13:36 |
 | W1-B | W1 | `:theme` Material You + 自訂相片背景 | 🟠 In progress | sonnet-B | ../BopomofoBruce-w1b-theme | feat/w1b-theme | —（fix-loop 已收斂，尚未開 PR） | 2026-08-11 13:36 |
 | W1-C | W1 | `:keyboards` 注音 4×10、符號、數字、密碼 | 🟠 In progress | sonnet-C | ../BopomofoBruce-w1c-keyboards | feat/w1c-keyboards | —（fix-loop 已收斂，尚未開 PR） | 2026-08-11 13:36 |
-| W2-A | W2 | `:decoder` JNI binding + 個人字典（Room） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2a2-dict | feat/w2-personal-dictionary（個人字典；JNI binding 在 #16） | [#20](https://github.com/Bruce1986/BopomofoBruce/pull/20) | 2026-12-24 02:10 |
+| W2-A | W2 | `:decoder` JNI binding + 個人字典（Room） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2a2-dict | feat/w2-personal-dictionary（個人字典；JNI binding 在 #16） | [#20](https://github.com/Bruce1986/BopomofoBruce/pull/20) | 2026-12-24 04:35 |
 | W2-B | W2 | `:ime` InputMethodService + Compose IME view | 🔵 Backlog | — | — | — | — | — |
 | W2-C | W2 | `:settings` 設定頁 + FirstRun | 🔵 Backlog | — | — | — | — | — |
 | W2-D | W2 | emoji 鍵盤 + 簡繁／字串工具（`:common` 例外擴充） | 🔵 Backlog | — | — | — | — | — |

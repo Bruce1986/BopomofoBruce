@@ -3,7 +3,7 @@
 ## 做了什麼
 
 - `RoomPersonalDictionary`：`personal_dict` 表，欄位照 DEVPLAN（`word`、`zhuyin`、`freq`、`lastUsedAt`），主鍵是讀音＋詞。提供查詢、記錄、刪除。
-- `ZhuyinReading`：把 composing buffer 正規化成查詢鍵，照 `bpmf.h` 記載的 libchewing 讀法（一聲空白可省、同類符號後打的蓋掉先打的）。
+- `ZhuyinReading`：把 composing buffer 正規化成查詢鍵，照 `bpmf.h` 記載的 libchewing 讀法（buffer 結尾的一聲空白可省、同類符號後打的蓋掉先打的）。
 - `PersonalizedZhuyinDecoder`：疊在任一個 `ZhuyinDecoder` 上做候選層合併（ADR-0001），個人詞排最前。
 
 ## 維護者的選擇（未經 owner 確認）
