@@ -63,14 +63,14 @@ class EmojiCatalogTest {
         assertEquals(emptyList<String>(), malformed)
     }
 
-    /** 擋掉比 Emoji 11 新的字，以及該帶 U+FE0F 卻沒帶（或多帶）的字。帶著 U+FE0F 的非 emoji 字元這裡分不出來。 */
+    /** 一次擋掉三種錯：比 Emoji 11 新、該帶 U+FE0F 卻沒帶（或多帶）、根本不是 emoji。 */
     @Test
     fun `an emoji goes without the emoji style selector exactly when Android 9 draws it in color`() {
         assertEquals(emptyList<String>(), allEmojis.filterNot(::hasRightStyle))
 
         assertTrue(hasRightStyle("😀"))
         assertTrue(hasRightStyle("❤️"))
-        for (wrong in listOf("🥱", "❤", "🕶", "😀\uFE0F", "x")) {
+        for (wrong in listOf("🥱", "🥱\uFE0F", "❤", "🕶", "😀\uFE0F", "x", "x\uFE0F")) {
             assertFalse(hasRightStyle(wrong), wrong)
         }
     }
@@ -112,8 +112,8 @@ class EmojiCatalogTest {
     }
 
     private fun hasRightStyle(emoji: String): Boolean {
-        val isColorByDefault = COLOR_BY_DEFAULT.any { emoji.codePointAt(0) in it }
-        return emoji.endsWith("\uFE0F") != isColorByDefault
+        val expected = if (emoji.endsWith("\uFE0F")) TEXT_BY_DEFAULT else COLOR_BY_DEFAULT
+        return expected.any { emoji.codePointAt(0) in it }
     }
 
     private fun duplicatesIn(entries: List<String>) =
@@ -123,6 +123,130 @@ class EmojiCatalogTest {
         const val VS16 = 0xFE0F
 
         val REGIONAL_INDICATORS = 0x1F1E6..0x1F1FF
+
+        /**
+         * Unicode 屬性 `Emoji` 為真、`Emoji_Presentation` 為假、且 Unicode 11 以前就有的全部碼位（Perl 5.34 產生）。 不含
+         * ASCII 的數字、`#`、`*`：它們要再接 U+20E3 才是 emoji，表裡不收。
+         */
+        val TEXT_BY_DEFAULT =
+            listOf(
+                0xA9..0xA9,
+                0xAE..0xAE,
+                0x203C..0x203C,
+                0x2049..0x2049,
+                0x2122..0x2122,
+                0x2139..0x2139,
+                0x2194..0x2199,
+                0x21A9..0x21AA,
+                0x2328..0x2328,
+                0x23CF..0x23CF,
+                0x23ED..0x23EF,
+                0x23F1..0x23F2,
+                0x23F8..0x23FA,
+                0x24C2..0x24C2,
+                0x25AA..0x25AB,
+                0x25B6..0x25B6,
+                0x25C0..0x25C0,
+                0x25FB..0x25FC,
+                0x2600..0x2604,
+                0x260E..0x260E,
+                0x2611..0x2611,
+                0x2618..0x2618,
+                0x261D..0x261D,
+                0x2620..0x2620,
+                0x2622..0x2623,
+                0x2626..0x2626,
+                0x262A..0x262A,
+                0x262E..0x262F,
+                0x2638..0x263A,
+                0x2640..0x2640,
+                0x2642..0x2642,
+                0x265F..0x2660,
+                0x2663..0x2663,
+                0x2665..0x2666,
+                0x2668..0x2668,
+                0x267B..0x267B,
+                0x267E..0x267E,
+                0x2692..0x2692,
+                0x2694..0x2697,
+                0x2699..0x2699,
+                0x269B..0x269C,
+                0x26A0..0x26A0,
+                0x26A7..0x26A7,
+                0x26B0..0x26B1,
+                0x26C8..0x26C8,
+                0x26CF..0x26CF,
+                0x26D1..0x26D1,
+                0x26D3..0x26D3,
+                0x26E9..0x26E9,
+                0x26F0..0x26F1,
+                0x26F4..0x26F4,
+                0x26F7..0x26F9,
+                0x2702..0x2702,
+                0x2708..0x2709,
+                0x270C..0x270D,
+                0x270F..0x270F,
+                0x2712..0x2712,
+                0x2714..0x2714,
+                0x2716..0x2716,
+                0x271D..0x271D,
+                0x2721..0x2721,
+                0x2733..0x2734,
+                0x2744..0x2744,
+                0x2747..0x2747,
+                0x2763..0x2764,
+                0x27A1..0x27A1,
+                0x2934..0x2935,
+                0x2B05..0x2B07,
+                0x3030..0x3030,
+                0x303D..0x303D,
+                0x3297..0x3297,
+                0x3299..0x3299,
+                0x1F170..0x1F171,
+                0x1F17E..0x1F17F,
+                0x1F202..0x1F202,
+                0x1F237..0x1F237,
+                0x1F321..0x1F321,
+                0x1F324..0x1F32C,
+                0x1F336..0x1F336,
+                0x1F37D..0x1F37D,
+                0x1F396..0x1F397,
+                0x1F399..0x1F39B,
+                0x1F39E..0x1F39F,
+                0x1F3CB..0x1F3CE,
+                0x1F3D4..0x1F3DF,
+                0x1F3F3..0x1F3F3,
+                0x1F3F5..0x1F3F5,
+                0x1F3F7..0x1F3F7,
+                0x1F43F..0x1F43F,
+                0x1F441..0x1F441,
+                0x1F4FD..0x1F4FD,
+                0x1F549..0x1F54A,
+                0x1F56F..0x1F570,
+                0x1F573..0x1F579,
+                0x1F587..0x1F587,
+                0x1F58A..0x1F58D,
+                0x1F590..0x1F590,
+                0x1F5A5..0x1F5A5,
+                0x1F5A8..0x1F5A8,
+                0x1F5B1..0x1F5B2,
+                0x1F5BC..0x1F5BC,
+                0x1F5C2..0x1F5C4,
+                0x1F5D1..0x1F5D3,
+                0x1F5DC..0x1F5DE,
+                0x1F5E1..0x1F5E1,
+                0x1F5E3..0x1F5E3,
+                0x1F5E8..0x1F5E8,
+                0x1F5EF..0x1F5EF,
+                0x1F5F3..0x1F5F3,
+                0x1F5FA..0x1F5FA,
+                0x1F6CB..0x1F6CB,
+                0x1F6CD..0x1F6CF,
+                0x1F6E0..0x1F6E5,
+                0x1F6E9..0x1F6E9,
+                0x1F6F0..0x1F6F0,
+                0x1F6F3..0x1F6F3,
+            )
 
         /** Unicode 屬性 `Emoji_Presentation` 為真、且 Unicode 11 以前就有的全部碼位（Perl 5.34 產生）。 */
         val COLOR_BY_DEFAULT =
