@@ -88,8 +88,8 @@ jobs:
       # 同一步也斷言字典有被打包：assets/chewing/ 下的 word.dat、tsi.dat 都在，
       # 且 sha256 等於 fetch_chewing_data.sh 釘住的值。fetchChewingData 是靠任務
       # 名稱比對掛進 package*Assets 的（見 decoder-native/build.gradle.kts），接線
-      # 壞掉時 assembleDebug 照樣成功、只是 APK 裡沒有字典，bpmf_init() 到了裝置上
-      # 才回 NULL；runner 是乾淨 checkout，這裡是唯一看得到的地方。
+      # 壞掉時 assembleDebug 照樣成功、只是 APK 裡沒有字典，到了裝置上 getDataPath()
+      # 才丟 IOException；runner 是乾淨 checkout，這裡是唯一看得到的地方。
       - name: Verify packaged libbpmf.so ABIs
         run: |
           python3 - <<'EOF'

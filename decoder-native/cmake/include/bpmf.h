@@ -30,7 +30,8 @@
  *     (candidate phrases joined by '\n', in libchewing's candidate order,
  *     best first). In EVERY case the caller must treat the returned pointer
  *     as READ-ONLY — never write through it, never free() it directly
- *     (mirrors how libchewing itself owns `chewing_cand_String` output;
+ *     (unlike libchewing's `chewing_cand_String`, whose result the caller
+ *     must chewing_free(); keeping ownership in the handle here
  *     avoids a 5th "free string" function the DEVPLAN spec doesn't ask
  *     for). Its allocation and lifetime differ by how many candidates were
  *     returned, and both matter to a caller planning any in-place
@@ -55,7 +56,8 @@
  *     must never free() the returned pointer, in either case.
  *   - bpmf_commit() selects candidate `index` (0-based, matching the order
  *     bpmf_input returned) and commits it into libchewing's internal
- *     composition state, then closes the candidate window. See its own doc
+ *     composition state, then closes the candidate window — at most once per
+ *     bpmf_input() result. See its own doc
  *     comment below for a known limitation on observing the committed
  *     result.
  */
@@ -78,8 +80,10 @@ extern "C" {
  * syspath only. userpath is passed as NULL: libchewing's userpath is a
  * *file* path (not a directory — see capi/include/chewing.h), and W1-A
  * deliberately does not enable libchewing's built-in user dictionary at
- * all (NULL userpath means "no user dictionary", not "use the default
- * one" — see capi/src/io.rs's chewing_new3() and editor/mod.rs's
+ * all (with a NULL userpath libchewing still runs its user-dictionary
+ * init on its default userphrase path, which may create a chewing.dat
+ * there, but never attaches the result to the dictionary stack — see
+ * capi/src/io.rs's chewing_new3() and editor/mod.rs's
  * Editor::chewing()). Personal-phrase learning/storage is W2-A's
  * responsibility (a Room-backed dictionary per DEVPLAN), not libchewing's.
  * `data_path` therefore only needs to be readable, not writable.
@@ -88,8 +92,9 @@ extern "C" {
  * present and readable directly under `data_path`, or malloc failure.
  *
  * IMPLEMENTATION NOTE (why this is true, not aspirational): libchewing's own
- * chewing_new3() never returns NULL for missing/corrupt dictionaries — it
- * silently falls back to a tiny built-in "mini" dictionary instead (verified
+ * chewing_new3() never returns NULL for missing/corrupt dictionaries — when
+ * neither word.dat nor tsi.dat loads it silently falls back to a tiny
+ * built-in "mini" dictionary instead (verified
  * against the vendored capi/src/io.rs and editor/mod.rs's Editor::chewing()).
  * That fallback dictionary is NOT empty (verified on-device: it returns real
  * candidates for common syllables), so a "does this syllable produce any
@@ -98,8 +103,10 @@ extern "C" {
  * `tsi.dat` both exist and are readable under `data_path`. This catches the
  * "missing" half of "dictionaries missing/corrupt" deterministically. It does
  * NOT catch "present but corrupt" — a corrupt word.dat/tsi.dat that exists on
- * disk still passes this check and still falls back to libchewing's silent
- * mini dictionary; there is no public libchewing C API this wrapper can use
+ * disk still passes this check (libchewing then falls back to its silent mini
+ * dictionary only if neither file loads; one unparsable file just leaves the
+ * other in use, and a corrupt-but-parsable file loads as if it were fine);
+ * there is no public libchewing C API this wrapper can use
  * to detect that case (no dictionary-metadata/introspection function is
  * exported). This residual gap is recorded in the devlog as a known
  * limitation, not silently left undocumented.
@@ -181,8 +188,9 @@ void* bpmf_init(const char* data_path);
  * characters, per the vendored chewing.h). chewing.h documents that a
  * pre-edit string longer than that has its leading part committed
  * automatically, and this four-function API has no way to read committed
- * text back — callers should keep a single `zhuyin` buffer within that
- * limit rather than rely on the overflow behaviour.
+ * text back — callers should keep a single `zhuyin` buffer within that many
+ * syllables (the limit counts pre-edit symbols, not bopomofo code points)
+ * rather than rely on the overflow behaviour.
  */
 size_t bpmf_input(void* handle, const char* zhuyin, char** candidates_out);
 
@@ -193,17 +201,21 @@ size_t bpmf_input(void* handle, const char* zhuyin, char** candidates_out);
  * this handle returned: an index at or beyond that count (which includes
  * every index when the last call returned 0, and any negative value a caller
  * pushed through the size_t parameter) is a silent no-op — the candidate
- * window is not even opened. The check lives here rather than being left to
- * libchewing because the count is only known on this side, and because a
- * negative value arriving as a huge size_t would be cast back to a negative
- * int on the way into libchewing. Callers get no return value to distinguish
+ * window is not even opened. Each bpmf_input() result allows at most one
+ * commit: a successful bounds check resets that count to 0, so calling
+ * bpmf_commit() again before the next bpmf_input() is the same no-op. The
+ * check lives here rather than being left to libchewing because the count
+ * is only known on this side, and because a negative value arriving as a
+ * huge size_t would be cast back to a negative int on the way into
+ * libchewing. Callers get no return value to distinguish
  * "committed" from "rejected"; the 4-function API shape is fixed by the
  * DEVPLAN W1-A spec, so widening bpmf_commit() to return a status code is an
  * owner-level spec change, not something this wrapper may do unilaterally.
  *
  * KNOWN LIMITATION (see devlog "已知缺口"): this call's effect is currently
- * unobservable through this public API. bpmf_input() unconditionally calls
- * chewing_Reset() at the top of every invocation, and chewing_Reset() clears
+ * unobservable through this public API. Every bpmf_input() call that passes
+ * its argument checks (non-NULL handle, zhuyin and candidates_out) calls
+ * chewing_Reset() before decoding anything, and chewing_Reset() clears
  * both the composition buffer AND libchewing's internal commit buffer
  * (editor.clear()) — so whatever bpmf_commit() just committed is discarded
  * the moment the NEXT bpmf_input() call runs, and there is no function in

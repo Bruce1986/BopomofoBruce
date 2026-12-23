@@ -33,11 +33,12 @@ class BpmfNativeSmokeTest {
 
     @Test
     fun bpmfInit_withMissingDictionaryData_returnsNullHandle() {
-        // Q1 (Opus tracer round 12): bpmf.h documents "Returns NULL on failure (e.g.
-        // dictionaries missing/corrupt)", but libchewing's own chewing_new3() never returns NULL
-        // for that case — it silently falls back to a built-in "mini" dictionary (verified
-        // against the vendored capi/src/io.rs / editor/mod.rs). Without bpmf_init()'s own
-        // self-check (added this round), a missing/corrupt data_path would hand back a "valid"
+        // Q1 (Opus tracer round 12): bpmf.h documents that bpmf_init() returns NULL when
+        // word.dat/tsi.dat are not both present and readable under data_path, but libchewing's
+        // own chewing_new3() never returns NULL for that case — it silently falls back to a
+        // built-in "mini" dictionary (verified against the vendored capi/src/io.rs /
+        // editor/mod.rs). Without bpmf_init()'s own self-check (added in round 12), a missing
+        // data_path dictionary would hand back a "valid"
         // handle that quietly returns near-empty candidates forever — exactly the silent-failure
         // mode W2-A cannot tell apart from "no matching candidates for this input".
         //

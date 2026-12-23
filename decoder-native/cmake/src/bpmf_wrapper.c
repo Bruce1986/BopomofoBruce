@@ -196,8 +196,8 @@ void* bpmf_init(const char* data_path) {
         return NULL;
     }
     /*
-     * Self-check (see bpmf.h "Returns NULL on failure (e.g. dictionaries
-     * missing/corrupt)"): chewing_new3() itself NEVER returns NULL for that
+     * Self-check (see bpmf.h "Returns NULL on failure: ... `word.dat`/`tsi.dat`
+     * not both present and readable"): chewing_new3() itself NEVER returns NULL for that
      * case — verified against the vendored capi/src/io.rs, whose only return
      * statement is Box::into_raw(context), and against editor/mod.rs's
      * Editor::chewing(), which returns a plain Editor (not a Result) and, if
@@ -227,8 +227,9 @@ void* bpmf_init(const char* data_path) {
      * documents `data_path` as requiring (word.dat, tsi.dat) has none of
      * these problems. This only detects "missing", not "present but
      * corrupt" — see the known-gap note in the devlog; chewing_new3() falls
-     * back to the same mini dictionary for corrupt files, which this check
-     * does not distinguish from a real one either.
+     * back to the mini dictionary only if neither file loads (one unparsable
+     * file just leaves the other one in use, and a corrupt-but-parsable file
+     * loads normally), and this check distinguishes none of those cases.
      */
     if (!file_is_readable(data_path, "word.dat") || !file_is_readable(data_path, "tsi.dat")) {
         return NULL;
@@ -239,11 +240,15 @@ void* bpmf_init(const char* data_path) {
      * passing our directory there silently fails to enable a user
      * dictionary at all (loader.rs dispatches on file extension; a
      * directory never matches, and editor/mod.rs swallows the resulting
-     * error with `.ok()`, so nothing is logged either). Verified against
+     * error with `.ok()`; its error!() log goes through libchewing's own
+     * logging only, and bpmf_init() passes a NULL logger, so the app never
+     * sees it). Verified against
      * the vendored capi/src/io.rs: chewing_new3() treats a NULL userpath as
      * "no custom user dictionary", and editor/mod.rs's Editor::chewing()
-     * then skips creating/loading one entirely — a clean, well-defined
-     * no-op, not a silent failure. W1-A deliberately does not enable
+     * still runs UserDictionaryManager::init() on libchewing's default
+     * userphrase path (which may create a chewing.dat there) but then
+     * discards the result instead of attaching it to the dictionary
+     * stack. W1-A deliberately does not enable
      * libchewing's built-in user dictionary; personal-phrase learning is
      * W2-A's responsibility (Room-backed, per DEVPLAN). See bpmf.h.
      */
@@ -437,32 +442,39 @@ size_t bpmf_input(void* opaque_handle, const char* zhuyin, char** candidates_out
 
     size_t count = 0;
     int has_phrase_candidate = 0;
+    int enumeration_failed = 0;
     char* joined = strdup("");
     if (joined == NULL) {
         /* OOM: *candidates_out is already the static empty string set above. */
         return 0;
     }
+    /* Length of `joined` excluding its NUL, tracked here so the loop below
+     * does not re-scan everything joined so far with strlen() once per
+     * candidate. */
+    size_t joined_len = 0;
 
     if (chewing_cand_open(ctx) == 0) {
         chewing_cand_Enumerate(ctx);
         while (chewing_cand_hasNext(ctx)) {
             char* candidate = chewing_cand_String(ctx);
             if (candidate == NULL) {
+                enumeration_failed = 1;
                 break;
             }
-            size_t old_len = strlen(joined);
             size_t cand_len = strlen(candidate);
             size_t sep_len = (count > 0) ? 1 : 0;
-            char* grown = (char*)realloc(joined, old_len + sep_len + cand_len + 1);
+            char* grown = (char*)realloc(joined, joined_len + sep_len + cand_len + 1);
             if (grown == NULL) {
                 chewing_free(candidate);
+                enumeration_failed = 1;
                 break;
             }
             joined = grown;
             if (sep_len) {
-                joined[old_len] = '\n';
+                joined[joined_len] = '\n';
             }
-            memcpy(joined + old_len + sep_len, candidate, cand_len + 1);
+            memcpy(joined + joined_len + sep_len, candidate, cand_len + 1);
+            joined_len += sep_len + cand_len;
             if (!is_raw_bopomofo_only(candidate)) {
                 has_phrase_candidate = 1;
             }
@@ -470,6 +482,17 @@ size_t bpmf_input(void* opaque_handle, const char* zhuyin, char** candidates_out
             count++;
         }
         chewing_cand_close(ctx);
+    }
+
+    /*
+     * An enumeration cut short (candidate string or realloc returned NULL,
+     * i.e. out of memory) would otherwise hand back the first few candidates
+     * as if they were the whole list. Fail closed instead, the same way the
+     * other failure paths in this function report 0.
+     */
+    if (enumeration_failed) {
+        free(joined);
+        return 0;
     }
 
     /*
@@ -523,6 +546,13 @@ void bpmf_commit(void* opaque_handle, size_t index) {
     if (index >= handle->last_candidate_count) {
         return;
     }
+    /* The list bpmf_input() enumerated is only valid for one commit: choosing
+     * a candidate advances libchewing's composition state, so a second
+     * bpmf_commit() without an intervening bpmf_input() would index into a
+     * different candidate list than the one the caller was shown. Invalidate
+     * the count so that second call is the same silent no-op as any other
+     * out-of-range index. */
+    handle->last_candidate_count = 0;
     ChewingContext* ctx = handle->ctx;
     if (chewing_cand_open(ctx) == 0) {
         chewing_cand_choose_by_index(ctx, (int)index);

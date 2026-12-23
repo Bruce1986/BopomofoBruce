@@ -5,10 +5,13 @@ import android.content.res.AssetManager
 import java.io.File
 import java.io.IOException
 
-/**
+/*
+ * File overview (a plain comment, not KDoc, so it does not attach to the constant below).
+ *
  * `libbpmf.so` needs a readable filesystem directory containing the chewing dictionary files
  * (`word.dat`, `tsi.dat`) — it cannot read them straight out of the APK's compressed assets. This
- * extracts them once into [Context.getCacheDir] and returns that directory's path.
+ * extracts them once into a versioned subdirectory of [Context.getCacheDir] and returns that
+ * subdirectory's path.
  *
  * `bpmf_init()` (see `cmake/include/bpmf.h`) only needs this directory to be *readable* — `bpmf.h`
  * documents `data_path` as syspath-only, and W1-A deliberately passes NULL as libchewing's userpath
@@ -17,8 +20,9 @@ import java.io.IOException
  * (copying assets in, atomically renaming `.tmp` files into place — see [extractChewingData]'s
  * KDoc), not a requirement `bpmf_init()` imposes.
  *
- * `bpmf_init()` (see `cmake/include/bpmf.h`) is the only caller in mind; `:decoder` (W2-A) is
- * expected to call [getDataPath] once per process and pass the result straight through.
+ * The path [getDataPath] returns is meant only to be passed to `bpmf_init()` (see
+ * `cmake/include/bpmf.h`); `:decoder` (W2-A) is expected to call [getDataPath] once per process and
+ * pass the result straight through.
  */
 private const val CHEWING_ASSET_SUBDIR = "chewing"
 private const val CHEWING_CACHE_DIR_PREFIX = "chewing-"
@@ -30,7 +34,8 @@ private const val CHEWING_CACHE_DIR_PREFIX = "chewing-"
  * times (this one at app-compile time, the script's at CI/dev-machine asset-fetch time), so nothing
  * ties them together at the language level; instead the `verifyChewingDataVersionSync` task in
  * `decoder-native/build.gradle.kts` regex-compares the two literals and fails the build on drift
- * (wired onto the unit-test, `package*Assets`, and `assemble*` tasks — see that file).
+ * (wired onto `testDebugUnitTest`/`testReleaseUnitTest`, every task whose name contains `Assets`,
+ * `assembleDebug`/`assembleRelease`, and the `connected*`/`install*` tasks — see that file).
  *
  * Why this exists at all (K5): [extractChewingData] only checks "does the file already exist at its
  * final cache path" — it has no way to tell "cached word.dat" apart from "this app version's
@@ -89,9 +94,9 @@ fun getDataPath(context: Context): String {
  * version's directory on disk forever (unbounded growth), never read again once
  * [CHEWING_CACHE_DIR_NAME] changes name.
  *
- * Deliberately best-effort: a directory that fails to delete (e.g. still open by a lagging process)
- * is left behind rather than throwing — going stale on disk is a (bounded, single-directory) space
- * leak, not a correctness problem, since [getDataPath] never reads from it again once the current
+ * Deliberately best-effort: a directory that fails to delete (e.g. a permission or I/O error) is
+ * left behind rather than throwing — going stale on disk is a bounded space leak (retried on every
+ * call), not a correctness problem, since [getDataPath] never reads from it again once the current
  * version's directory exists.
  */
 private fun deleteStaleChewingCacheDirs(cacheDir: File) {
@@ -123,8 +128,13 @@ private fun deleteStaleChewingCacheDirs(cacheDir: File) {
  * because the final name can only come into existence via a completed rename. A process kill
  * mid-copy (e.g. low-memory kill) can therefore only ever leave behind an orphaned `.tmp` file,
  * never a truncated file at the final name; the next call harmlessly overwrites that `.tmp` and
- * retries. If the rename itself fails, the `.tmp` file is deleted and an [IOException] is thrown —
- * no partial state is left at the final name either way.
+ * retries. (No fsync is done before the rename, so a power loss or kernel crash — unlike a process
+ * kill — could still leave a short file at the final name; that case is not handled.) If the copy
+ * throws (e.g. disk full) or the rename itself fails (reported as an [IOException]), the `.tmp`
+ * file is deleted on a best-effort basis and the error propagates — no partial state is left at the
+ * final name either way. An orphaned `.tmp` can still be left when no cleanup runs at all (a
+ * process kill, power loss or kernel crash) or when that best-effort delete fails; the next call
+ * overwrites it in all of these cases.
  *
  * Synchronized on [extractionLock]: without it, two threads racing this call for the first time
  * could both observe the final file missing, then interleave writes into (or one truncate the
@@ -146,7 +156,8 @@ fun extractChewingData(assets: AssetManager, targetDir: File): File =
     synchronized(extractionLock) {
         // 用 isDirectory 而不是 exists()：同一路徑若已經是一個普通檔案，exists() 為 true 會讓
         // 這道檢查整個短路，接著在複製迴圈裡以「Not a directory」的 FileNotFoundException
-        // 失敗，而不是這裡明確的訊息。最後一次 isDirectory 容忍另一條執行緒剛好先建好目錄。
+        // 失敗，而不是這裡明確的訊息。最後一次 isDirectory 容忍鎖外的建立者（另一個行程
+        // 或不經此函式的程式）剛好先建好目錄。
         if (!targetDir.isDirectory && !targetDir.mkdirs() && !targetDir.isDirectory) {
             throw IllegalStateException("Could not create chewing data dir: $targetDir")
         }
@@ -154,7 +165,8 @@ fun extractChewingData(assets: AssetManager, targetDir: File): File =
         // Copies whatever is under chewing/, without checking for specific names: the required
         // word.dat/tsi.dat check lives in getDataPath() (REQUIRED_CHEWING_FILES), which throws
         // IOException naming the missing file, so callers that go through getDataPath() never get a
-        // silent success.
+        // silent success. Assumes chewing/ holds only flat files (what fetch_chewing_data.sh
+        // writes); a subdirectory there would make assets.open() throw and abort the whole copy.
         val assetNames = assets.list(CHEWING_ASSET_SUBDIR) ?: emptyArray()
         for (name in assetNames) {
             val target = File(targetDir, name)
@@ -162,12 +174,21 @@ fun extractChewingData(assets: AssetManager, targetDir: File): File =
                 continue
             }
             val tmp = File(targetDir, "$name.tmp")
-            assets.open("$CHEWING_ASSET_SUBDIR/$name").use { input ->
-                tmp.outputStream().use { output -> input.copyTo(output) }
-            }
-            if (!tmp.renameTo(target)) {
-                tmp.delete()
-                throw IOException("Could not rename $tmp to $target")
+            try {
+                assets.open("$CHEWING_ASSET_SUBDIR/$name").use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (!tmp.renameTo(target)) {
+                    throw IOException("Could not rename $tmp to $target")
+                }
+            } catch (e: Throwable) {
+                // Best-effort cleanup of the half-written .tmp (e.g. a disk-full IOException from
+                // copyTo would otherwise leave a partial copy occupying the very space that ran
+                // out). The original error always propagates: delete() returning false is
+                // ignored (the .tmp is then left for the next call to overwrite), and an exception
+                // thrown by delete() itself is attached to the original as suppressed.
+                runCatching { tmp.delete() }.exceptionOrNull()?.let(e::addSuppressed)
+                throw e
             }
         }
         targetDir

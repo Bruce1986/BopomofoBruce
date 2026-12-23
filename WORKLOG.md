@@ -5,6 +5,37 @@
 
 ---
 
+## 2026-12-07 — W1-A #8 收尾：四條未回覆的 Gemini 意見（Claude Code）
+
+- **T11 已修**（`bpmf_wrapper.c`）：候選串接改用 `joined_len` 累計，不再每圈 `strlen(joined)`。
+  驗證：host 版 `libchewing_capi`＋v2026.3.22 字典＋ASan/UBSan，新舊 wrapper 對 36,155 筆輸入
+  輸出逐位元組相同；四種突變各有約 2,800～2,950 行不同。**CI 沒有守這段 C 的行為**
+  （只編譯；instrumented test 不在 CI 跑，本次也沒有 adb 裝置）。
+- **T2 已修**（`decoder-native/build.gradle.kts`）：重複的 `tasks.matching` 合併。驗證：init script
+  傾印全部 284 個任務的 dependsOn，前後 50 列相同；拿掉一個依賴的突變有 11 列不同。
+  CI 也沒有守接線本身（只有 APK 內字典檔的結果檢查）。
+- **T3 已修**：ADR-0006 Consequences 下三個粗體假標題改 `###`。ADR-0001～0005 與
+  `docs/adr/template.md` 仍是粗體寫法，未處理（後續項）。
+- **T7 不成立、未改程式**：Gemini 說 `ensureChewingDataDir` 宣告整個目錄為輸出會讓 Gradle
+  清掉字典檔。實測：字典檔寫入後該任務仍是 UP-TO-DATE，`--rerun-tasks` 強制執行後 inode 也不變；
+  反事實（讓任務自己清空目錄）會變紅。Gradle 8.10.2 位元組碼：只有 `ExecutionBehavior.INCREMENTAL`
+  的任務在非增量執行時才清輸出，`doLast` 任務不會。
+- GGR 6 輪＋Codex 2 次收斂（R5、R6 連續乾淨）；途中修了 3 處接線註解的不實描述。
+- Gemini 對 `f174046` 再提一條（已修）：`extractChewingData()` 在 copyTo 拋例外時會留下寫到一半的
+  `.tmp`。改成 copy＋rename 包同一個 try、任何例外都先盡力刪 `.tmp` 再重拋原例外；新測試用
+  `assertSame` 守「同一個例外物件原樣拋出」。四種突變（改回舊實作、吞例外、包裝例外、同訊息新例外）
+  都會讓新測試變紅。`:decoder-native` 單元測試 20 → 21。GGR G1～G4 收斂（G3、G4 連續乾淨）；
+  Codex 只在 G1 跑過，G3 那次撞到額度上限沒跑成。
+- Gemini 對 `30292c5` 再提一條（已修）：Windows 不解析 shebang，`fetchChewingData` 直接執行腳本預期會失敗。
+  `os.name` 以 `Windows` 開頭時改用 `bash scripts/fetch_chewing_data.sh`；macOS 上指令列改動前後相同，
+  一次性 JVM 加 `-Dos.name="Windows 11"` 時換成 bash 版本。**Windows 分支沒有在 Windows 主機上跑過**；
+  開了 WSL 時 `bash` 多半解析成 System32 的 WSL 啟動器（推論），ADR-0006 已同步改寫。GGR W1～W5 收斂
+  （W4、W5 連續乾淨），沒有跑 Codex（額度用完，12-12 才恢復）。
+- 既有、未處理：lint 樣式 `contains("Lint", ignoreCase = true)` 也比對到
+  `buildKotlinToolingMetadata`（"Kot**linT**ooling"），讓它多掛 `fetchChewingData`；
+  `connectedDebugAndroidTest --dry-run` 在 configuration cache 下序列化失敗（AGP，要加
+  `--no-configuration-cache`）。
+
 ## 2026-09-13 — W1-C #10 排程深審班（Claude Code）
 
 - 兩條既有測試只掃短按、沒掃長按，已改用 `reachableChars()`：

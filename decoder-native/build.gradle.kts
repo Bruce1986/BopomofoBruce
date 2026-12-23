@@ -111,89 +111,22 @@ val fetchChewingData by tasks.registering(Exec::class) {
     description = "Downloads the prebuilt libchewing dictionary data (word.dat/tsi.dat)."
     dependsOn(ensureChewingDataDir)
     workingDir = projectDir
-    commandLine("scripts/fetch_chewing_data.sh")
+    // Windows does not honour the script's shebang, so starting it directly is expected to fail
+    // there (ADR-0006; not observed on a Windows host); go through `bash` instead. Which `bash`
+    // follows Windows' own executable search (which looks in System32 before PATH), so with WSL
+    // enabled it is likely WSL's launcher rather than a Git Bash on PATH; whichever it is must
+    // provide curl, unzip and sha256sum/shasum. macOS/Linux keep running the script directly. The
+    // Windows branch has never been run on a Windows host — see ADR-0006.
+    val isWindows = providers.systemProperty("os.name").get().startsWith("Windows")
+    if (isWindows) {
+        commandLine("bash", "scripts/fetch_chewing_data.sh")
+    } else {
+        commandLine("scripts/fetch_chewing_data.sh")
+    }
     inputs.file("scripts/fetch_chewing_data.sh")
     outputs.file("src/main/assets/chewing/word.dat")
     outputs.file("src/main/assets/chewing/tsi.dat")
 }
-
-// NOT wired to preBuild: preBuild runs for every variant task graph,
-// including plain-JVM `testDebugUnitTest`/`testReleaseUnitTest` (e.g.
-// ChewingDataPathTest), which touch no assets and must be runnable offline
-// from a clean checkout. See ADR-0006 / devlog A4.
-//
-// package*Assets — NOT :decoder-native's own assembleDebug/assembleRelease
-// lifecycle task — is what a downstream consumer (:app, via :decoder)
-// actually schedules when it builds against this module as a regular AAR
-// dependency. `--dry-run` evidence: both `:app:assembleDebug --dry-run`
-// and `:app:assembleRelease --dry-run` schedule
-// `:decoder-native:packageDebugAssets` but never
-// `:decoder-native:assembleDebug`/`assembleRelease`. A prior round of this
-// fix wired fetchChewingData only onto the assemble*/connected*/install*
-// lifecycle tasks below and left package*Assets depending on the
-// lightweight mkdir-only task — which meant a clean-checkout :app build
-// packaged an *empty* assets/chewing/ directory; it only worked locally
-// because word.dat/tsi.dat were already on disk from a previous fetch.
-// package*Assets must therefore depend on the real fetch, not just the
-// mkdir.
-//
-// package*Assets is ALSO what AGP unconditionally wires
-// lintAnalyzeDebugUnitTest/lintAnalyzeDebugAndroidTest to (for the
-// compiled test artifacts' resource classpath) — that wiring lives inside
-// AGP and this build script cannot sever it. Since it is the same task
-// instance either way, making package*Assets depend on the real fetch
-// means `:lint` now transitively requires network too. That is an
-// accepted, deliberate trade-off, not an oversight: APK correctness
-// outranks lint being offline-runnable. See ADR-0006 for the record of
-// this decision (downgraded from "solved" to "known trade-off").
-tasks.matching { it.name.contains("Assets") }.configureEach {
-    dependsOn(ensureChewingDataDir)
-    dependsOn(fetchChewingData)
-}
-
-// lint's own model-builder tasks (lintAnalyzeDebug, generateDebugLintReportModel — as opposed
-// to lintAnalyzeDebugUnitTest/lintAnalyzeDebugAndroidTest, which reach the assets dir
-// transitively through package*Assets above) also read src/main/assets/chewing directly and do
-// NOT contain "Assets" in their task name, so Gradle's task-validation still flags them as an
-// "implicit dependency" without this. Wiring them straight to fetchChewingData (not just
-// ensureChewingDataDir) is consistent with the accepted trade-off above: :lint already requires
-// network transitively via package*Assets, so there is no remaining "keep lint offline" case
-// left to preserve by splitting these two off onto the mkdir-only task.
-//
-// The "Lint" substring also matches the custom-lint-rule compile/publishing tasks (compileLint,
-// compileLintChecks, prepareLintJarForPublish, bundle*LocalLintAar). This module ships no lint
-// rules, those tasks never read the assets dir, and wiring them to fetchChewingData would make
-// them need network for nothing — so they are excluded explicitly.
-val lintPublishingTasks = setOf("compileLint", "compileLintChecks", "prepareLintJarForPublish")
-val localLintAarTask = Regex("bundle\\w*LocalLintAar")
-
-tasks
-    .matching {
-        it.name.contains("Lint", ignoreCase = true) &&
-            it.name !in lintPublishingTasks &&
-            !localLintAarTask.matches(it.name)
-    }
-    .configureEach { dependsOn(fetchChewingData) }
-
-// Tasks that actually produce or install a real artifact also get
-// fetchChewingData wired in directly. This is redundant with the
-// Assets-matching block above (assemble*/connected*/install* all pull in
-// package*Assets transitively) but is kept as an explicit, self-documenting
-// safety net: this line is what keeps fetchChewingData in those task graphs
-// independent of how AGP wires package*Assets in a future version. What CI
-// checks is the outcome, for assembleDebug only — the "Verify packaged
-// libbpmf.so ABIs" step in .github/workflows/ci.yml also fails if the debug
-// APK does not contain both dictionary files. The task graph
-// itself (`--dry-run` on `:decoder-native:connectedAndroidTest` listing
-// fetchChewingData) has only ever been checked by hand.
-tasks
-    .matching {
-        it.name == "assembleDebug" ||
-            it.name == "assembleRelease" ||
-            it.name.startsWith("connected") ||
-            it.name.startsWith("install")
-    }
-    .configureEach { dependsOn(fetchChewingData) }
 
 // K5's CHEWING_DATA_VERSION (Kotlin constant in ChewingDataPath.kt) and this script's own
 // VERSION (scripts/fetch_chewing_data.sh) live in two languages with nothing tying them together
@@ -243,36 +176,100 @@ val verifyChewingDataVersionSync by tasks.registering {
     }
 }
 
-// Wired onto testDebugUnitTest/testReleaseUnitTest here, and additionally onto *Assets and
-// assembleDebug/assembleRelease/connected*/install* further below (round-10 finding).
-// verifyChewingDataVersionSync needs no network (pure text regex over two files already on
-// disk), so attaching it to the unit-test tasks does not violate the "unit tests run offline
-// from a clean checkout" rule documented above fetchChewingData (ADR-0006 / devlog A4) — it
-// runs on every unit-test invocation without pulling fetchChewingData's network dependency onto
-// testDebugUnitTest's task graph.
-tasks
-    .matching { it.name == "testDebugUnitTest" || it.name == "testReleaseUnitTest" }
-    .configureEach { dependsOn(verifyChewingDataVersionSync) }
+// ---------------------------------------------------------------------------
+// Task wiring. Each task-name pattern below is matched exactly once and lists
+// everything it needs in a single dependsOn, so the same pattern cannot drift
+// between two copies of one matching block.
+//
+// fetchChewingData is NOT wired to preBuild: preBuild runs for every variant
+// task graph, including plain-JVM `testDebugUnitTest`/`testReleaseUnitTest`
+// (e.g. ChewingDataPathTest), which touch no assets and must be runnable
+// offline from a clean checkout. See ADR-0006 / devlog A4.
+//
+// verifyChewingDataVersionSync, by contrast, needs no network (a pure regex
+// over two files already on disk), so it is wired onto the Assets,
+// assemble*/connected*/install* and unit-test patterns below — unit tests
+// included — without pulling fetchChewingData's network dependency onto
+// testDebugUnitTest's task graph. The lint pattern is the one pattern below
+// that gets only fetchChewingData, not this check.
+// ---------------------------------------------------------------------------
 
-// Round-10 finding: the testDebugUnitTest/testReleaseUnitTest wiring above only catches drift
-// on paths that run unit tests. Any assemble-only path — a manual `./gradlew assembleRelease`
-// before signing/upload, `assembleDebug` alone, or a downstream `:app` build that pulls this
-// module in as a regular AAR dependency (which schedules `:decoder-native:packageDebugAssets` /
-// `packageReleaseAssets`, never this module's own assembleDebug/assembleRelease — see the
-// package*Assets note above fetchChewingData) — never ran verifyChewingDataVersionSync. CI has
-// so far been protected only by coincidence: it happens to run testDebugUnitTest right after
-// assembleDebug in the same job, so a failing check turns the whole job red either way. CI has
-// never run assembleRelease/testReleaseUnitTest at all, so a release build/upload path was
-// silently unguarded. Wire the same check onto the actual artifact-producing tasks, mirroring
-// exactly how fetchChewingData itself is wired in above (package*Assets for the downstream-AAR
-// path, assembleDebug/assembleRelease for the direct in-module path). This adds no network
-// dependency to those tasks — verifyChewingDataVersionSync is a pure regex-over-two-files check
-// (see its own comment above) — confirmed by `:decoder-native:testDebugUnitTest --dry-run`
-// still not scheduling fetchChewingData (see devlog for the actual --dry-run output).
+// package*Assets — NOT :decoder-native's own assembleDebug/assembleRelease
+// lifecycle task — is what a downstream consumer (:app, via :decoder)
+// actually schedules when it builds against this module as a regular AAR
+// dependency. `--dry-run` evidence: both `:app:assembleDebug --dry-run`
+// and `:app:assembleRelease --dry-run` schedule
+// `:decoder-native:packageDebugAssets` but never
+// `:decoder-native:assembleDebug`/`assembleRelease`. A prior round of this
+// fix wired fetchChewingData only onto the assemble*/connected*/install*
+// lifecycle tasks below and left package*Assets depending on the
+// lightweight mkdir-only task — which meant a clean-checkout :app build
+// packaged an *empty* assets/chewing/ directory; it only worked locally
+// because word.dat/tsi.dat were already on disk from a previous fetch.
+// package*Assets must therefore depend on the real fetch, not just the
+// mkdir. For the same reason this is the only pattern that guards the
+// downstream-AAR path against a CHEWING_DATA_VERSION / VERSION drift, so
+// verifyChewingDataVersionSync is wired here too.
+//
+// package*Assets is ALSO what AGP unconditionally wires
+// lintAnalyzeDebugUnitTest/lintAnalyzeDebugAndroidTest to (for the
+// compiled test artifacts' resource classpath) — that wiring lives inside
+// AGP and this build script cannot sever it. Since it is the same task
+// instance either way, making package*Assets depend on the real fetch
+// means `:lint` now transitively requires network too. That is an
+// accepted, deliberate trade-off, not an oversight: APK correctness
+// outranks lint being offline-runnable. See ADR-0006 for the record of
+// this decision (downgraded from "solved" to "known trade-off").
 tasks.matching { it.name.contains("Assets") }.configureEach {
-    dependsOn(verifyChewingDataVersionSync)
+    dependsOn(ensureChewingDataDir, fetchChewingData, verifyChewingDataVersionSync)
 }
 
+// lint's own model-builder tasks (lintAnalyzeDebug, generateDebugLintReportModel — as opposed
+// to lintAnalyzeDebugUnitTest/lintAnalyzeDebugAndroidTest, which reach the assets dir
+// transitively through package*Assets above) also read src/main/assets/chewing directly and do
+// NOT contain "Assets" in their task name, so Gradle's task-validation still flags them as an
+// "implicit dependency" without this. Wiring them straight to fetchChewingData (not just
+// ensureChewingDataDir) is consistent with the accepted trade-off above: :lint already requires
+// network transitively via package*Assets, so there is no remaining "keep lint offline" case
+// left to preserve by splitting these two off onto the mkdir-only task.
+//
+// The "Lint" substring also matches the custom-lint-rule compile/publishing tasks (compileLint,
+// compileLintChecks, prepareLintJarForPublish, bundle*LocalLintAar). This module ships no lint
+// rules, those tasks never read the assets dir, and wiring them to fetchChewingData would make
+// them need network for nothing — so they are excluded explicitly.
+val lintPublishingTasks = setOf("compileLint", "compileLintChecks", "prepareLintJarForPublish")
+val localLintAarTask = Regex("bundle\\w*LocalLintAar")
+
+tasks
+    .matching {
+        it.name.contains("Lint", ignoreCase = true) &&
+            it.name !in lintPublishingTasks &&
+            !localLintAarTask.matches(it.name)
+    }
+    .configureEach { dependsOn(fetchChewingData) }
+
+// Tasks that actually produce or install a real artifact also get
+// fetchChewingData and verifyChewingDataVersionSync wired in directly.
+//
+// For fetchChewingData this is redundant with the Assets-matching block
+// above (assemble*/connected*/install* all pull in package*Assets
+// transitively) but is kept as an explicit, self-documenting safety net:
+// this line is what keeps fetchChewingData in those task graphs
+// independent of how AGP wires package*Assets in a future version. What CI
+// checks is the outcome, for assembleDebug only — the "Verify packaged
+// libbpmf.so ABIs" step in .github/workflows/ci.yml also fails if the debug
+// APK does not contain both dictionary files. The task graph
+// itself (`--dry-run` on `:decoder-native:connectedAndroidTest` listing
+// fetchChewingData) has only ever been checked by hand.
+//
+// For verifyChewingDataVersionSync it is the same kind of redundant safety
+// net: these tasks already reach the check through package*Assets, and this
+// line keeps it on the in-module assemble paths — a manual `./gradlew
+// assembleRelease` before signing/upload, or `assembleDebug` alone —
+// independent of how AGP wires package*Assets. That matters most for
+// release: CI runs testDebugUnitTest right after assembleDebug in the same
+// job, but never runs assembleRelease or testReleaseUnitTest, so no CI step
+// would notice if the release path lost both routes to the check.
 tasks
     .matching {
         it.name == "assembleDebug" ||
@@ -280,4 +277,13 @@ tasks
             it.name.startsWith("connected") ||
             it.name.startsWith("install")
     }
+    .configureEach { dependsOn(fetchChewingData, verifyChewingDataVersionSync) }
+
+// Unit tests get only the version-sync check, never the fetch: they must stay runnable offline
+// from a clean checkout (see the preBuild note at the top of this section).
+// `:decoder-native:testDebugUnitTest --dry-run` schedules verifyChewingDataVersionSync but not
+// fetchChewingData (actual output: docs/devlog/w1a-decoder-native-20260810-1504.md, section
+// "紅綠實測（P2）").
+tasks
+    .matching { it.name == "testDebugUnitTest" || it.name == "testReleaseUnitTest" }
     .configureEach { dependsOn(verifyChewingDataVersionSync) }
