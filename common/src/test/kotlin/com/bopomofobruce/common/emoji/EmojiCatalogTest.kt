@@ -38,6 +38,12 @@ class EmojiCatalogTest {
     }
 
     @Test
+    fun `kaomojis have no stray whitespace around them or line breaks inside`() {
+        val untidy = allKaomojis.filter { it != it.trim() || it.any(Char::isISOControl) }
+        assertEquals(emptyList<String>(), untidy)
+    }
+
+    @Test
     fun `tab emojis are entries of their own category`() {
         val strays = EmojiCategory.entries.filter { it.tabEmoji !in EmojiCatalog.emojisOf(it) }
         assertEquals(emptyList<EmojiCategory>(), strays)
@@ -57,7 +63,7 @@ class EmojiCatalogTest {
         assertEquals(emptyList<String>(), malformed)
     }
 
-    /** 一次擋掉三種錯：比 Emoji 11 新、該帶 U+FE0F 卻沒帶（或多帶）、根本不是 emoji。 */
+    /** 擋掉比 Emoji 11 新的字，以及該帶 U+FE0F 卻沒帶（或多帶）的字。帶著 U+FE0F 的非 emoji 字元這裡分不出來。 */
     @Test
     fun `an emoji goes without the emoji style selector exactly when Android 9 draws it in color`() {
         assertEquals(emptyList<String>(), allEmojis.filterNot(::hasRightStyle))

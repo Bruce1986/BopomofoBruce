@@ -9,6 +9,7 @@ import com.bopomofobruce.common.emoji.KaomojiCategory
 import com.bopomofobruce.keyboards.Keyboards
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 class EmojiKeyboardsTest {
@@ -120,6 +121,7 @@ class EmojiKeyboardsTest {
         }
         for (page in EmojiKeyboards.kaomojiPages) {
             assertEquals(KeyAction.Space, page.keyLabelled("空白").action, page.id)
+            assertEquals(2f, page.keyLabelled("空白").weight, page.id)
         }
     }
 
@@ -144,6 +146,9 @@ class EmojiKeyboardsTest {
         assertNull(EmojiActions.targetKeyboardId(insert))
         assertEquals("emoji-food-1", EmojiActions.targetKeyboardId(show))
         assertNull(EmojiActions.insertedText(show))
+
+        assertThrows(IllegalArgumentException::class.java) { EmojiActions.insertText("") }
+        assertThrows(IllegalArgumentException::class.java) { EmojiActions.showKeyboard("") }
 
         val others =
             Keyboards.all.flatMap { it.actions() } +
