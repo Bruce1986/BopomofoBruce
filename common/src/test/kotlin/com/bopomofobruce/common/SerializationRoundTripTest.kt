@@ -3,9 +3,9 @@ package com.bopomofobruce.common
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 /**
  * 對所有 @Serializable 的 contract type 做 serialize → string → deserialize → assertEquals。
@@ -179,11 +179,9 @@ class SerializationRoundTripTest {
             """
                     .trimIndent()
             val e =
-                assertThrows(
-                    SerializationException::class.java,
-                    { json.decodeFromString(KeyboardColors.serializer(), jsonStr) },
-                    "bad=\"$bad\"",
-                )
+                assertThrows<SerializationException>("bad=\"$bad\"") {
+                    json.decodeFromString(KeyboardColors.serializer(), jsonStr)
+                }
             // 確認是長度檢查丟的，而不是缺欄位等其他 SerializationException。
             assertTrue(
                 e.message?.contains("Hex value must be") == true,
@@ -207,7 +205,7 @@ class SerializationRoundTripTest {
         """
                 .trimIndent()
         val e =
-            assertThrows(SerializationException::class.java) {
+            assertThrows<SerializationException> {
                 json.decodeFromString(KeyboardColors.serializer(), jsonStr)
             }
         assertTrue(e.message?.contains("Invalid hex format") == true, e.message)
