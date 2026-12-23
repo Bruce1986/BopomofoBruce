@@ -35,7 +35,7 @@
 | W2-A | W2 | `:decoder` JNI binding + 個人字典（Room） | 🔵 Backlog | — | — | — | — | — |
 | W2-B | W2 | `:ime` InputMethodService + Compose IME view | 🔵 Backlog | — | — | — | — | — |
 | W2-C | W2 | `:settings` 設定頁 + FirstRun | 🔵 Backlog | — | — | — | — | — |
-| W2-D | W2 | emoji 鍵盤 + 簡繁／字串工具（`:common` 例外擴充） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2d2-emoji | feat/w2-emoji-keyboards（emoji 部分；字串工具在 #12，簡繁轉換待 owner 裁決） | [#19](https://github.com/Bruce1986/BopomofoBruce/pull/19) | 2026-12-24 01:30 |
+| W2-D | W2 | emoji 鍵盤 + 簡繁／字串工具（`:common` 例外擴充） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2d2-emoji | feat/w2-emoji-keyboards（emoji 部分；字串工具在 #12，簡繁轉換待 owner 裁決） | [#19](https://github.com/Bruce1986/BopomofoBruce/pull/19) | 2026-12-24 04:35 |
 | W3-1 | W3 | `:app` wiring（手動 DI、Manifest 補完、整合） | 🔵 Backlog | — | — | — | — | — |
 | W3-2 | W3 | Beta 5 人試打 + P0 修 | 🔵 Backlog | — | — | — | — | — |
 | W4-A | W4 | Privacy policy、README 上線版、Play 截圖／資料安全表 | 🔵 Backlog | — | — | — | — | — |

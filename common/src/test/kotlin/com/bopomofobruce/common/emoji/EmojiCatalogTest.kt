@@ -55,7 +55,7 @@ class EmojiCatalogTest {
             allEmojis.filterNot { emoji ->
                 val codePoints = emoji.codePoints().toArray().toList()
                 when (codePoints.size) {
-                    1 -> true
+                    1 -> codePoints[0] !in REGIONAL_INDICATORS
                     2 -> codePoints[1] == VS16 || codePoints.all { it in REGIONAL_INDICATORS }
                     else -> false
                 }
@@ -70,7 +70,7 @@ class EmojiCatalogTest {
 
         assertTrue(hasRightStyle("😀"))
         assertTrue(hasRightStyle("❤️"))
-        for (wrong in listOf("🥱", "🥱\uFE0F", "❤", "🕶", "😀\uFE0F", "x", "x\uFE0F")) {
+        for (wrong in listOf("🥱", "🥱\uFE0F", "⚧\uFE0F", "❤", "🕶", "😀\uFE0F", "x", "x\uFE0F")) {
             assertFalse(hasRightStyle(wrong), wrong)
         }
     }
@@ -126,7 +126,8 @@ class EmojiCatalogTest {
 
         /**
          * Unicode 屬性 `Emoji` 為真、`Emoji_Presentation` 為假、且 Unicode 11 以前就有的全部碼位（Perl 5.34 產生）。 不含
-         * ASCII 的數字、`#`、`*`：它們要再接 U+20E3 才是 emoji，表裡不收。
+         * ASCII 的數字、`#`、`*`：它們要再接 U+20E3 才是 emoji，表裡不收。也人工拿掉 U+26A7：字元很早就有，但到 Emoji 13 才列為 emoji，
+         * Perl 的屬性分不出這種情況。
          */
         val TEXT_BY_DEFAULT =
             listOf(
@@ -172,7 +173,6 @@ class EmojiCatalogTest {
                 0x2699..0x2699,
                 0x269B..0x269C,
                 0x26A0..0x26A0,
-                0x26A7..0x26A7,
                 0x26B0..0x26B1,
                 0x26C8..0x26C8,
                 0x26CF..0x26CF,
