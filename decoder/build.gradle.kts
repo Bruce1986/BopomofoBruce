@@ -41,8 +41,7 @@ android {
 // - 自動配置 KSP（無需 room.schemaLocation 參數）
 // - 自動把 schema 目錄配給 androidTest 任務（MigrationTestHelper 直接吃）
 // - Inputs/Outputs 追蹤與 Build Cache 正確
-// W2-A (`feat/w2-decoder-jni`) 真正定義 entity 後，schema JSON 會 emit 到
-// decoder/schemas/<version>.json 並提交版控。
+// schema JSON 會 emit 到 decoder/schemas/<資料庫類別全名>/<version>.json 並提交版控。
 room { schemaDirectory("$projectDir/schemas") }
 
 dependencies {
