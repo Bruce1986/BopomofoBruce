@@ -9,6 +9,7 @@
  */
 #include "bpmf.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -148,8 +149,8 @@ static void test_every_symbol(void* handle) {
 /* Copies only `present` from `data_dir` into a fresh directory; bpmf_init() must refuse it. */
 static void test_init_needs_both_files(const char* data_dir, const char* present) {
     char dir[] = "/tmp/bpmf-host-test-XXXXXX";
-    char from[4096];
-    char to[4096];
+    char from[PATH_MAX];
+    char to[PATH_MAX];
     CHECK(mkdtemp(dir) != NULL, "mkdtemp");
     snprintf(from, sizeof(from), "%s/%s", data_dir, present);
     snprintf(to, sizeof(to), "%s/%s", dir, present);
@@ -166,11 +167,18 @@ static void test_init_needs_both_files(const char* data_dir, const char* present
 /* `repeats` times ㄋㄧˇ; the sentence must cover min(repeats, 39) syllables. */
 static void test_length_limit(void* handle) {
     const char* syllable = "ㄋㄧˇ";
+    const size_t syllable_len = strlen(syllable);
     const int repeats[] = {38, 39, 40, 60};
     for (size_t r = 0; r < sizeof(repeats) / sizeof(repeats[0]); r++) {
-        char* zhuyin = calloc((size_t)repeats[r] * strlen(syllable) + 2, 1);
-        for (int i = 0; i < repeats[r]; i++) {
-            strcat(zhuyin, syllable);
+        const size_t length = (size_t)repeats[r] * syllable_len;
+        /* Zeroed, with room for the "x" added below and the terminator. */
+        char* zhuyin = calloc(length + 2, 1);
+        CHECK(zhuyin != NULL, "out of memory");
+        if (zhuyin == NULL) {
+            return;
+        }
+        for (size_t offset = 0; offset < length; offset += syllable_len) {
+            memcpy(zhuyin + offset, syllable, syllable_len);
         }
         char* list = NULL;
         size_t count = bpmf_input(handle, zhuyin, &list);
@@ -178,7 +186,7 @@ static void test_length_limit(void* handle) {
         size_t got = count_codepoints(list, strcspn(list, "\n"));
         CHECK(count > 0 && got == expected, "%d syllables: sentence has %zu, expected %zu",
               repeats[r], got, expected);
-        strcat(zhuyin, "x");
+        zhuyin[length] = 'x';
         expect_none(handle, zhuyin);
         free(zhuyin);
     }
@@ -197,6 +205,10 @@ static void test_commit_does_not_change_later_results(void* handle) {
     char* list = NULL;
     size_t count = bpmf_input(handle, "ㄋㄧˇㄏㄠˇ", &list);
     char* before = strdup(list);
+    CHECK(before != NULL, "out of memory");
+    if (before == NULL) {
+        return;
+    }
     const size_t indices[] = {1, count - 1, count, (size_t)-1};
     for (size_t i = 0; i < sizeof(indices) / sizeof(indices[0]); i++) {
         bpmf_commit(handle, indices[i]);
