@@ -9,7 +9,7 @@ package com.bopomofobruce.common
  *
  * 典型的 chain 順序：
  * 1. ZhuyinProcessor（[KeyAction.Zhuyin] → 餵給 [ZhuyinDecoder]）
- * 2. CandidateSelectionProcessor（空白/Enter/數字鍵選候選）
+ * 2. CandidateSelectionProcessor（點選或空白鍵選候選；空白也用來結束一聲音節）
  * 3. BackspaceProcessor（先吃 composing buffer、再吃 surrounding text）
  * 4. DirectInputProcessor（沒 buffer 時的英文/符號直接上屏）
  *
