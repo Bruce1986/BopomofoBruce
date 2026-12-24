@@ -1,0 +1,194 @@
+/*
+ * Host-side test of the bpmf_* API against the real, pinned dictionary. Run
+ * it with decoder-native/scripts/run_host_test.sh.
+ *
+ * It exists because what matters here — which candidates come back, in what
+ * order — depends on libchewing plus the dictionary, not on Android, and a
+ * phone is not always at hand. BpmfNativeSmokeTest still covers loading and
+ * calling the .so on a device.
+ */
+#include "bpmf.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int failures = 0;
+
+#define CHECK(condition, ...)                          \
+    do {                                               \
+        if (!(condition)) {                            \
+            failures++;                                \
+            printf("FAIL %s:%d: ", __FILE__, __LINE__); \
+            printf(__VA_ARGS__);                       \
+            printf("\n");                              \
+        }                                              \
+    } while (0)
+
+/* Position of `text` in the '\n'-joined `list`, or -1. */
+static int index_in(const char* list, const char* text) {
+    size_t text_len = strlen(text);
+    int index = 0;
+    for (const char* line = list; *line != '\0'; index++) {
+        size_t line_len = strcspn(line, "\n");
+        if (line_len == text_len && memcmp(line, text, text_len) == 0) {
+            return index;
+        }
+        line += line_len;
+        line += (*line == '\n');
+    }
+    return -1;
+}
+
+static size_t count_lines(const char* list) {
+    size_t count = (*list != '\0');
+    for (; *list != '\0'; list++) {
+        count += (*list == '\n');
+    }
+    return count;
+}
+
+static size_t count_codepoints(const char* text, size_t bytes) {
+    size_t count = 0;
+    for (size_t i = 0; i < bytes; i++) {
+        count += (((unsigned char)text[i]) & 0xC0) != 0x80;
+    }
+    return count;
+}
+
+/* `leading` lists candidates that must be at the head of the result, in this order. */
+static void expect_leading(void* handle, const char* zhuyin, const char* const* leading) {
+    char* list = NULL;
+    size_t count = bpmf_input(handle, zhuyin, &list);
+    CHECK(count == count_lines(list), "\"%s\": returned %zu but listed %zu", zhuyin, count,
+          count_lines(list));
+    for (int i = 0; leading[i] != NULL; i++) {
+        CHECK(index_in(list, leading[i]) == i, "\"%s\": expected %s at %d, list begins %.60s",
+              zhuyin, leading[i], i, list);
+    }
+}
+
+static void expect_none(void* handle, const char* zhuyin) {
+    char* list = NULL;
+    size_t count = bpmf_input(handle, zhuyin, &list);
+    CHECK(count == 0 && list != NULL && *list == '\0', "\"%s\": expected nothing, got %zu: %.60s",
+          zhuyin, count, list != NULL ? list : "(null)");
+}
+
+static void test_sentence_comes_first_then_leading_phrases(void* handle) {
+    expect_leading(handle, "ㄋㄧˇㄏㄠˇ", (const char* const[]){"你好", "妳好", "你", "妳", NULL});
+    expect_leading(handle, "ㄊㄞˊㄅㄟˇㄔㄜ ㄓㄢˋ",
+                   (const char* const[]){"台北車站", "台北", "臺北", "台", "臺", NULL});
+    expect_leading(handle, "ㄇㄟˊㄒㄧㄣ ㄨㄣˊ",
+                   (const char* const[]){"沒新聞", "眉心", "沒心", "沒", NULL});
+    expect_leading(handle, "ㄐㄧㄣ ㄊㄧㄢ ㄊㄧㄢ ㄑㄧˋㄏㄣˇㄏㄠˇ",
+                   (const char* const[]){"今天天氣很好", "今天", "今", NULL});
+}
+
+static void test_a_single_syllable_lists_its_characters_once(void* handle) {
+    expect_leading(handle, "ㄏㄠˇ", (const char* const[]){"好", "郝", NULL});
+    char* list = NULL;
+    size_t count = bpmf_input(handle, "ㄏㄠˇ", &list);
+    CHECK(count == 4, "expected the 4 characters of ㄏㄠˇ, got %zu: %s", count, list);
+}
+
+static void test_spellings_of_first_tone(void* handle) {
+    const char* const gong[] = {"工", NULL};
+    expect_leading(handle, "ㄍㄨㄥ", gong);
+    expect_leading(handle, "ㄍㄨㄥ ", gong);
+    expect_leading(handle, "ㄍㄨㄥ ㄖㄣˊ", (const char* const[]){"工人", NULL});
+    /* A space after a toned syllable, or at the start, separates nothing. */
+    expect_leading(handle, " ㄋㄧˇ  ㄏㄠˇ ", (const char* const[]){"你好", "妳好", NULL});
+}
+
+/* A symbol typed before the syllable is finished replaces the earlier one of the same kind. */
+static void test_mistyped_symbols_are_replaced(void* handle) {
+    expect_leading(handle, "ㄏㄋㄧˇ", (const char* const[]){"你", NULL});
+    expect_leading(handle, "ㄋㄧˇˇㄏㄠˇ", (const char* const[]){"你好", NULL});
+}
+
+static void test_incomplete_or_unknown_input_returns_nothing(void* handle) {
+    const char* const inputs[] = {
+        "",         " ",          "ㄏ",         "ˇ",       "ㄋㄧˇㄏ",   "ㄏ ㄋㄧˇ", "ㄋㄧˇㄏ ㄏㄠˇ",
+        "ㄋㄧˇˇ",   "ㄋㄧˇㄖㄨ", "ㄅㄧㄤˋㄋㄧˇ", "ㄋㄧˇㄖㄨ ㄏㄠˇ", "ㄏㄠˇx", "abc",
+        "\xE3\x44\x45", "\xC0\xA0", /* malformed UTF-8 */
+    };
+    for (size_t i = 0; i < sizeof(inputs) / sizeof(inputs[0]); i++) {
+        expect_none(handle, inputs[i]);
+    }
+    /* The handle still works, and nothing of the rejected input is left behind. */
+    expect_leading(handle, "ㄋㄧˇㄏㄠˇ", (const char* const[]){"你好", NULL});
+    /* A symbol that is also a dictionary entry of a real syllable is not "raw". */
+    char* list = NULL;
+    bpmf_input(handle, "ㄑ", &list);
+    CHECK(index_in(list, "胠") >= 0, "expected 胠 for ㄑ, got %s", list);
+}
+
+/* `repeats` times ㄋㄧˇ; the sentence must cover min(repeats, 39) syllables. */
+static void test_length_limit(void* handle) {
+    const char* syllable = "ㄋㄧˇ";
+    const int repeats[] = {38, 39, 40, 60};
+    for (size_t r = 0; r < sizeof(repeats) / sizeof(repeats[0]); r++) {
+        char* zhuyin = calloc((size_t)repeats[r] * strlen(syllable) + 2, 1);
+        for (int i = 0; i < repeats[r]; i++) {
+            strcat(zhuyin, syllable);
+        }
+        char* list = NULL;
+        size_t count = bpmf_input(handle, zhuyin, &list);
+        size_t expected = repeats[r] < 39 ? (size_t)repeats[r] : 39;
+        size_t got = count_codepoints(list, strcspn(list, "\n"));
+        CHECK(count > 0 && got == expected, "%d syllables: sentence has %zu, expected %zu",
+              repeats[r], got, expected);
+        strcat(zhuyin, "x");
+        expect_none(handle, zhuyin);
+        free(zhuyin);
+    }
+}
+
+static void test_null_arguments(void* handle) {
+    char* list = NULL;
+    CHECK(bpmf_input(handle, "ㄋㄧˇ", NULL) == 0, "NULL candidates_out");
+    CHECK(bpmf_input(handle, NULL, &list) == 0 && *list == '\0', "NULL zhuyin");
+    CHECK(bpmf_input(NULL, "ㄋㄧˇ", &list) == 0 && *list == '\0', "NULL handle");
+    bpmf_commit(NULL, 0);
+    bpmf_free(NULL);
+}
+
+static void test_commit_does_not_change_later_results(void* handle) {
+    char* list = NULL;
+    size_t count = bpmf_input(handle, "ㄋㄧˇㄏㄠˇ", &list);
+    char* before = strdup(list);
+    const size_t indices[] = {1, count - 1, count, (size_t)-1};
+    for (size_t i = 0; i < sizeof(indices) / sizeof(indices[0]); i++) {
+        bpmf_commit(handle, indices[i]);
+        bpmf_commit(handle, indices[i]);
+        bpmf_input(handle, "ㄋㄧˇㄏㄠˇ", &list);
+        CHECK(strcmp(before, list) == 0, "commit(%zu) changed the result to %.60s", indices[i],
+              list);
+    }
+    free(before);
+}
+
+int main(int argc, char** argv) {
+    if (argc != 2) {
+        fprintf(stderr, "usage: %s <directory with word.dat and tsi.dat>\n", argv[0]);
+        return 2;
+    }
+    CHECK(bpmf_init("/nonexistent") == NULL, "bpmf_init() must reject a missing dictionary");
+    void* handle = bpmf_init(argv[1]);
+    if (handle == NULL) {
+        fprintf(stderr, "bpmf_init(\"%s\") failed\n", argv[1]);
+        return 2;
+    }
+    test_sentence_comes_first_then_leading_phrases(handle);
+    test_a_single_syllable_lists_its_characters_once(handle);
+    test_spellings_of_first_tone(handle);
+    test_mistyped_symbols_are_replaced(handle);
+    test_incomplete_or_unknown_input_returns_nothing(handle);
+    test_length_limit(handle);
+    test_null_arguments(handle);
+    test_commit_does_not_change_later_results(handle);
+    bpmf_free(handle);
+    printf(failures == 0 ? "bpmf_host_test: all passed\n" : "bpmf_host_test: %d failed\n", failures);
+    return failures != 0;
+}
