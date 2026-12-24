@@ -27,8 +27,7 @@
  *   - bpmf_init() returns an opaque handle owned by the caller. Pass it to
  *     every subsequent call; release it exactly once with bpmf_free().
  *   - bpmf_input() writes a NUL-terminated UTF-8 string into *candidates_out
- *     (candidate phrases joined by '\n', in libchewing's candidate order,
- *     best first). In EVERY case the caller must treat the returned pointer
+ *     (candidates joined by '\n'; see its own comment for the order). In EVERY case the caller must treat the returned pointer
  *     as READ-ONLY — never write through it, never free() it directly
  *     (unlike libchewing's `chewing_cand_String`, whose result the caller
  *     must chewing_free(); keeping ownership in the handle here
@@ -54,12 +53,6 @@
  *         call", because it may not belong to this handle at all.
  *     The one guarantee that holds identically in both cases: the caller
  *     must never free() the returned pointer, in either case.
- *   - bpmf_commit() selects candidate `index` (0-based, matching the order
- *     bpmf_input returned) and commits it into libchewing's internal
- *     composition state, then closes the candidate window — at most once per
- *     bpmf_input() result. See its own doc
- *     comment below for a known limitation on observing the committed
- *     result.
  */
 
 #ifndef BOPOMOFOBRUCE_BPMF_H
@@ -114,8 +107,20 @@ extern "C" {
 void* bpmf_init(const char* data_path);
 
 /**
- * Feeds a complete zhuyin (bopomofo) buffer, e.g. "ㄋㄧˇㄏㄠˇ", and returns
- * the resulting candidate phrases.
+ * Converts a zhuyin (bopomofo) buffer, e.g. "ㄋㄧˇㄏㄠˇ", and returns the
+ * candidates for it.
+ *
+ * Order:
+ *   1. The whole buffer converted as a sentence ("你好").
+ *   2. The phrases that start at the FIRST syllable, longest first ("妳好",
+ *      then "你", "妳", ...). The sentence is not repeated here.
+ *
+ * Every candidate starts at the first syllable and has exactly one character
+ * per syllable, so its length in code points says how many leading syllables
+ * it stands for. A caller that picks a shorter candidate commits that part
+ * and calls bpmf_input() again with the syllables that are left. (One
+ * character per syllable holds for all 186,513 entries of the pinned
+ * word.dat/tsi.dat, checked 2026-12-25; a dictionary added later must keep it.)
  *
  * `zhuyin` is UTF-8, each syllable made of consonant/vowel bopomofo
  * characters (U+3105-U+3129) optionally followed by an explicit tone mark
@@ -124,112 +129,62 @@ void* bpmf_init(const char* data_path);
  * space (U+0020, ' ') immediately after the syllable's bopomofo characters —
  * mirroring libchewing's own DaChen keyboard layout, where the space bar IS
  * the tone-1 key (see vendored cmake/libchewing/src/editor/zhuyin_layout/
- * standard.rs). A trailing first-tone syllable with no following character
- * at all (i.e. it's the last thing in `zhuyin`) does not need an explicit
- * trailing space either — bpmf_input() always checks for one still-pending
- * syllable at the end of the buffer and commits it the same way. A space
- * anywhere else — after a syllable that already carries an explicit tone
- * 2-5 mark, or with nothing typed yet — is a true no-op: it is only ever
- * forwarded to libchewing while a syllable is actually mid-composition, so
- * it is always safe to use purely as a visual/structural separator between
- * syllables too.
+ * standard.rs). The space is optional after the last syllable, and does
+ * nothing after a syllable that already carries a tone mark or where nothing
+ * has been typed yet.
+ *
+ * Until a tone mark or a space ends the syllable, a bopomofo character
+ * replaces the earlier one of the same kind (initial, medial or final):
+ * "ㄏㄋㄧˇ" is read as "ㄋㄧˇ". For the same reason a first-tone syllable
+ * without its space merges with what follows: "ㄍㄨㄥㄖㄣˊ" is read as "ㄖㄨㄣˊ",
+ * not as ㄍㄨㄥ + ㄖㄣˊ. A tone mark typed where no syllable has been started
+ * is absorbed by the next syllable ("ㄋㄧˇˇㄏㄠˇ" is read as "ㄋㄧˇㄏㄠˇ").
  *
  * Returns the candidate count and writes the joined string to
  * *candidates_out (see ownership contract above).
  *
- * Returns 0 with *candidates_out set to "" (never NULL) if `handle` or
- * `zhuyin` is NULL, if `zhuyin` contains a character outside the mapping
- * table, if libchewing produced no candidates, or in the two cases below
- * where `zhuyin` is not a sequence of complete syllables the dictionary
- * knows:
+ * Returns 0 with *candidates_out set to "" (never NULL) if
+ *   - `handle` or `zhuyin` is NULL, or memory runs out;
+ *   - `zhuyin` has no syllable, or contains a character outside the mapping
+ *     table;
+ *   - any syllable in it is unfinished, or no single character has it as its
+ *     reading, e.g. the "ㄏ" of "ㄋㄧˇㄏ" or the "ㄖㄨ" of "ㄋㄧˇㄖㄨ". libchewing
+ *     would drop such a syllable or keep it as a literal symbol, and the
+ *     sentence would not be what was typed.
  *
- *   - Anywhere in the buffer, a syllable ended by a tone mark or by the
- *     tone-1 space (explicit or the implied one at the end) has no
- *     dictionary entry, e.g. the "ㄖㄨ" of "ㄋㄧˇㄖㄨ" or the "ㄅㄧㄤˋ" of
- *     "ㄅㄧㄤˋㄋㄧˇ". libchewing discards such a syllable silently; without
- *     this rule the candidates returned would be those of a neighbouring
- *     syllable.
- *   - Every candidate libchewing produced is a raw bopomofo/tone symbol
- *     rather than a phrase: a trailing symbol that is not a dictionary
- *     syllable by itself (the "ㄏ" of "ㄋㄧˇㄏ", or a bare tone mark) is kept
- *     by libchewing as a literal symbol and offered back as the only
- *     candidate.
+ * Two consequences of how libchewing accepts syllables:
+ *   - It looks up single characters only, so a word is out of reach if one of
+ *     its syllables is not some character's own reading, even though the word
+ *     is in tsi.dat: 哆嗦 (ㄙㄨㄛ˙), 大夫 (ㄈㄨ˙), 公公 (ㄍㄨㄥ˙). 16 entries of the
+ *     pinned dictionary are affected.
+ *   - ㄑ and ㄟ are dictionary entries themselves, ranked before the characters
+ *     with that reading (胠, 欸). So "ㄋㄧˇㄟ" is "你ㄟ", and while the user is
+ *     still typing ㄑㄧㄥˇ, "ㄋㄧˇㄑ" is "你ㄑ".
  *
- * A caller feeding a live buffer will see 0 from these two rules for some
- * mid-syllable states, but 0 is NOT a reliable "user is mid-syllable"
- * signal: many single symbols are complete first-tone syllables in their
- * own right, so a buffer ending in e.g. "ㄓ", "ㄕ" or "ㄧ" returns that
- * syllable's candidates (之, 師, 一 ...).
+ * A caller feeding a live buffer therefore sees 0 for some mid-syllable
+ * states, but 0 is NOT a reliable "user is mid-syllable" signal: many single
+ * symbols are complete first-tone syllables in their own right (ㄓ, ㄕ, ㄧ).
  *
- * This is still NOT full validation of the buffer. Not detected, and the
- * candidates returned are then those of the last syllable: a lone symbol
- * kept as a literal earlier in the buffer ("ㄏ ㄋㄧˇ"); a doubled or leading
- * tone mark mid-buffer ("ㄋㄧˇˇㄏㄠˇ"); and a discarded syllable once the
- * buffer has reached the length limit described below (when the discarded
- * syllable is the last one typed, "the last syllable" here means the one
- * before it).
+ * If `candidates_out` itself is NULL, returns 0 without dereferencing it.
  *
- * Also not detected, and here the candidates may belong to a syllable that
- * was never typed: anything not yet ended by a tone mark or a space is still
- * one pending syllable to libchewing, and the next bopomofo character
- * replaces the component of the same kind in it. A lone initial is simply
- * overwritten ("ㄏㄋㄧˇ" is read as "ㄋㄧˇ"), but a first-tone syllable
- * written without its separating space merges with what follows:
- * "ㄍㄨㄥㄖㄣˊ" is read as "ㄖㄨㄣˊ", not as ㄍㄨㄥ + ㄖㄣˊ. A first-tone
- * syllable that is not the last one in the buffer must be followed by the
- * space.
- *
- * If `candidates_out` itself is NULL, returns 0 without dereferencing it —
- * there is nothing to write to, so the "*candidates_out == \"\"" guarantee
- * above does not (and cannot) apply to that case.
- *
- * Length limit: bpmf_init() sets libchewing's pre-edit limit to
- * MAX_CHI_SYMBOL_LEN (MAX_PHONE_SEQ_LEN - MAX_PHRASE_LEN = 50 - 11 = 39
- * characters, per the vendored chewing.h). chewing.h documents that a
- * pre-edit string longer than that has its leading part committed
- * automatically, and this four-function API has no way to read committed
- * text back — callers should keep a single `zhuyin` buffer within that many
- * syllables (the limit counts pre-edit symbols, not bopomofo code points)
- * rather than rely on the overflow behaviour.
+ * Length limit: only the first MAX_CHI_SYMBOL_LEN (39, per the vendored
+ * chewing.h) syllables are converted, so for a longer buffer even the first
+ * candidate stands for just those 39. The rest is checked for unmapped
+ * characters only.
  */
 size_t bpmf_input(void* handle, const char* zhuyin, char** candidates_out);
 
 /**
- * Commits the candidate at `index` (0-based, from the last bpmf_input()).
+ * Tells the decoder that the candidate at `index` (0-based, from the last
+ * bpmf_input()) was chosen. It ends that result: a second call before the
+ * next bpmf_input() is a no-op, and so is an index at or beyond the returned
+ * count (which includes any negative value pushed through size_t).
  *
- * `index` is bounds-checked against the count the last bpmf_input() call on
- * this handle returned: an index at or beyond that count (which includes
- * every index when the last call returned 0, and any negative value a caller
- * pushed through the size_t parameter) is a silent no-op — the candidate
- * window is not even opened. Each bpmf_input() result allows at most one
- * commit: a successful bounds check resets that count to 0, so calling
- * bpmf_commit() again before the next bpmf_input() is the same no-op. The
- * check lives here rather than being left to libchewing because the count
- * is only known on this side, and because a negative value arriving as a
- * huge size_t would be cast back to a negative int on the way into
- * libchewing. Callers get no return value to distinguish
- * "committed" from "rejected"; the 4-function API shape is fixed by the
- * DEVPLAN W1-A spec, so widening bpmf_commit() to return a status code is an
- * owner-level spec change, not something this wrapper may do unilaterally.
- *
- * KNOWN LIMITATION (see devlog "已知缺口"): this call's effect is currently
- * unobservable through this public API. Every bpmf_input() call that passes
- * its argument checks (non-NULL handle, zhuyin and candidates_out) calls
- * chewing_Reset() before decoding anything, and chewing_Reset() clears
- * both the composition buffer AND libchewing's internal commit buffer
- * (editor.clear()) — so whatever bpmf_commit() just committed is discarded
- * the moment the NEXT bpmf_input() call runs, and there is no function in
- * this 4-function API (bpmf_init/bpmf_input/bpmf_commit/bpmf_free) that
- * reads the commit buffer back out. In other words: calling bpmf_commit()
- * closes the candidate window and advances libchewing's internal state, but
- * nothing the caller can observe today reflects "this candidate was
- * committed" — a caller that wants the committed text itself must
- * accumulate it on the Kotlin/JNI side from the candidate string
- * bpmf_input() already returned, not by reading it back through this C API.
- * If W2-A needs libchewing itself to accumulate committed text across
- * bpmf_input() calls (e.g. for multi-syllable phrase composition), that
- * needs a new API (e.g. exposing chewing_buffer_String()) — out of scope
- * for W1-A.
+ * It currently has NO effect a caller can observe, and in particular nothing
+ * is learned: later bpmf_input() results stay the same. The caller already
+ * has the text and does not need it read back. Teaching libchewing the
+ * chosen phrase is part of the personal-dictionary design (ADR-0007
+ * 「動工前提之二」), which has to decide first what may be learned.
  */
 void bpmf_commit(void* handle, size_t index);
 
