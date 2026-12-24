@@ -24,6 +24,7 @@ class SerializationRoundTripTest {
         assertEquals(null, json.decodeFromString(Candidate.serializer(), old).syllableCount)
         val partial = Candidate("你", 0.5f, CandidateSource.PRIMARY, syllableCount = 1)
         val encoded = json.encodeToString(Candidate.serializer(), partial)
+        assertTrue("\"syllableCount\":1" in encoded.replace(" ", ""), encoded)
         assertEquals(partial, json.decodeFromString(Candidate.serializer(), encoded))
         assertThrows(IllegalArgumentException::class.java) { partial.copy(syllableCount = 0) }
     }

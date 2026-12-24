@@ -39,7 +39,7 @@ sealed interface KeyAction {
     /** 退格。若 composing buffer 非空優先刪 buffer，否則對 IME context 送 DEL 鍵（`sendKey`），交給編輯器刪除。 */
     @Serializable @SerialName("backspace") data object Backspace : KeyAction
 
-    /** 空白鍵。組字中最後一個音節還沒標聲調時是一聲（配列沒有一聲鍵），已經有聲調時是「選目前的候選」；沒在組字時是空白字元。 */
+    /** 空白鍵。組字中最後一個音節還沒標聲調時是一聲（配列沒有一聲鍵），已經有聲調時是「選目前的候選」，沒有候選時不做事；沒在組字時是空白字元。 */
     @Serializable @SerialName("space") data object Space : KeyAction
 
     /** Enter；在有候選詞時通常被 :ime 解讀成「直接送出 composing buffer」。 */

@@ -30,12 +30,13 @@ class FakeZhuyinDecoder : ZhuyinDecoder {
         get() = resetCount
 
     override fun input(buffer: String): List<Candidate> {
-        if (buffer.isEmpty()) return emptyList()
         // 結尾的空白是一聲，和不寫空白同一個讀音。
-        return BUFFER_TO_CANDIDATES[buffer.trimEnd(' ')]
+        val reading = buffer.trimEnd(' ')
+        if (reading.isEmpty()) return emptyList()
+        return BUFFER_TO_CANDIDATES[reading]
             ?: listOf(
                 // Unknown buffer fallback：回傳一個低分 placeholder，讓 UI 不會空白。
-                Candidate(text = buffer, score = 0.1f, source = CandidateSource.PRIMARY)
+                Candidate(text = reading, score = 0.1f, source = CandidateSource.PRIMARY)
             )
     }
 

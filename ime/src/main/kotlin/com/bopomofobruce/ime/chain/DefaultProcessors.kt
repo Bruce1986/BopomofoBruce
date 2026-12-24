@@ -28,11 +28,14 @@ import kotlinx.coroutines.flow.asStateFlow
  * |`Reset` 事件                              |放開 Shift、`decoder.reset()`、清空|同左，composing **丟棄不上屏**              |
  * |`SymbolToggle`／`LanguageToggle`／`Custom`|`Unhandled`，交給上層             |同左，composing 保留                     |
  *
- * **空白鍵**（組字中）：最後一個音節還沒標聲調時當一聲，結束那個音節、不上屏；已經有聲調時才上屏 highlight 候選，沒有候選就上屏原文。 還沒標聲調、decoder
- * 又給不出候選（例如只打了 ㄏ）時什麼都不做：當成上屏原文的話，一個打錯的音節會把整串注音倒進輸入欄。
+ * **空白鍵**（組字中）：最後一個音節還沒標聲調時當一聲，結束那個音節、不上屏；已經有聲調時才上屏 highlight 候選。沒有候選時什麼都不做：
+ * 一個打錯的音節就會讓整串沒有候選，這時上屏原文等於把整串注音倒進輸入欄。要送原文用 Enter。
  *
  * **只選一部分**：候選的 `syllableCount` 比 composing 的音節少時，只上屏那一段，剩下的音節留在 composing 重新查候選。`Character`
  * 會接在後面上屏，所以剩下的音節依序用各自的第一候選一起上屏。
+ *
+ * 只選一部分時，[ZhuyinDecoder.commit] 之後還要為剩下的音節呼叫 [ZhuyinDecoder.input]。它若拋例外，文字不會上屏、state 不變，但 decoder
+ * 已經被告知過這次選字；不先查再告知，是因為 decoder 只認得最近一次 `input` 給的候選。
  *
  * 選中候選時會先呼叫 [ZhuyinDecoder.commit]；送出原文（Enter／無候選的 Space、Character）不呼叫，因為那不是 decoder 給的候選。 所有上屏都經由
  * [ProcessorChain] 的 `TextCommit` 處理，再由它餵 [InputEvent.TextCommitted] 回 chain。
@@ -149,17 +152,16 @@ internal class CandidateSelectionProcessor(private val decoder: ZhuyinDecoder) :
         if (event.keyAction() != KeyAction.Space || state.composing.isEmpty()) {
             return ProcessResult.Unhandled
         }
-        val highlighted = state.candidates.getOrNull(state.cursorIndex)
-        return when {
-            endsWithOpenSyllable(state.composing) ->
-                ProcessResult.StateChanged(
-                    if (highlighted == null) state
-                    else composingState(state.composing + " ", decoder)
-                )
-            highlighted == null ->
-                ProcessResult.TextCommit(rawText(state.composing), InputState.EMPTY)
-            else -> select(highlighted, state.composing, decoder)
+        val highlighted =
+            state.candidates.getOrNull(state.cursorIndex)
+                ?: return ProcessResult.StateChanged(state)
+        if (!endsWithOpenSyllable(state.composing)) {
+            return select(highlighted, state.composing, decoder)
         }
+        val closed = composingState(state.composing + " ", decoder)
+        // 補上一聲不改變讀音，使用者 highlight 的候選通常還在，不要跳回第一個。
+        val cursor = closed.candidates.indexOfFirst { it.text == highlighted.text }
+        return ProcessResult.StateChanged(closed.copy(cursorIndex = cursor.coerceAtLeast(0)))
     }
 }
 

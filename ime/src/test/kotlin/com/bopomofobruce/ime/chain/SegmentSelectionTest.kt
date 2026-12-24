@@ -11,6 +11,7 @@ import com.bopomofobruce.common.ZhuyinDecoder
 import com.bopomofobruce.common.fakes.FakeImeContextProvider
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 /** 空白鍵當一聲，以及選到只涵蓋前幾個音節的候選時的行為。 */
 class SegmentSelectionTest {
@@ -117,6 +118,29 @@ class SegmentSelectionTest {
     }
 
     @Test
+    fun `ending a first-tone syllable keeps the highlighted candidate`() {
+        type("ㄐㄧㄣ")
+        val c =
+            ProcessorChain(
+                defaultProcessors(decoder, context, ShiftLatch()),
+                context,
+                chain.state.value.copy(cursorIndex = texts.indexOf("金")),
+            )
+        repeat(2) { c.dispatch(InputEvent.KeyPressed(KeyData("k", KeyAction.Space))) }
+        assertEquals("金", context.getCommittedText())
+    }
+
+    @Test
+    fun `when looking up the rest fails, nothing is committed and the state is kept`() {
+        type("ㄐㄧㄣ ㄊㄧㄢ ㄏㄠˇ")
+        val before = chain.state.value
+        decoder.isBroken = true
+        assertThrows<IllegalStateException> { choose("今") }
+        assertEquals("", context.getCommittedText())
+        assertEquals(before, chain.state.value)
+    }
+
+    @Test
     fun `backspace takes the first-tone space back`() {
         type("ㄐㄧㄣ ")
         press(KeyAction.Backspace)
@@ -131,6 +155,7 @@ class SegmentSelectionTest {
         assertEquals("ㄏㄠˇ", dropSyllables(" ㄋㄧˇㄏㄠˇ", 1))
         // 多按的聲調併進下一個音節，不自成一個。
         assertEquals("ㄇㄚ", dropSyllables("ㄋㄧˇˇㄏㄠˇㄇㄚ", 2))
+        assertEquals("ㄇㄚ", dropSyllables("ㄐㄧㄣ ˇㄏㄠˇㄇㄚ", 2))
         assertEquals("", dropSyllables("ㄋㄧˇㄏㄠˇ", 2))
         assertEquals("", dropSyllables("ㄋㄧˇ", 5))
     }
@@ -138,6 +163,8 @@ class SegmentSelectionTest {
     /** 依音節查表：第一個候選是整句，後面是第一個音節起的詞，由長到短；有查不到的音節就沒有候選。 */
     private class SentenceDecoder : ZhuyinDecoder {
         val committed = mutableListOf<String>()
+        var isBroken = false
+        private var lastResult = emptyList<Candidate>()
 
         private val words =
             mapOf(
@@ -148,6 +175,12 @@ class SegmentSelectionTest {
             )
 
         override fun input(buffer: String): List<Candidate> {
+            check(!isBroken) { "decoder down" }
+            lastResult = convert(buffer)
+            return lastResult
+        }
+
+        private fun convert(buffer: String): List<Candidate> {
             val syllables = buffer.replace("ˇ", "ˇ ").trim().split(Regex(" +"))
             if (syllables.any { listOf(it) !in words }) return emptyList()
             val sentence = syllables.joinToString("") { words.getValue(listOf(it)).first() }
@@ -158,6 +191,8 @@ class SegmentSelectionTest {
         }
 
         override fun commit(candidate: Candidate) {
+            // 真的 decoder 只認得最近一次 input 給的候選（ChewingZhuyinDecoder 用它找回 index）。
+            require(candidate in lastResult) { "stale candidate" }
             committed.add(candidate.text)
         }
 
