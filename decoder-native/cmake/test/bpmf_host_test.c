@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static int failures = 0;
 
@@ -111,7 +112,8 @@ static void test_incomplete_or_unknown_input_returns_nothing(void* handle) {
     const char* const inputs[] = {
         "",         " ",          "ㄏ",         "ˇ",       "ㄋㄧˇㄏ",   "ㄏ ㄋㄧˇ", "ㄋㄧˇㄏ ㄏㄠˇ",
         "ㄋㄧˇˇ",   "ㄋㄧˇㄖㄨ", "ㄅㄧㄤˋㄋㄧˇ", "ㄋㄧˇㄖㄨ ㄏㄠˇ", "ㄏㄠˇx", "abc",
-        "\xE3\x44\x45", "\xC0\xA0", /* malformed UTF-8 */
+        /* Malformed UTF-8 that a lenient decoder would read as ㄓ and as a space. */
+        "\xE3\x44\x53", "ㄋㄧˇ\xC0\xA0",
     };
     for (size_t i = 0; i < sizeof(inputs) / sizeof(inputs[0]); i++) {
         expect_none(handle, inputs[i]);
@@ -122,6 +124,43 @@ static void test_incomplete_or_unknown_input_returns_nothing(void* handle) {
     char* list = NULL;
     bpmf_input(handle, "ㄑ", &list);
     CHECK(index_in(list, "胠") >= 0, "expected 胠 for ㄑ, got %s", list);
+    /* Looking at that symbol must not leave the candidate window where the phrases are read from. */
+    expect_leading(handle, "ㄋㄧˇㄟ", (const char* const[]){"你ㄟ", "你", "妳", NULL});
+}
+
+/* Every symbol and tone mark, so that a wrong entry in the key table shows up. */
+static void test_every_symbol(void* handle) {
+    const char* const cases[][2] = {
+        {"ㄅㄚ", "八"},   {"ㄆㄚˋ", "怕"},  {"ㄇㄚ˙", "嗎"},  {"ㄈㄛˊ", "佛"},  {"ㄉㄜ˙", "的"},
+        {"ㄊㄜˋ", "特"},  {"ㄋㄟˋ", "內"},  {"ㄌㄞˊ", "來"},  {"ㄍㄟˇ", "給"},  {"ㄎㄢˋ", "看"},
+        {"ㄏㄣˇ", "很"},  {"ㄐㄧㄝˇ", "姐"}, {"ㄑㄩˋ", "去"},  {"ㄒㄧㄤˇ", "想"}, {"ㄓㄜˋ", "這"},
+        {"ㄔㄥˊ", "成"},  {"ㄕㄠˇ", "少"},  {"ㄖㄡˋ", "肉"},  {"ㄗㄨㄛˋ", "做"}, {"ㄘㄞˋ", "菜"},
+        {"ㄙㄢ", "三"},   {"ㄦˊ", "兒"},    {"ㄨㄛˇ", "我"},  {"ㄩˊ", "魚"},
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        char* list = NULL;
+        bpmf_input(handle, cases[i][0], &list);
+        CHECK(index_in(list, cases[i][1]) >= 0, "\"%s\": expected %s in %.60s", cases[i][0],
+              cases[i][1], list);
+    }
+}
+
+/* Copies only `present` from `data_dir` into a fresh directory; bpmf_init() must refuse it. */
+static void test_init_needs_both_files(const char* data_dir, const char* present) {
+    char dir[] = "/tmp/bpmf-host-test-XXXXXX";
+    char from[4096];
+    char to[4096];
+    CHECK(mkdtemp(dir) != NULL, "mkdtemp");
+    snprintf(from, sizeof(from), "%s/%s", data_dir, present);
+    snprintf(to, sizeof(to), "%s/%s", dir, present);
+    char* absolute = realpath(from, NULL);
+    CHECK(absolute != NULL && symlink(absolute, to) == 0, "cannot link %s", from);
+    free(absolute);
+    void* handle = bpmf_init(dir);
+    CHECK(handle == NULL, "bpmf_init() accepted a directory with only %s", present);
+    bpmf_free(handle);
+    unlink(to);
+    rmdir(dir);
 }
 
 /* `repeats` times ㄋㄧˇ; the sentence must cover min(repeats, 39) syllables. */
@@ -174,7 +213,8 @@ int main(int argc, char** argv) {
         fprintf(stderr, "usage: %s <directory with word.dat and tsi.dat>\n", argv[0]);
         return 2;
     }
-    CHECK(bpmf_init("/nonexistent") == NULL, "bpmf_init() must reject a missing dictionary");
+    test_init_needs_both_files(argv[1], "word.dat");
+    test_init_needs_both_files(argv[1], "tsi.dat");
     void* handle = bpmf_init(argv[1]);
     if (handle == NULL) {
         fprintf(stderr, "bpmf_init(\"%s\") failed\n", argv[1]);
@@ -185,6 +225,7 @@ int main(int argc, char** argv) {
     test_spellings_of_first_tone(handle);
     test_mistyped_symbols_are_replaced(handle);
     test_incomplete_or_unknown_input_returns_nothing(handle);
+    test_every_symbol(handle);
     test_length_limit(handle);
     test_null_arguments(handle);
     test_commit_does_not_change_later_results(handle);

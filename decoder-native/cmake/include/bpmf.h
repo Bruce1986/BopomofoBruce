@@ -147,10 +147,19 @@ void* bpmf_init(const char* data_path);
  *   - `handle` or `zhuyin` is NULL, or memory runs out;
  *   - `zhuyin` has no syllable, or contains a character outside the mapping
  *     table;
- *   - any syllable in it is unfinished or unknown to the dictionary, e.g. the
- *     "ㄏ" of "ㄋㄧˇㄏ" or the "ㄖㄨ" of "ㄋㄧˇㄖㄨ". libchewing would drop such a
- *     syllable or keep it as a literal symbol, and the sentence would not be
- *     what was typed.
+ *   - any syllable in it is unfinished, or no single character has it as its
+ *     reading, e.g. the "ㄏ" of "ㄋㄧˇㄏ" or the "ㄖㄨ" of "ㄋㄧˇㄖㄨ". libchewing
+ *     would drop such a syllable or keep it as a literal symbol, and the
+ *     sentence would not be what was typed.
+ *
+ * Two consequences of how libchewing accepts syllables:
+ *   - It looks up single characters only, so a word is out of reach if one of
+ *     its syllables is not some character's own reading, even though the word
+ *     is in tsi.dat: 哆嗦 (ㄙㄨㄛ˙), 大夫 (ㄈㄨ˙), 公公 (ㄍㄨㄥ˙). 16 entries of the
+ *     pinned dictionary are affected.
+ *   - ㄑ and ㄟ are dictionary entries themselves, ranked before the characters
+ *     with that reading (胠, 欸). So "ㄋㄧˇㄟ" is "你ㄟ", and while the user is
+ *     still typing ㄑㄧㄥˇ, "ㄋㄧˇㄑ" is "你ㄑ".
  *
  * A caller feeding a live buffer therefore sees 0 for some mid-syllable
  * states, but 0 is NOT a reliable "user is mid-syllable" signal: many single
