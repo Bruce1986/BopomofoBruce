@@ -151,6 +151,61 @@ class PersonalizedZhuyinDecoderTest {
         assertTrue(errors.isEmpty())
     }
 
+    @Test
+    fun `personal words of a leading reading come before the primary's of the same length only`() {
+        choose("ㄇㄟˊ", "枚")
+        val result = decoder.input(NO_NEWS)
+        assertEquals(listOf("眉心聞", "眉心", "沒心", "枚", "沒"), result.map { it.text })
+        assertEquals(listOf(3, 2, 2, 1, 1), result.map { it.syllableCount })
+        assertEquals(PERSONAL, result[3].source)
+    }
+
+    @Test
+    fun `choosing piece by piece teaches each piece and the whole`() {
+        choose(NO_NEWS, "沒")
+        choose("ㄒㄧㄣ ㄨㄣˊ", "新聞")
+        val result = decoder.input(NO_NEWS)
+        assertEquals("沒新聞", result.first().text)
+        assertEquals(3, result.first().syllableCount)
+        assertEquals("沒", textsFor("ㄇㄟˊ").first())
+        assertEquals("新聞", textsFor("ㄒㄧㄣ ㄨㄣˊ").first())
+    }
+
+    @Test
+    fun `typing more before choosing the rest still teaches the whole`() {
+        choose("ㄇㄟˊㄒㄧㄣ", "沒")
+        choose("ㄒㄧㄣ ㄨㄣˊ", "新聞")
+        assertEquals("沒新聞", textsFor(NO_NEWS).first())
+    }
+
+    @Test
+    fun `pieces are not joined after the rest was retyped, or after a reset`() {
+        choose(NO_NEWS, "沒")
+        decoder.input("ㄊㄚ")
+        choose("ㄒㄧㄣ ㄨㄣˊ", "新聞")
+        assertEquals("眉心聞", textsFor(NO_NEWS).first())
+
+        choose(NO_NEWS, "沒")
+        decoder.reset()
+        choose("ㄒㄧㄣ ㄨㄣˊ", "新聞")
+        assertEquals("眉心聞", textsFor(NO_NEWS).first())
+    }
+
+    @Test
+    fun `leading words are not offered alone when the primary rejects the buffer`() {
+        choose("ㄇㄟˊ", "枚")
+        assertEquals(emptyList<String>(), textsFor("ㄇㄟˊㄏ"))
+    }
+
+    @Test
+    fun `eleven syllables are learned, twelve are not`() {
+        for ((count, expected) in listOf(11 to PERSONAL, 12 to PRIMARY)) {
+            val buffer = "ㄧˊ".repeat(count)
+            choose(buffer, "宜".repeat(count))
+            assertEquals(expected, decoder.input(buffer).first().source, "$count")
+        }
+    }
+
     private class RecordingDecoder : ZhuyinDecoder {
         val committed = mutableListOf<Candidate>()
         var resets = 0
@@ -172,7 +227,17 @@ class PersonalizedZhuyinDecoderTest {
                         Candidate("蟲", 0.5f, PRIMARY),
                         Candidate("重", 0.25f, PRIMARY),
                     )
-                else -> emptyList()
+                NO_NEWS ->
+                    listOf("眉心聞", "眉心", "沒心", "沒", "枚").mapIndexed { index, text ->
+                        Candidate(text, 1f / (index + 1), PRIMARY, text.length)
+                    }
+                "ㄇㄟˊㄒㄧㄣ" -> listOf(Candidate("眉心", 1f, PRIMARY, 2), Candidate("沒", 0.5f, PRIMARY, 1))
+                "ㄇㄟˊ" -> listOf(Candidate("沒", 1f, PRIMARY, 1), Candidate("枚", 0.5f, PRIMARY, 1))
+                "ㄒㄧㄣ ㄨㄣˊ" -> listOf(Candidate("新聞", 1f, PRIMARY, 2))
+                else ->
+                    if (buffer.isNotEmpty() && buffer.replace("ㄧˊ", "").isEmpty())
+                        listOf(Candidate("宜".repeat(buffer.length / 2), 1f, PRIMARY))
+                    else emptyList()
             }
 
         override fun commit(candidate: Candidate) {
@@ -196,6 +261,10 @@ class PersonalizedZhuyinDecoderTest {
         override fun delete(reading: ZhuyinReading, word: String) {
             words[reading] = find(reading) - word
         }
+    }
+
+    private companion object {
+        const val NO_NEWS = "ㄇㄟˊㄒㄧㄣ ㄨㄣˊ"
     }
 
     private class ThrowingDictionary(private val error: Exception) : PersonalDictionary {

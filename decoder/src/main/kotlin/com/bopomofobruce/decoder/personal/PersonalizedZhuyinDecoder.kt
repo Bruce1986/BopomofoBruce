@@ -7,10 +7,17 @@ import com.bopomofobruce.common.ZhuyinDecoder
 /**
  * 把個人字典疊在另一個 [ZhuyinDecoder] 上（ADR-0001：候選層合併）。
  *
- * 個人詞排在最前、最近選過的第一個，所以改字一次之後，同一個讀音的第一候選就是改過的結果。後面接 [primary] 的候選，重複的只留個人詞那一個。 分數依合併後的名次重給 `1 / (名次 +
- * 1)`，因為 `:ime` 會依分數重排，而兩邊的原始分數不能互比。
+ * 候選的順序：
+ * 1. 整段 composing 的個人詞，最近選過的在前。所以改字一次之後，同一個讀音的第一候選就是改過的結果。
+ * 2. [primary] 給整段 composing 的候選（整句）。
+ * 3. 只涵蓋前幾個音節的候選，由長到短；同樣長度時個人詞在前。
  *
- * **只影響候選，不影響 libchewing 的整句組字**：ADR-0007「動工前提之二」還需要把詞寫回 libchewing 的使用者詞庫，不在這裡。
+ * 重複的只留第一個。分數依合併後的名次重給 `1 / (名次 + 1)`，因為 `:ime` 會依分數重排，而兩邊的原始分數不能互比。
+ *
+ * **分段選字會合起來學**：整句是「眉心聞」時，先選「沒」、再選「新聞」，除了各學一次，還會學到整段是「沒新聞」。
+ *
+ * **只影響候選，不影響 libchewing 的整句組字**：學過「沒新聞」之後，「沒新聞」是同讀音的第一候選，但夾在更長的句子裡時仍由 libchewing
+ * 決定。ADR-0007「動工前提之二」還需要把詞寫回 libchewing 的使用者詞庫，不在這裡。
  *
  * [onDictionaryError]：字典讀寫失敗（例如磁碟滿）時呼叫，然後當作沒有個人字典繼續。不往外拋，因為 `:ime` 是先 [commit] 再上屏，拋出去使用者就打不了字。
  *
@@ -28,53 +35,100 @@ class PersonalizedZhuyinDecoder(
     private var lastReading: ZhuyinReading? = null
 
     /**
-     * 最近一次 [input] 回傳的候選文字，對應到 [primary] 的原候選；只有個人字典才有的詞對應 null。
+     * 最近一次 [input] 回傳的候選，以文字為鍵。
      *
-     * 用文字當鍵：同一次回傳裡文字不重複，而呼叫端交回來的 [Candidate] 可能是重建過的（分數是浮點數），整個物件比對會漏掉。
+     * 同一次回傳裡文字不重複，而呼叫端交回來的 [Candidate] 可能是重建過的（分數是浮點數），整個物件比對會漏掉。
      */
-    private var lastCandidates: Map<String, Candidate?> = emptyMap()
+    private var lastOffers: Map<String, Offer> = emptyMap()
+
+    /** 還沒選完的一段 composing：前面已經選了什麼。 */
+    private var chosenSoFar: ChosenSoFar? = null
 
     override fun input(buffer: String): List<Candidate> {
-        val primaryByText = primary.input(buffer).associateByFirst { it.text }
+        val fromPrimary = primary.input(buffer)
         val reading = ZhuyinReading.parse(buffer)
+        val total = reading?.syllableCount
 
-        val originals = LinkedHashMap<String, Candidate?>()
-        val merged = ArrayList<Candidate>()
-        fun add(word: String, source: CandidateSource) {
-            if (word in originals) return
-            originals[word] = primaryByText[word]
-            merged.add(Candidate(word, 1f / (merged.size + 1), source))
+        val offers = LinkedHashMap<String, Offer>()
+        fun addPersonal(count: Int) {
+            if (reading == null || count > MAX_LEARNED_SYLLABLES) return
+            for (word in findOrReport(reading.take(count))) {
+                val original = fromPrimary.firstOrNull { it.text == word }
+                offers.putIfAbsent(word, Offer(original, CandidateSource.PERSONAL, count))
+            }
         }
-        reading?.let(::findOrReport)?.forEach { add(it, CandidateSource.PERSONAL) }
-        primaryByText.values.forEach { add(it.text, it.source) }
+        fun addPrimary(candidate: Candidate) {
+            offers.putIfAbsent(
+                candidate.text,
+                Offer(candidate, candidate.source, candidate.syllableCount),
+            )
+        }
+
+        if (total == null) {
+            fromPrimary.forEach(::addPrimary)
+        } else {
+            val byCount = fromPrimary.groupBy { it.syllableCount ?: total }
+            addPersonal(total)
+            byCount[total]?.forEach(::addPrimary)
+            // primary 沒有候選，表示 buffer 裡有打錯或沒打完的音節；這時不要單獨給前幾個音節的詞。
+            if (fromPrimary.isNotEmpty()) {
+                for (count in total - 1 downTo 1) {
+                    addPersonal(count)
+                    byCount[count]?.forEach(::addPrimary)
+                }
+            }
+        }
 
         lastReading = reading
-        lastCandidates = originals
-        return merged
+        lastOffers = offers
+        // 剩下的注音被改掉或重新開始打了，就不再是同一段。
+        chosenSoFar = chosenSoFar?.takeIf { reading != null && reading.startsWith(it.rest) }
+        return offers.entries.mapIndexed { index, (text, offer) ->
+            Candidate(text, 1f / (index + 1), offer.source, offer.syllableCount)
+        }
     }
 
     /**
      * 轉告 [primary] 並學習。文字不在最近一次 [input] 回傳的候選裡時不做事；文字相同就當作選了最近那一次的同字候選，所以呼叫端不要交回舊清單的候選。
      *
-     * 只轉告、不學習的兩種情況：buffer 解析不出讀音；候選的字數和讀音的音節數不同。
+     * 只轉告、不學習的情況：buffer 解析不出讀音；候選的字數和它用掉的音節數不同；超過 [MAX_LEARNED_SYLLABLES] 個音節。
      */
     override fun commit(candidate: Candidate) {
-        if (candidate.text !in lastCandidates) return
-        lastCandidates[candidate.text]?.let(primary::commit)
+        val offer = lastOffers[candidate.text] ?: return
+        offer.original?.let(primary::commit)
+        val soFar = chosenSoFar
+        chosenSoFar = null
+
         val reading = lastReading ?: return
-        // primary 目前可能只給最後一個音節的候選（bpmf.h）；字數和音節數對不上就不是整段讀音的詞，學了之後會一直排在第一。
-        if (candidate.text.codePointCount(0, candidate.text.length) != reading.syllableCount) return
-        try {
-            dictionary.record(reading, candidate.text)
-        } catch (e: Exception) {
-            onDictionaryError(e)
+        val text = candidate.text
+        val count = offer.syllableCount ?: reading.syllableCount
+        if (text.codePointCount(0, text.length) != count) return
+        val chosen = reading.take(count)
+        learn(chosen, text)
+
+        val wholeReading = if (soFar == null) chosen else soFar.reading + chosen
+        val wholeText = soFar?.text.orEmpty() + text
+        if (count < reading.syllableCount) {
+            chosenSoFar = ChosenSoFar(wholeReading, wholeText, rest = reading.drop(count))
+        } else if (soFar != null) {
+            learn(wholeReading, wholeText)
         }
     }
 
     override fun reset() {
         lastReading = null
-        lastCandidates = emptyMap()
+        lastOffers = emptyMap()
+        chosenSoFar = null
         primary.reset()
+    }
+
+    private fun learn(reading: ZhuyinReading, word: String) {
+        if (reading.syllableCount > MAX_LEARNED_SYLLABLES) return
+        try {
+            dictionary.record(reading, word)
+        } catch (e: Exception) {
+            onDictionaryError(e)
+        }
     }
 
     private fun findOrReport(reading: ZhuyinReading): List<String> =
@@ -84,8 +138,22 @@ class PersonalizedZhuyinDecoder(
             onDictionaryError(e)
             emptyList()
         }
-}
 
-/** 同鍵時留第一個；標準庫的 `associateBy` 留最後一個，會丟掉名次較前的候選。 */
-private fun <T, K> List<T>.associateByFirst(key: (T) -> K): Map<K, T> =
-    LinkedHashMap<K, T>().also { map -> forEach { map.putIfAbsent(key(it), it) } }
+    /** [original] 是 [primary] 的原候選；只有個人字典才有的詞是 null。 */
+    private class Offer(
+        val original: Candidate?,
+        val source: CandidateSource,
+        val syllableCount: Int?,
+    )
+
+    private class ChosenSoFar(
+        val reading: ZhuyinReading,
+        val text: String,
+        val rest: ZhuyinReading,
+    )
+
+    private companion object {
+        /** libchewing 最長的詞（`MAX_PHRASE_LEN`）。更長的是整句話，不是詞；存進字典只會留下使用者打過什麼。 */
+        const val MAX_LEARNED_SYLLABLES = 11
+    }
+}

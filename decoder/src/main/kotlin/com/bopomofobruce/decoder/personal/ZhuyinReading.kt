@@ -12,6 +12,22 @@ value class ZhuyinReading private constructor(val key: String) {
     val syllableCount: Int
         get() = key.count { it == ' ' } + 1
 
+    /** 前 [count] 個音節；[count] 要在 `1..syllableCount`。 */
+    internal fun take(count: Int): ZhuyinReading = slice(0, count)
+
+    /** 去掉前 [count] 個音節；[count] 要在 `0..<syllableCount`。 */
+    internal fun drop(count: Int): ZhuyinReading = slice(count, syllableCount)
+
+    internal operator fun plus(other: ZhuyinReading) = ZhuyinReading("$key ${other.key}")
+
+    internal fun startsWith(other: ZhuyinReading) = "$key ".startsWith("${other.key} ")
+
+    private fun slice(from: Int, to: Int): ZhuyinReading {
+        val syllables = key.split(' ')
+        require(from in 0..<to && to <= syllables.size) { "$from..<$to of ${syllables.size}" }
+        return ZhuyinReading(syllables.subList(from, to).joinToString(" "))
+    }
+
     companion object {
         private const val TONE_MARKS = "ˊˇˋ˙"
 

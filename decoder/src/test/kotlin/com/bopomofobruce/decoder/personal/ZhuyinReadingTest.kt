@@ -51,4 +51,15 @@ class ZhuyinReadingTest {
             assertNull(keyOf(buffer), "'$buffer'")
         }
     }
+
+    @Test
+    fun `readings can be split and joined by syllable`() {
+        val reading = ZhuyinReading.parse("ㄊㄞˊㄅㄟˇㄓㄢˋ")!!
+        assertEquals("ㄊㄞˊ ㄅㄟˇ", reading.take(2).key)
+        assertEquals("ㄓㄢˋ", reading.drop(2).key)
+        assertEquals(reading, reading.take(1) + reading.drop(1))
+        assertEquals(true, reading.startsWith(reading.take(2)))
+        // ㄒㄧ 是 ㄒㄧㄢ 的字首，但不是它的第一個音節。
+        assertEquals(false, ZhuyinReading.parse("ㄒㄧㄢ")!!.startsWith(ZhuyinReading.parse("ㄒㄧ")!!))
+    }
 }
