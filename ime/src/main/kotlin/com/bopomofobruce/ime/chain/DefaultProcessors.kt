@@ -1,6 +1,7 @@
 package com.bopomofobruce.ime.chain
 
 import android.view.KeyEvent
+import com.bopomofobruce.common.Candidate
 import com.bopomofobruce.common.ImeContextProvider
 import com.bopomofobruce.common.InputEvent
 import com.bopomofobruce.common.InputProcessor
@@ -15,17 +16,23 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * 預設的 processor chain，順序即優先序。每種 [KeyAction] 在 composing 空／非空時的行為：
  *
- * |輸入                                      |composing 空                  |composing 非空                           |
- * |----------------------------------------|-----------------------------|---------------------------------------|
- * |`Zhuyin(s)`                             |buffer=`s`，查候選               |buffer 尾端接 `s`，用**完整** buffer 重查候選     |
- * |`Space`                                 |上屏 `" "`                     |有候選→上屏 highlight 候選；無候選→上屏 composing 原文|
- * |`CandidateSelected(i)`                  |無候選，忽略                       |上屏第 i 個候選；i 越界則忽略（不 fall through）      |
- * |`Backspace`                             |`sendKey(KEYCODE_DEL)`       |只刪 buffer 最後一個 code point、不碰 context   |
- * |`Enter`                                 |`sendKey(KEYCODE_ENTER)`     |上屏 composing 原文（不查候選）                  |
- * |`Shift`                                 |切換一次性大寫鎖                     |同左（只影響之後的 `Character`）                 |
- * |`Character(c)`                          |上屏 `c`（Shift 時轉大寫）           |上屏「highlight 候選（無則原文）+ c」              |
- * |`Reset` 事件                              |放開 Shift、`decoder.reset()`、清空|同左，composing **丟棄不上屏**                 |
- * |`SymbolToggle`／`LanguageToggle`／`Custom`|`Unhandled`，交給上層             |同左，composing 保留                        |
+ * |輸入                                      |composing 空                  |composing 非空                        |
+ * |----------------------------------------|-----------------------------|------------------------------------|
+ * |`Zhuyin(s)`                             |buffer=`s`，查候選               |buffer 尾端接 `s`，用**完整** buffer 重查候選  |
+ * |`Space`                                 |上屏 `" "`                     |見下方「空白鍵」                            |
+ * |`CandidateSelected(i)`                  |無候選，忽略                       |上屏第 i 個候選；i 越界則忽略（不 fall through）   |
+ * |`Backspace`                             |`sendKey(KEYCODE_DEL)`       |只刪 buffer 最後一個 code point、不碰 context|
+ * |`Enter`                                 |`sendKey(KEYCODE_ENTER)`     |上屏 composing 原文（不查候選）               |
+ * |`Shift`                                 |切換一次性大寫鎖                     |同左（只影響之後的 `Character`）              |
+ * |`Character(c)`                          |上屏 `c`（Shift 時轉大寫）           |上屏「整段 composing 的轉換結果 + c」          |
+ * |`Reset` 事件                              |放開 Shift、`decoder.reset()`、清空|同左，composing **丟棄不上屏**              |
+ * |`SymbolToggle`／`LanguageToggle`／`Custom`|`Unhandled`，交給上層             |同左，composing 保留                     |
+ *
+ * **空白鍵**（組字中）：最後一個音節還沒標聲調時當一聲，結束那個音節、不上屏；已經有聲調時才上屏 highlight 候選，沒有候選就上屏原文。 還沒標聲調、decoder
+ * 又給不出候選（例如只打了 ㄏ）時什麼都不做：當成上屏原文的話，一個打錯的音節會把整串注音倒進輸入欄。
+ *
+ * **只選一部分**：候選的 `syllableCount` 比 composing 的音節少時，只上屏那一段，剩下的音節留在 composing 重新查候選。`Character`
+ * 會接在後面上屏，所以剩下的音節依序用各自的第一候選一起上屏。
  *
  * 選中候選時會先呼叫 [ZhuyinDecoder.commit]；送出原文（Enter／無候選的 Space、Character）不呼叫，因為那不是 decoder 給的候選。 所有上屏都經由
  * [ProcessorChain] 的 `TextCommit` 處理，再由它餵 [InputEvent.TextCommitted] 回 chain。
@@ -81,11 +88,37 @@ private fun composingState(buffer: String, decoder: ZhuyinDecoder): InputState =
     if (buffer.isEmpty()) InputState.EMPTY
     else InputState(buffer, decoder.input(buffer).sortedByDescending { it.score }, 0)
 
-/** highlight 中的候選文字（並回饋 decoder）；沒有候選時退回 composing 原文。 */
-private fun commitHighlightedOrRaw(state: InputState, decoder: ZhuyinDecoder): String {
-    val candidate = state.candidates.getOrNull(state.cursorIndex) ?: return state.composing
+/** 上屏 [candidate]（並回饋 decoder）；它沒用到的音節留下來繼續組字。 */
+private fun select(candidate: Candidate, composing: String, decoder: ZhuyinDecoder) =
+    commitAndGetRest(candidate, composing, decoder).let { rest ->
+        ProcessResult.TextCommit(candidate.text, composingState(rest, decoder))
+    }
+
+private fun commitAndGetRest(
+    candidate: Candidate,
+    composing: String,
+    decoder: ZhuyinDecoder,
+): String {
     decoder.commit(candidate)
-    return candidate.text
+    return candidate.syllableCount?.let { dropSyllables(composing, it) }.orEmpty()
+}
+
+/** 不經選字直接上屏的注音；結尾代表一聲的空白不是使用者要的文字。 */
+private fun rawText(composing: String): String = composing.trimEnd(' ')
+
+/** 把整段 composing 轉成文字：先用 highlight 的候選，剩下的音節用各自的第一候選；沒有候選的部分用原文。 */
+private fun convertAll(state: InputState, decoder: ZhuyinDecoder): String = buildString {
+    var remaining = state
+    while (remaining.composing.isNotEmpty()) {
+        val candidate = remaining.candidates.getOrNull(remaining.cursorIndex)
+        if (candidate == null) {
+            append(rawText(remaining.composing))
+            break
+        }
+        append(candidate.text)
+        remaining =
+            composingState(commitAndGetRest(candidate, remaining.composing, decoder), decoder)
+    }
 }
 
 internal class ResetProcessor(private val decoder: ZhuyinDecoder, private val shift: ShiftLatch) :
@@ -111,16 +144,22 @@ internal class CandidateSelectionProcessor(private val decoder: ZhuyinDecoder) :
             val candidate =
                 state.candidates.getOrNull(event.index)
                     ?: return ProcessResult.StateChanged(state) // 過時的點擊：吃掉、不動
-            decoder.commit(candidate)
-            return ProcessResult.TextCommit(candidate.text, InputState.EMPTY)
+            return select(candidate, state.composing, decoder)
         }
-        if (event.keyAction() == KeyAction.Space && state.composing.isNotEmpty()) {
-            return ProcessResult.TextCommit(
-                commitHighlightedOrRaw(state, decoder),
-                InputState.EMPTY,
-            )
+        if (event.keyAction() != KeyAction.Space || state.composing.isEmpty()) {
+            return ProcessResult.Unhandled
         }
-        return ProcessResult.Unhandled
+        val highlighted = state.candidates.getOrNull(state.cursorIndex)
+        return when {
+            endsWithOpenSyllable(state.composing) ->
+                ProcessResult.StateChanged(
+                    if (highlighted == null) state
+                    else composingState(state.composing + " ", decoder)
+                )
+            highlighted == null ->
+                ProcessResult.TextCommit(rawText(state.composing), InputState.EMPTY)
+            else -> select(highlighted, state.composing, decoder)
+        }
     }
 }
 
@@ -147,7 +186,7 @@ internal class EnterProcessor(private val context: ImeContextProvider) : InputPr
     override fun process(event: InputEvent, state: InputState): ProcessResult {
         if (event.keyAction() != KeyAction.Enter) return ProcessResult.Unhandled
         if (state.composing.isNotEmpty()) {
-            return ProcessResult.TextCommit(state.composing, InputState.EMPTY)
+            return ProcessResult.TextCommit(rawText(state.composing), InputState.EMPTY)
         }
         // TODO(owner 裁決)：單行欄位的 IME action（搜尋／前往）需要 performEditorAction，:common 契約沒有；留給 W2-B2。
         context.sendKey(KeyEvent.KEYCODE_ENTER)
@@ -190,7 +229,7 @@ internal class DirectInputProcessor(
                 KeyAction.Shift,
                 null -> return ProcessResult.Unhandled // 前面的 processor 已處理／非按鍵事件
             }
-        val prefix = if (state.composing.isEmpty()) "" else commitHighlightedOrRaw(state, decoder)
+        val prefix = convertAll(state, decoder)
         // Shift 放到 decoder.commit 之後才用掉：commit 拋例外時 Shift 仍保留，重按同一鍵還是大寫。
         val shifted = action is KeyAction.Character && shift.consume()
         return ProcessResult.TextCommit(

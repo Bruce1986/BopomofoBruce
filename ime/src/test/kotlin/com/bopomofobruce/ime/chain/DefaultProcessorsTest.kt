@@ -297,7 +297,7 @@ class DefaultProcessorsTest {
                     Candidate("高", 0.9f, PRIMARY),
                 )
             )
-        c.type("ㄍ")
+        c.type("ㄍˋ")
         assertEquals(listOf("高", "甲", "乙", "低"), c.state.value.texts())
 
         c.press(KeyAction.Space)
@@ -307,11 +307,11 @@ class DefaultProcessorsTest {
     @Test
     fun `with no candidates every key acts on the raw composing buffer`() {
         val c = chain(StubDecoder()) // ZhuyinDecoder.input 的 KDoc 允許回 0 個候選（「可能空」）
-        c.type("ㄍㄍ") // 下兩行：退格只刪 buffer；Space、Enter、字元各上屏當下的原文（字元接在後）
+        c.type("ㄍˋㄍ") // 下兩行：退格只刪 buffer；Space、Enter、字元各上屏當下的原文（字元接在後）
         c.press(KeyAction.Backspace, KeyAction.Space, KeyAction.Zhuyin("ㄍ"), KeyAction.Enter)
         c.press(KeyAction.Zhuyin("ㄍ"), KeyAction.Shift, KeyAction.Character('a'))
 
-        assertEquals("ㄍㄍㄍA", context.getCommittedText())
+        assertEquals("ㄍˋㄍㄍA", context.getCommittedText())
         assertEquals(InputState.EMPTY, c.state.value)
         assertTrue(context.deleteCalls.isEmpty() && context.sentKeys.isEmpty())
     }
