@@ -231,7 +231,8 @@ class PersonalizedZhuyinDecoderTest {
                     listOf("眉心聞", "眉心", "沒心", "沒", "枚").mapIndexed { index, text ->
                         Candidate(text, 1f / (index + 1), PRIMARY, text.length)
                     }
-                "ㄇㄟˊㄒㄧㄣ" -> listOf(Candidate("眉心", 1f, PRIMARY, 2), Candidate("沒", 0.5f, PRIMARY, 1))
+                "ㄇㄟˊㄒㄧㄣ" ->
+                    listOf(Candidate("眉心", 1f, PRIMARY, 2), Candidate("沒", 0.5f, PRIMARY, 1))
                 "ㄇㄟˊ" -> listOf(Candidate("沒", 1f, PRIMARY, 1), Candidate("枚", 0.5f, PRIMARY, 1))
                 "ㄒㄧㄣ ㄨㄣˊ" -> listOf(Candidate("新聞", 1f, PRIMARY, 2))
                 else ->
