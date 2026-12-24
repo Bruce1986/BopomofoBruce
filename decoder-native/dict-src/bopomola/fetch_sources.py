@@ -98,8 +98,7 @@ class Fetcher:
 
     def run(self):
         """下載缺少的檔案，回傳送出的請求數；停下時丟出 FetchStopped。"""
-        missing = self.missing()
-        if not missing:
+        if not self.missing():
             return 0
         self.root.mkdir(parents=True, exist_ok=True)
         with open(self.root / "lock", "a") as lock:
@@ -108,7 +107,9 @@ class Fetcher:
             except BlockingIOError:
                 raise FetchStopped("另一個取檔程序正在執行") from None
             previous = self._read_cooldown()
-            for index, path in enumerate(self.missing()):
+            # 拿到鎖才算數：等鎖之前看到的清單，可能已被剛結束的另一個程序補齊。
+            missing = self.missing()
+            for index, path in enumerate(missing):
                 if index > 0:
                     self.sleep(REQUEST_INTERVAL_SECONDS)
                 # 冷卻期滿後的第一個請求是試探，成功才解除冷卻、繼續後面的。

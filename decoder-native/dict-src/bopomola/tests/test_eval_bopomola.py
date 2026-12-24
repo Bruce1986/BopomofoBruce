@@ -167,6 +167,9 @@ for line in sys.stdin:
     text = table.get(line.strip(), "")
     if fault == "leak" and mode == "shared":
         text, previous = previous + text, text
+    if fault == "garbage":
+        print(text)
+        continue
     if fault == "fresh" and mode == "fresh":
         text += "x"
     print(text + "\\t")
@@ -244,7 +247,8 @@ class EvaluateTest(unittest.TestCase):
             self.run_main("--extra-dict", str(path))
 
     def test_broken_inputs_void_the_evaluation(self):
-        for fault, message in (("leak", "句序對照"), ("fresh", "新建 context 對照")):
+        for fault, message in (("leak", "句序對照"), ("fresh", "新建 context 對照"),
+                               ("garbage", "引擎輸出讀不懂")):
             status, text = self.run_main(fault=fault)
             self.assertEqual(2, status, text)
             self.assertIn("評測作廢：" + message, text)

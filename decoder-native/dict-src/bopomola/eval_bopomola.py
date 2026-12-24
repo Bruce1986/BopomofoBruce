@@ -127,8 +127,12 @@ class Engine:
             raise EvaluationError(f"送出 {len(readings)} 句，只收到 {len(lines)} 句")
         conversions = []
         for line in lines:
-            text, ends = line.split("\t")
-            conversions.append(Conversion(text, tuple(map(int, filter(None, ends.split(","))))))
+            try:
+                text, ends = line.split("\t")
+                segment_ends = tuple(map(int, filter(None, ends.split(","))))
+            except ValueError as error:
+                raise EvaluationError(f"引擎輸出讀不懂：{line!r}") from error
+            conversions.append(Conversion(text, segment_ends))
         return conversions
 
 

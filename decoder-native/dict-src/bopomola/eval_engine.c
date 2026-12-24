@@ -95,6 +95,7 @@ int main(int argc, char** argv) {
     }
     char line[4096];
     while (fgets(line, sizeof(line), stdin) != NULL) {
+        /* The caller ends every line; one without a newline was cut off, so do not guess. */
         size_t length = strcspn(line, "\n");
         if (line[length] != '\n') {
             fprintf(stderr, "line too long or not terminated\n");
