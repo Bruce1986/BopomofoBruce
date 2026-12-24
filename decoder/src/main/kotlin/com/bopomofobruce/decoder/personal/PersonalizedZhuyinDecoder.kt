@@ -50,9 +50,12 @@ class PersonalizedZhuyinDecoder(
         val total = reading?.syllableCount
 
         val offers = LinkedHashMap<String, Offer>()
+        var isDictionaryUsable = true // 壞掉時每種長度都會失敗，一次按鍵只回報一次
         fun addPersonal(count: Int) {
-            if (reading == null || count > MAX_LEARNED_SYLLABLES) return
-            for (word in findOrReport(reading.take(count))) {
+            if (reading == null || count > MAX_LEARNED_SYLLABLES || !isDictionaryUsable) return
+            val words = findOrReport(reading.take(count))
+            isDictionaryUsable = words != null
+            for (word in words.orEmpty()) {
                 val original = fromPrimary.firstOrNull { it.text == word }
                 offers.putIfAbsent(word, Offer(original, CandidateSource.PERSONAL, count))
             }
@@ -81,8 +84,7 @@ class PersonalizedZhuyinDecoder(
 
         lastReading = reading
         lastOffers = offers
-        // 剩下的注音被改掉或重新開始打了，就不再是同一段。
-        chosenSoFar = chosenSoFar?.takeIf { reading != null && reading.startsWith(it.rest) }
+        chosenSoFar = chosenSoFar?.continuedBy(buffer, reading)
         return offers.entries.mapIndexed { index, (text, offer) ->
             Candidate(text, 1f / (index + 1), offer.source, offer.syllableCount)
         }
@@ -96,7 +98,8 @@ class PersonalizedZhuyinDecoder(
     override fun commit(candidate: Candidate) {
         val offer = lastOffers[candidate.text] ?: return
         offer.original?.let(primary::commit)
-        val soFar = chosenSoFar
+        // 選了一段之後還沒查過剩下的注音，就又選一次：上一次沒有上屏成功，不是接著選。
+        val soFar = chosenSoFar?.takeIf { it.lastBuffer != null }
         chosenSoFar = null
 
         val reading = lastReading ?: return
@@ -131,12 +134,12 @@ class PersonalizedZhuyinDecoder(
         }
     }
 
-    private fun findOrReport(reading: ZhuyinReading): List<String> =
+    private fun findOrReport(reading: ZhuyinReading): List<String>? =
         try {
             dictionary.find(reading)
         } catch (e: Exception) {
             onDictionaryError(e)
-            emptyList()
+            null
         }
 
     /** [original] 是 [primary] 的原候選；只有個人字典才有的詞是 null。 */
@@ -146,11 +149,25 @@ class PersonalizedZhuyinDecoder(
         val syllableCount: Int?,
     )
 
+    /** [rest] 是選完之後剩下的讀音；[lastBuffer] 是之後最近一次查的 buffer，還沒查過時是 null。 */
     private class ChosenSoFar(
         val reading: ZhuyinReading,
         val text: String,
         val rest: ZhuyinReading,
-    )
+        val lastBuffer: String? = null,
+    ) {
+        /**
+         * [buffer] 還是同一段 composing 時回更新過的自己，否則回 null。
+         *
+         * 使用者用 Enter 送出或用退格刪掉剩下的注音時，decoder 收不到通知；看得出來的只有下一個 buffer 不再接著上一個變長。所以中途退格過的，也當作不是同一段。
+         */
+        fun continuedBy(buffer: String, bufferReading: ZhuyinReading?): ChosenSoFar? {
+            val isContinued =
+                if (lastBuffer == null) bufferReading == rest
+                else buffer.length > lastBuffer.length && buffer.startsWith(lastBuffer)
+            return if (isContinued) ChosenSoFar(reading, text, rest, buffer) else null
+        }
+    }
 
     private companion object {
         /** libchewing 最長的詞（`MAX_PHRASE_LEN`）。更長的是整句話，不是詞；存進字典只會留下使用者打過什麼。 */

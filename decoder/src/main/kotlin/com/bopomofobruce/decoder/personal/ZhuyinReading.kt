@@ -20,8 +20,6 @@ value class ZhuyinReading private constructor(val key: String) {
 
     internal operator fun plus(other: ZhuyinReading) = ZhuyinReading("$key ${other.key}")
 
-    internal fun startsWith(other: ZhuyinReading) = "$key ".startsWith("${other.key} ")
-
     private fun slice(from: Int, to: Int): ZhuyinReading {
         val syllables = key.split(' ')
         require(from in 0..<to && to <= syllables.size) { "$from..<$to of ${syllables.size}" }
