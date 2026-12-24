@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds dict-src/bopomola/eval_engine.c for this machine and prints its path.
-# Same needs and CHEWING_DIR override as run_host_test.sh. Not used by Gradle or CI.
+# Same needs and CHEWING_DIR override as run_host_test.sh. CI builds it only
+# to run the tool's own tests; Gradle does not use it.
 set -euo pipefail
 
 MODULE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

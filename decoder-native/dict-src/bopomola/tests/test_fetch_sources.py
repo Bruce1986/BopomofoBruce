@@ -1,13 +1,17 @@
 """取檔腳本的停止條件測試。只連本機假伺服器。"""
 
+import contextlib
 import hashlib
 import http.server
+import io
 import json
 import pathlib
 import sys
 import tempfile
 import threading
+import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import fetch_sources  # noqa: E402
@@ -132,11 +136,12 @@ class FetchTest(unittest.TestCase):
         self.assertIn("/c1/dir/file0.txt", cooldown["url"])
 
     def test_retry_after_is_followed(self):
-        cases = {"7200": 7200, "Fri, 15 Jan 2027 09:00:00 GMT": 3600, "0": 60, "nonsense": DAY}
+        cases = {"7200": 7200, "Fri, 15 Jan 2027 09:00:00 GMT": 3600, "0": 60, "nonsense": DAY,
+                 "9" * 400: 366 * DAY, "Fri, 31 Dec 9999 23:59:59 GMT": 366 * DAY}
         for value, expected in cases.items():
             with self.subTest(value=value):
                 self.site.requests.clear()
-                self.root = self.root.with_name(f"cache-{expected}")
+                self.root = self.root.with_name(f"cache-{value[:40]}")
                 self.site.faults = {1: (429, {"Retry-After": value})}
                 self.assert_stops(1)
                 self.assertEqual(START + expected, self.cooldown()["until"])
@@ -179,6 +184,25 @@ class FetchTest(unittest.TestCase):
         first = self.fetcher()
         first.sleep = lambda _: self.assert_stops(0)
         self.assertEqual(4, first.run())
+
+    def test_requests_are_spaced_out(self):
+        waits = []
+        fetcher = self.fetcher()
+        fetcher.sleep = waits.append
+        fetcher.run()
+        self.assertEqual([2, 2, 2], waits)
+
+    def test_the_exit_status(self):
+        # main() 用預設值建 Fetcher；換掉預設值，才不會連到真的網站。
+        with mock.patch.multiple(fetch_sources, SOURCES=SOURCES, cache_root=lambda: self.root), \
+                mock.patch.object(Fetcher.__init__, "__defaults__",
+                                  ("c1", None, self.site.url, time.time, lambda _: None)), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.site.faults = {1: (500, {})}
+            self.assertEqual(1, fetch_sources.main())
+            self.assertEqual(0, fetch_sources.main())
+        self.assertTrue(all(path.startswith("/c1/") for path in self.site.requests))
 
     def test_the_cache_is_shared_by_all_worktrees(self):
         self.assertTrue(fetch_sources.cache_root().is_absolute())

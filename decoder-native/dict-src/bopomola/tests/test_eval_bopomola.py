@@ -4,11 +4,15 @@
 路徑）與 DATA_DIR（word.dat、tsi.dat 所在目錄）才會跑 EngineTest。
 """
 
+import contextlib
+import hashlib
+import io
 import os
 import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 MODULE = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(MODULE))
@@ -79,6 +83,7 @@ class CollisionTest(unittest.TestCase):
         ("少見", "ㄕㄠˇ ㄐㄧㄢˋ"): COMMON - 1, ("天天", "ㄊㄧㄢ ㄊㄧㄢ"): COMMON,
         ("甲", "ㄐㄧㄚˇ"): COMMON, ("乙丙", "ㄧˇ ㄅㄧㄥˇ"): COMMON,
         ("甲乙", "ㄐㄧㄚˇ ㄧˇ"): 5, ("丙", "ㄅㄧㄥˇ"): 5,
+        ("戊己", "ㄨˋ ㄐㄧˇ"): COMMON, ("庚", "ㄍㄥ"): COMMON,
     }
 
     def classify(self, word, baseline, experiment=None, others=()):
@@ -99,6 +104,8 @@ class CollisionTest(unittest.TestCase):
     def test_three_syllables_that_split_into_common_readings_interfere(self):
         word = Sentence("賈以炳", "ㄐㄧㄚˇ ㄧˇ ㄅㄧㄥˇ")
         self.assertEqual("interfering", self.classify(word, Conversion("甲乙丙", (2, 3))))
+        word = Sentence("務己耕", "ㄨˋ ㄐㄧˇ ㄍㄥ")
+        self.assertEqual("interfering", self.classify(word, Conversion("物幾耕", (1, 2, 3))))
 
     def test_no_output_is_accepted(self):
         self.assertEqual("accepted", self.classify(Sentence("某某", "ㄇㄡˇ ㄇㄡˇ"), Conversion("", ())))
@@ -144,6 +151,112 @@ class ControlTest(unittest.TestCase):
             ev.check_order(leaky, self.READINGS, results)
         with self.assertRaises(EvaluationError):
             ev.check_fresh_context(list, self.READINGS, results)
+
+
+# 假引擎：基準組照表輸出；有掛 extra.dat 時，用它的內容（每列「讀音=輸出」）蓋過。
+FAKE_ENGINE = """#!{python}
+import os, pathlib, sys
+directory, dictionaries, mode = sys.argv[1:]
+table = {{"a b": "甲乙", "c d": "丙丁", "e f": "錯字"}}
+if "extra.dat" in dictionaries.split(","):
+    extra = (pathlib.Path(directory) / "extra.dat").read_text(encoding="utf-8")
+    table.update(line.split("=") for line in extra.splitlines() if "=" in line)
+fault = os.environ.get("FAKE_FAULT")
+previous = ""
+for line in sys.stdin:
+    text = table.get(line.strip(), "")
+    if fault == "leak" and mode == "shared":
+        text, previous = previous + text, text
+    if fault == "fresh" and mode == "fresh":
+        text += "x"
+    print(text + "\\t")
+"""
+
+
+class EvaluateTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name)
+        self.engine = self.write("engine", FAKE_ENGINE.format(python=sys.executable))
+        self.engine.chmod(0o755)
+        for name in ev.DATA_SHA256:
+            self.write(f"data/{name}", name)
+        commit = ev.fetch_sources.COMMIT
+        contents = dict.fromkeys(ev.REGRESSION_FILES, "")
+        contents["homophones.txt"] = "|甲乙|a b\n|丙丁|c d\n"
+        contents["existing.txt"] = "|戊己|e f\n|甲乙|a b\n"
+        for name, content in contents.items():
+            self.write(f"cache/{commit}/eval/dev/{name}", content)
+        hashes = {name: hashlib.sha256(name.encode()).hexdigest() for name in ev.DATA_SHA256}
+        sources = {f"eval/dev/{name}": hashlib.sha256(content.encode()).hexdigest()
+                   for name, content in contents.items()}
+        for patch in (mock.patch.dict(ev.DATA_SHA256, hashes),
+                      mock.patch.dict(ev.fetch_sources.SOURCES, sources),
+                      mock.patch.object(ev.fetch_sources, "cache_root", lambda: self.root / "cache")):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def write(self, name, content):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        return path
+
+    def run_main(self, *extra, fault=""):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, FAKE_FAULT=fault), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = ev.main(["--engine", str(self.engine), "--data-dir", str(self.root / "data"),
+                              *extra])
+        return status, out.getvalue() + err.getvalue()
+
+    def with_dictionary(self, content):
+        path = self.write("new.dat", content)
+        return self.run_main("--extra-dict", str(path), "--probe", "新詞|n w")
+
+    def test_baseline_counts(self):
+        status, text = self.run_main()
+        self.assertEqual(0, status, text)
+        self.assertIn("回歸集 4 列，去重後 3 句", text)
+        self.assertIn("基準組答對 2 句，答錯 1 句", text)
+        self.assertIn("戊己  →  錯字", text)
+
+    def test_gate_one(self):
+        status, text = self.with_dictionary("n w=新詞\ne f=戊己\n")
+        self.assertEqual(0, status, text)
+        self.assertIn("變對 1 句", text)
+        status, text = self.with_dictionary("n w=新詞\nc d=並丁\n")
+        self.assertEqual(1, status, text)
+        self.assertIn("丙丁  →  並丁", text)
+
+    def test_a_dictionary_that_did_not_load_is_not_a_pass(self):
+        status, text = self.with_dictionary("not a dictionary")
+        self.assertEqual(2, status, text)
+        self.assertIn("沒載入", text)
+        self.assertNotIn("門檻 1", text)
+
+    def test_the_probe_must_tell_the_groups_apart(self):
+        path = self.write("new.dat", "n w=新詞\n")
+        status, text = self.run_main("--extra-dict", str(path), "--probe", "甲乙|a b")
+        self.assertEqual(2, status, text)
+        with self.assertRaises(SystemExit):
+            self.run_main("--extra-dict", str(path))
+
+    def test_broken_inputs_void_the_evaluation(self):
+        for fault, message in (("leak", "句序對照"), ("fresh", "新建 context 對照")):
+            status, text = self.run_main(fault=fault)
+            self.assertEqual(2, status, text)
+            self.assertIn("評測作廢：" + message, text)
+        for name in ("data/word.dat", "data/tsi.dat",
+                     f"cache/{ev.fetch_sources.COMMIT}/eval/dev/user-typing.txt"):
+            with self.subTest(name=name):
+                original = (self.root / name).read_text(encoding="utf-8")
+                self.write(name, "被改過")
+                status, text = self.run_main()
+                self.assertEqual(2, status, text)
+                self.assertIn("SHA-256", text)
+                self.write(name, original)
 
 
 @unittest.skipUnless(os.environ.get("EVAL_ENGINE") and os.environ.get("DATA_DIR"),

@@ -43,6 +43,8 @@ BLOCKED_STATUSES = (403, 429)
 DEFAULT_COOLDOWN_SECONDS = 24 * 60 * 60
 # Retry-After 給 0 或過去的時間時仍等這麼久，否則之後「加倍」會一直是 0。
 MIN_COOLDOWN_SECONDS = 60
+# 再長就會超出日期能表示的範圍，冷卻檔反而寫不出來。
+MAX_COOLDOWN_SECONDS = 366 * 24 * 60 * 60
 REQUEST_INTERVAL_SECONDS = 2
 TIMEOUT_SECONDS = 60
 TAIPEI = datetime.timezone(datetime.timedelta(hours=8))
@@ -153,18 +155,18 @@ class Fetcher:
         if value is None:
             return None
         try:
-            seconds = float(int(value))
+            seconds = int(value)
         except ValueError:
             try:
                 seconds = email.utils.parsedate_to_datetime(value).timestamp() - self.now()
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return None
-        return max(seconds, MIN_COOLDOWN_SECONDS)
+        return min(max(seconds, MIN_COOLDOWN_SECONDS), MAX_COOLDOWN_SECONDS)
 
     def _stop(self, url, reason, previous, blocked=False, headers=None):
         if previous is not None:
             seconds = max(2 * previous, self._retry_after(headers) or 0)
-            self._write_cooldown(url, reason, seconds)
+            self._write_cooldown(url, reason, min(seconds, MAX_COOLDOWN_SECONDS))
         elif blocked:
             self._write_cooldown(url, reason, self._retry_after(headers) or DEFAULT_COOLDOWN_SECONDS)
         raise FetchStopped(f"{reason}：{url}")

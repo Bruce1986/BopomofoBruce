@@ -2,7 +2,8 @@
 """善解補充字典的評測工具（計畫 §5）。只在開發機手動跑，不進 Gradle、CI 或 APK。
 
 目前只跑基準組（計畫 §7 第 1 步）：回歸集的答對／答錯句數，以及工具自己的對照。
-給 --extra-dict 時另跑實驗組，並檢查門檻 1（基準答對的句子一句都不能變錯）。
+給 --extra-dict 時另跑實驗組，並檢查門檻 1（基準答對的句子一句都不能變錯）；要一起給
+--probe，一個只有那份字典才有的詞，用來確認字典真的載入了。門檻 0、2、3 還沒做。
 碰撞差異的分流是 classify_collisions()，等第 2 步產出補充詞清單後才有輸入。
 
 用法：
@@ -222,7 +223,16 @@ def classify_collisions(words, baseline, frequencies, experiment=None):
 # --- 命令列 -------------------------------------------------------------------
 
 
-def evaluate(program, data_dir, cache, extra_dictionary=None, out=print):
+def check_loaded(baseline_engine, experiment_engine, probe):
+    """libchewing 載不進字典時不報錯，實驗組就等於基準組，門檻 1 會空過。"""
+    if baseline_engine.convert([probe.reading])[0].text == probe.text:
+        raise EvaluationError(f"探針詞 {probe.text} 基準組就打得出來，換一個")
+    actual = experiment_engine.convert([probe.reading])[0].text
+    if actual != probe.text:
+        raise EvaluationError(f"實驗組打不出探針詞 {probe.text}（得到 {actual}），字典可能沒載入")
+
+
+def evaluate(program, data_dir, cache, extra_dictionary=None, probe=None, out=print):
     for name, expected in DATA_SHA256.items():
         check_sha256(data_dir / name, expected)
         out(f"{name}  {expected}")
@@ -255,7 +265,8 @@ def evaluate(program, data_dir, cache, extra_dictionary=None, out=print):
 
         check = fetch_sources.sha256_of(extra_dictionary)
         shutil.copyfile(extra_dictionary, directory / "extra.dat")
-        _, experiment, _ = run([*DATA_SHA256, "extra.dat"])
+        extra_engine, experiment, _ = run([*DATA_SHA256, "extra.dat"])
+        check_loaded(engine, extra_engine, probe)
         broken = regressions(sentences, baseline, experiment)
         out(f"實驗組字典 {extra_dictionary}  {check}")
         out(f"變對 {len(improvements(sentences, baseline, experiment))} 句")
@@ -265,16 +276,20 @@ def evaluate(program, data_dir, cache, extra_dictionary=None, out=print):
         return not broken
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description="善解補充字典的評測工具")
     parser.add_argument("--engine", required=True, help="build_eval_engine.sh 印出的路徑")
     parser.add_argument("--data-dir", required=True, type=pathlib.Path,
                         help="放 word.dat 與 tsi.dat 的目錄")
     parser.add_argument("--extra-dict", type=pathlib.Path, help="實驗組多掛的 .dat")
-    arguments = parser.parse_args()
+    parser.add_argument("--probe", metavar="詞|讀音", help="只有 --extra-dict 才有的詞")
+    arguments = parser.parse_args(argv)
+    if (arguments.extra_dict is None) != (arguments.probe is None):
+        parser.error("--extra-dict 與 --probe 要一起給")
     cache = fetch_sources.cache_root() / fetch_sources.COMMIT
     try:
-        passed = evaluate(arguments.engine, arguments.data_dir, cache, arguments.extra_dict)
+        probe = arguments.probe and parse_sentences([f"|{arguments.probe}"], "--probe")[0]
+        passed = evaluate(arguments.engine, arguments.data_dir, cache, arguments.extra_dict, probe)
     except (EvaluationError, OSError, subprocess.SubprocessError) as error:
         print(f"評測作廢：{error}", file=sys.stderr)
         return 2

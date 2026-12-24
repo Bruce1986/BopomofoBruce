@@ -78,6 +78,8 @@
 | `manifest.json` | 是 | 善解 commit、各來源檔雜湊、比對基準 `tsi.csv` 的 data commit 與 SHA-256、各過濾規則擋下的數量、校準參數、`bopomola.dat` 的 SHA-256 |
 | `NOTICE` | 是 | 第一階段實際用到的每個來源的署名、授權與修改聲明，從善解 `LICENSES/data.md` 對應列抄錄；name-suggestion-index 的 BSD-3-Clause 版權聲明全文從 `LICENSES/name-suggestion-index-BSD-3-Clause.txt` 原樣抄錄（data.md 只記它的路徑，見 §6） |
 | `build_bopomola_dict.py` | 是 | 轉檔腳本 |
+| `fetch_sources.py` | 是 | 取檔腳本（§2），轉檔與評測共用 |
+| `eval_bopomola.py`、`eval_engine.c` | 是 | 評測工具（§5）；引擎由 `decoder-native/scripts/build_eval_engine.sh` 建置 |
 
 步驟：
 
