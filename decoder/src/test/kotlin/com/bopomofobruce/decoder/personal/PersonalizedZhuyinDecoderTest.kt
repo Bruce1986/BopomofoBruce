@@ -213,6 +213,20 @@ class PersonalizedZhuyinDecoderTest {
     }
 
     @Test
+    fun `a piece is not joined to something other than the rest of its own composition`() {
+        val joined = ZhuyinReading.parse("ㄇㄟˊㄊㄚ")!!
+
+        choose("ㄇㄟˊㄕ", "沒") // 還沒查剩下的 ㄕ，就換成別的
+        choose("ㄊㄚ", "他")
+        assertEquals(emptyList<String>(), dictionary.find(joined))
+
+        choose("ㄇㄟˊㄕ", "沒")
+        decoder.input("ㄕ") // 查過剩下的 ㄕ 之後，才換成別的
+        choose("ㄊㄚ", "他")
+        assertEquals(emptyList<String>(), dictionary.find(joined))
+    }
+
+    @Test
     fun `a finished composition is not extended by the next one`() {
         choose(NO_NEWS, "沒")
         choose("ㄒㄧㄣ ㄨㄣˊ", "新聞")
