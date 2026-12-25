@@ -20,8 +20,10 @@ class InputControllerTest {
     private val worker = Executor { if (isPaused) queue.add(it) else it.run() }
     private val gate = LearningGate()
     private val errors = mutableListOf<Throwable>()
-    private val decoder = SentenceDecoder()
+    private val decoder = SentenceDecoder(gate)
     private var loads = 0
+    private var time = 10_000L
+    private val unknown = mutableListOf<KeyAction>()
     private val controller = controllerWith { decoder }
 
     private fun controllerWith(load: () -> ZhuyinDecoder) =
@@ -33,6 +35,8 @@ class InputControllerTest {
             },
             gate,
             errors::add,
+            unknown::add,
+            { time },
         )
 
     private val text = FieldInfo(ImeInputType.TEXT, enterAction = null, mayLearn = true)
@@ -99,25 +103,96 @@ class InputControllerTest {
     }
 
     @Test
-    fun `reconnecting to the same field keeps the composing and uses the new connection`() {
+    fun `a reconnection right after typing keeps the rest of the composing`() {
         val first = controller.start()
-        controller.type("ㄇㄟˊ")
-        controller.press(KeyAction.SymbolToggle)
+        controller.type("ㄇㄟˊㄒ")
+        controller.select(1, state.input.candidates[1]) // 梅，只用掉一個音節
         val before = state
+        assertEquals("ㄒ", before.input.composing)
+        time += 500
         val second = controller.start(text.copy(enterAction = 3), isRestart = true)
         assertEquals(before, state)
-        controller.press(KeyAction.Space, KeyAction.Enter)
-        assertEquals(emptyList<String>(), first.log)
-        assertEquals(listOf("沒", "action 3"), second.log)
+        controller.press(KeyAction.Enter, KeyAction.Enter)
+        assertEquals(listOf("梅"), first.log)
+        assertEquals(listOf("ㄒ", "action 3"), second.log)
     }
 
     @Test
-    fun `a restart that changes the kind of field, or comes first, starts over`() {
+    fun `any other reconnection may be another field, so the composing is dropped`() {
+        val first = controller.start()
+        controller.press(KeyAction.Character('a'), KeyAction.LanguageToggle)
+        time += 501
+        controller.type("ㄇㄟˊ")
+        val second = controller.start(isRestart = true)
+        assertEquals(ImeUiState(KeyboardPage.ENGLISH), state) // 頁面留著
+        controller.press(KeyAction.Space)
+        assertEquals(listOf("a"), first.log)
+        assertEquals(listOf(" "), second.log)
+    }
+
+    @Test
+    fun `what was typed where learning is not allowed is never learned elsewhere`() {
+        val hidden = text.copy(mayLearn = false)
+        controller.start(hidden)
+        controller.press(KeyAction.Character('a')) // 剛上屏完
+        controller.type("ㄇㄟˊ")
+        val open = controller.start(isRestart = true)
+        controller.press(KeyAction.Space)
+        assertEquals(listOf(" "), open.log)
+        assertEquals(emptyList<Boolean>(), decoder.commitsWithLearning)
+    }
+
+    @Test
+    fun `a restart in a field that is visibly another one, or comes first, starts over`() {
         controller.start(isRestart = true)
         assertEquals(KeyboardPage.ZHUYIN, state.page)
-        controller.type("ㄇㄟˊ")
-        controller.start(text.copy(type = ImeInputType.PASSWORD), isRestart = true)
-        assertEquals(ImeUiState(KeyboardPage.PASSWORD), state)
+        for (other in listOf(text.copy(type = ImeInputType.PASSWORD), text.copy(id = "other"))) {
+            controller.start()
+            controller.press(KeyAction.Character('a'), KeyAction.SymbolToggle)
+            controller.type("ㄇㄟˊ")
+            controller.start(other, isRestart = true)
+            assertEquals(ImeUiState(KeyboardNavigator(other.type).current), state)
+        }
+    }
+
+    @Test
+    fun `the right keyboard is shown before the dictionary is loaded`() {
+        val seen = mutableListOf<KeyboardPage>()
+        lateinit var slow: InputController
+        slow = controllerWith {
+            seen += slow.state.value.page
+            decoder
+        }
+        slow.start(text.copy(type = ImeInputType.PASSWORD))
+        assertEquals(listOf(KeyboardPage.PASSWORD), seen)
+    }
+
+    @Test
+    fun `a field that only takes ASCII starts in English`() {
+        controller.start(text.copy(isAsciiOnly = true))
+        assertEquals(KeyboardPage.ENGLISH, state.page)
+    }
+
+    @Test
+    fun `held keys do not pile up`() {
+        val field = controller.start()
+        val delete = KeyData("⌫", KeyAction.Backspace)
+        isPaused = true
+        repeat(5) { controller.repeat(delete) }
+        isPaused = false
+        queue.forEach { it.run() }
+        assertEquals(listOf("key 67"), field.log)
+        controller.repeat(delete)
+        assertEquals(listOf("key 67", "key 67"), field.log)
+    }
+
+    @Test
+    fun `only keys nobody knows are reported as unknown`() {
+        controller.start()
+        val strange = KeyAction.Custom("unknown")
+        controller.press(KeyAction.SymbolToggle, KeyAction.Custom("insert_am"), strange)
+        assertEquals(listOf<KeyAction>(strange), unknown)
+        assertEquals(emptyList<Throwable>(), errors)
     }
 
     @Test
@@ -254,7 +329,9 @@ class InputControllerTest {
         }
     }
 
-    private class SentenceDecoder : ZhuyinDecoder {
+    private class SentenceDecoder(private val gate: LearningGate) : ZhuyinDecoder {
+        /** 選字當下可以學習的那幾次。 */
+        val commitsWithLearning = mutableListOf<Boolean>()
         var failure: Exception? = null
         var isResetBroken = false
         var resets = 0
@@ -264,12 +341,14 @@ class InputControllerTest {
             return if (buffer.startsWith("ㄇㄟˊ"))
                 listOf(
                     Candidate(if (buffer == "ㄇㄟˊ") "沒" else "沒有", 1f, PRIMARY),
-                    Candidate("梅", 0.5f, PRIMARY),
+                    Candidate("梅", 0.5f, PRIMARY, syllableCount = 1),
                 )
             else emptyList()
         }
 
-        override fun commit(candidate: Candidate) = Unit
+        override fun commit(candidate: Candidate) {
+            if (gate.isAllowed) commitsWithLearning += true
+        }
 
         override fun reset() {
             resets++

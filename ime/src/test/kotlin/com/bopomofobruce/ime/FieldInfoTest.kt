@@ -36,6 +36,28 @@ class FieldInfoTest {
     }
 
     @Test
+    fun `everything the controller needs is taken from the field`() {
+        val field = fieldInfo(0x81, 0x3 or Int.MIN_VALUE, mayLearn = false, id = "a")
+        assertEquals(FieldInfo(PASSWORD, 3, false, isAsciiOnly = true, listOf(0x81, "a")), field)
+        assertEquals(false, fieldInfo(0x1, 0x3, mayLearn = true, id = null).isAsciiOnly)
+        assertEquals(true, fieldInfo(0x1, 0, mayLearn = true, id = null).mayLearn)
+    }
+
+    @Test
+    fun `fields that cannot be the same`() {
+        val field = fieldInfo(0x1, 0x3, mayLearn = true, id = "a")
+        assertEquals(true, field.mayBeSameAs(fieldInfo(0x1, 0x6, mayLearn = true, id = "a")))
+        for (other in
+            listOf(
+                fieldInfo(0x1, 0x3, mayLearn = false, id = "a"),
+                fieldInfo(0x1, 0x3, mayLearn = true, id = "b"),
+                fieldInfo(0x80001, 0x3, mayLearn = true, id = "a"),
+            )) {
+            assertEquals(false, field.mayBeSameAs(other), "$other")
+        }
+    }
+
+    @Test
     fun `enter does the action the field asks for, unless it says enter is a newline`() {
         val expected =
             mapOf(

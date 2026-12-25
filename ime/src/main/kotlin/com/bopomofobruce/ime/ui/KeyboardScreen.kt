@@ -23,6 +23,7 @@ fun KeyboardScreen(
     state: ImeUiState,
     theme: KeyboardTheme,
     onKey: (KeyData) -> Unit,
+    onRepeat: (KeyData) -> Unit,
     onCandidate: (Int, Candidate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -45,7 +46,7 @@ fun KeyboardScreen(
             onCandidate = onCandidate,
         )
         val keyHeight = keyHeightDp(theme.dimens, keyboard.rowCount, configuration.screenHeightDp)
-        SoftKeyboard(keyboard, state.isShifted, theme, keyHeight.dp, onKey)
+        SoftKeyboard(keyboard, state.isShifted, theme, keyHeight.dp, onKey, onRepeat)
     }
 }
 

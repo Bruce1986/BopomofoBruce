@@ -6,10 +6,31 @@ import com.bopomofobruce.common.ImeInputType
 
 /**
  * 一個輸入欄位裡 `:ime` 在意的事。
- *
- * [enterAction]：Enter 要執行的 `EditorInfo.IME_ACTION_*`；null 表示 Enter 就是換行。
+ * - [enterAction]：Enter 要執行的 `EditorInfo.IME_ACTION_*`；null 表示 Enter 就是換行。
+ * - [isAsciiOnly]：App 說這一欄只收英數，一開始就給英文鍵盤。
+ * - [id]：分辨兩次連線是不是同一欄的線索，不保證分得出來（見 [InputController]）。
  */
-data class FieldInfo(val type: ImeInputType, val enterAction: Int?, val mayLearn: Boolean)
+data class FieldInfo(
+    val type: ImeInputType,
+    val enterAction: Int?,
+    val mayLearn: Boolean,
+    val isAsciiOnly: Boolean = false,
+    val id: Any? = null,
+) {
+    /** 確定不是同一欄時回 false。不比 [enterAction]：同一欄的 Enter 動作會隨內容改變。 */
+    fun mayBeSameAs(other: FieldInfo): Boolean =
+        type == other.type && mayLearn == other.mayLearn && id == other.id
+}
+
+/** [mayLearn] 由呼叫端用 `EditorInfo.allowsPersonalizedLearning()` 算好傳進來。 */
+internal fun fieldInfo(inputType: Int, imeOptions: Int, mayLearn: Boolean, id: Any?): FieldInfo =
+    FieldInfo(
+        type = imeInputType(inputType),
+        enterAction = enterAction(imeOptions),
+        mayLearn = mayLearn,
+        isAsciiOnly = imeOptions and EditorInfo.IME_FLAG_FORCE_ASCII != 0,
+        id = listOf(inputType, id),
+    )
 
 internal fun imeInputType(inputType: Int): ImeInputType {
     val variation = inputType and InputType.TYPE_MASK_VARIATION

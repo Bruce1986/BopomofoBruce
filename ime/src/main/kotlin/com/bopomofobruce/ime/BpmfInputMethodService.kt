@@ -1,6 +1,7 @@
 package com.bopomofobruce.ime
 
 import android.inputmethodservice.InputMethodService
+import android.os.SystemClock
 import android.util.Log
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -43,7 +44,14 @@ class BpmfInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         lifecycleRegistry.currentState = Lifecycle.State.CREATED
         provider = application as BpmfDependencyProvider
         controller =
-            InputController(WORKER, provider::zhuyinDecoder, provider.learningGate, ::report)
+            InputController(
+                WORKER,
+                provider::zhuyinDecoder,
+                provider.learningGate,
+                onError = ::report,
+                onUnknownKey = { Log.w(TAG, "沒有人處理這個鍵：$it") },
+                clock = SystemClock::uptimeMillis,
+            )
     }
 
     override fun onCreateInputView(): View {
@@ -56,7 +64,13 @@ class BpmfInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             setContent {
                 val state by controller.state.collectAsState()
                 val theme by provider.keyboardTheme.collectAsState()
-                KeyboardScreen(state, theme, controller::press, controller::select)
+                KeyboardScreen(
+                    state,
+                    theme,
+                    controller::press,
+                    controller::repeat,
+                    controller::select,
+                )
             }
         }
     }
@@ -65,10 +79,11 @@ class BpmfInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         super.onStartInput(attribute, restarting)
         val info = attribute ?: EditorInfo()
         val field =
-            FieldInfo(
-                type = imeInputType(info.inputType),
-                enterAction = enterAction(info.imeOptions),
+            fieldInfo(
+                info.inputType,
+                info.imeOptions,
                 mayLearn = attribute.allowsPersonalizedLearning(),
+                id = listOf(info.packageName, info.fieldId, info.hintText?.toString()),
             )
         controller.startInput(field, InputConnectionAdapter(currentInputConnection), restarting)
     }
@@ -99,10 +114,12 @@ class BpmfInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     /** 不印例外的訊息：其他來源的訊息可能帶著使用者打的字。 */
     private fun report(error: Throwable) {
         val place = error.stackTrace.firstOrNull()
-        Log.e("BpmfIme", "處理輸入失敗：${error.javaClass.name} at $place")
+        Log.e(TAG, "處理輸入失敗：${error.javaClass.name} at $place")
     }
 
     private companion object {
+        const val TAG = "BpmfIme"
+
         /** decoder 由整個 process 共用、不是 thread-safe，所以執行緒也只能有一條；service 重建時沿用。 */
         val WORKER: Executor = Executors.newSingleThreadExecutor { Thread(it, "bpmf-input") }
     }

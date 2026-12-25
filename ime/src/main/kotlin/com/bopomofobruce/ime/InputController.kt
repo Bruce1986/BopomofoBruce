@@ -14,6 +14,7 @@ import com.bopomofobruce.ime.chain.ProcessorChain
 import com.bopomofobruce.ime.chain.ShiftLatch
 import com.bopomofobruce.ime.chain.defaultProcessors
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,8 +43,12 @@ interface FieldConnection {
  *
  * [worker] 必須一次只跑一件、照順序，而且整個 process 共用同一個：decoder 是 process 共用的，也不是 thread-safe。
  *
- * **換欄位**：每個欄位有自己的處理鏈與連線，所以還在排隊的舊按鍵只會送到舊欄位。同一欄位重新連線（[startInput] 的 `isRestart`）則留著組字中的內容、只換連線： 有些
- * App 每收到一次文字就重新連線，清掉的話，只選一部分候選時剩下的注音會不見。
+ * **換欄位**：每個欄位有自己的處理鏈與連線，所以還在排隊的舊按鍵只會送到舊欄位。
+ *
+ * **重新連線**（[startInput] 的 `isRestart`）不代表還在同一欄：網頁與 Compose 的畫面裡，好幾個欄位共用一個 View，換欄位也是重新連線。所以：
+ * - 看得出不是同一欄（含可不可以學習不同）：全部重來。
+ * - 可能是同一欄：留著目前的鍵盤頁。組字中的內容只有在剛上屏完（[KEEP_COMPOSING_MS] 內）才留——有些 App 每收到一次文字就重新連線，
+ *   清掉的話，只選一部分候選時剩下的注音會不見。其他時候寧可清掉，也不要把這一欄的字打進另一欄。
  *
  * **例外**（owner 2026-12-25 裁決 B1-9）：處理一個動作時拋的例外交給 [onError]，然後送 Reset；Reset 也失敗就換一條新的處理鏈。那個動作不重送，
  * 因為文字可能已經上屏。
@@ -53,28 +58,39 @@ class InputController(
     private val loadDecoder: () -> ZhuyinDecoder,
     private val learningGate: LearningGate,
     private val onError: (Throwable) -> Unit,
+    private val onUnknownKey: (KeyAction) -> Unit,
+    private val clock: () -> Long,
 ) {
     private val _state = MutableStateFlow(ImeUiState())
     val state: StateFlow<ImeUiState> = _state.asStateFlow()
+
+    private val isRepeatPending = AtomicBoolean(false)
 
     // 以下只在 worker 上存取。
     private var decoder: ZhuyinDecoder? = null
     private var isZhuyinUnavailable = false
     private var session: Session? = null
 
-    fun startInput(field: FieldInfo, connection: FieldConnection, isRestart: Boolean) =
+    fun startInput(field: FieldInfo, connection: FieldConnection, isRestart: Boolean) {
+        val now = clock()
         worker.execute {
+            val old = session?.takeIf { isRestart && it.info.mayBeSameAs(field) }
             learningGate.isAllowed = field.mayLearn
-            val current = session
-            if (isRestart && current != null && current.info.type == field.type) {
-                current.info = field
-                current.connection = connection
+            if (old != null && now - old.lastCommitAt <= KEEP_COMPOSING_MS) {
+                old.info = field
+                old.connection = connection
             } else {
-                session = Session(field, connection)
+                val navigator = old?.navigator ?: KeyboardNavigator(field.type, field.isAsciiOnly)
+                // 先換頁再碰 decoder：第一次載入字典要一段時間，這期間不可以在密碼欄顯示注音鍵盤。
+                session = null
+                _state.value =
+                    ImeUiState(navigator.current, isZhuyinUnavailable = isZhuyinUnavailable)
+                session = Session(field, connection, navigator)
                 recover { resetDecoder() }
             }
             publish()
         }
+    }
 
     fun finishInput() =
         worker.execute {
@@ -85,6 +101,15 @@ class InputController(
         }
 
     fun press(key: KeyData) = worker.execute { session?.let { handle(it) { press(it, key) } } }
+
+    /** 按住不放時的重複輸入。前一次還沒處理完就略過，否則放開之後，排隊中的退格還會繼續刪。 */
+    fun repeat(key: KeyData) {
+        if (!isRepeatPending.compareAndSet(false, true)) return
+        worker.execute {
+            isRepeatPending.set(false)
+            session?.let { handle(it) { press(it, key) } }
+        }
+    }
 
     /** [candidate] 是使用者看到的第 [index] 個；候選已經換掉時忽略，不要選成別的字。 */
     fun select(index: Int, candidate: Candidate) =
@@ -104,7 +129,9 @@ class InputController(
             return
         }
         val result = session.chain.dispatch(InputEvent.KeyPressed(key))
-        if (result == ProcessResult.Unhandled) session.navigator.handle(key.action)
+        if (result == ProcessResult.Unhandled && !session.navigator.handle(key.action)) {
+            onUnknownKey(key.action)
+        }
     }
 
     private fun handle(session: Session, action: () -> Unit) {
@@ -162,9 +189,11 @@ class InputController(
             }
     }
 
-    private inner class Session(var info: FieldInfo, var connection: FieldConnection) :
-        ImeContextProvider {
-        val navigator = KeyboardNavigator(info.type)
+    private inner class Session(
+        var info: FieldInfo,
+        var connection: FieldConnection,
+        val navigator: KeyboardNavigator,
+    ) : ImeContextProvider {
         val shift = ShiftLatch()
         var chain = newChain()
             private set
@@ -172,7 +201,13 @@ class InputController(
         override val currentInputType: ImeInputType
             get() = info.type
 
-        override fun commitText(text: String) = connection.commitText(text)
+        var lastCommitAt = NEVER
+            private set
+
+        override fun commitText(text: String) {
+            connection.commitText(text)
+            lastCommitAt = clock()
+        }
 
         override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) =
             connection.deleteSurroundingText(beforeLength, afterLength)
@@ -185,6 +220,12 @@ class InputController(
 
         private fun newChain() =
             ProcessorChain(defaultProcessors(usableDecoder(), this, shift), this)
+    }
+
+    private companion object {
+        /** 重新連線是 App 收到文字後的反應，隔這麼久才來的就不是。 */
+        const val KEEP_COMPOSING_MS = 500L
+        const val NEVER = Long.MIN_VALUE / 2
     }
 
     private object NoCandidates : ZhuyinDecoder {
