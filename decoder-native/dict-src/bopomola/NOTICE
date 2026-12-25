@@ -4,7 +4,8 @@
 commit b310201fa2c3395e9a5d63eb7ac32b8faf3c872b）詞庫的衍生作品，以 CC BY-SA 4.0 散布：
 https://creativecommons.org/licenses/by-sa/4.0/
 
-修改聲明：BopomofoBruce 篩選了詞（規則與數量見 manifest.json），並重新計算詞頻、轉成
+修改聲明：BopomofoBruce 篩選了詞（規則與數量見 manifest.json；本檔提到的檔案都在
+https://github.com/Bruce1986/BopomofoBruce/tree/main/decoder-native/dict-src/bopomola ），並重新計算詞頻、轉成
 libchewing 的字典格式。原作者與各來源不為本專案背書。
 
 本目錄的程式碼是 Apache-2.0，不在此限。

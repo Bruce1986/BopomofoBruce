@@ -22,6 +22,14 @@ class ChewingZhuyinDecoderDeviceTest {
         }
     }
 
+    /** 只有善解補充字典才有這個詞；內建字典的第一候選是「拔淋車站」。測試一律是 debug 版，所以有這份字典。 */
+    @Test
+    fun theSupplementDictionaryIsLoaded() {
+        DecoderModule.create(context).use { decoder ->
+            assertEquals("拔林車站", decoder.input("ㄅㄚˊㄌㄧㄣˊㄔㄜ ㄓㄢˋ").first().text)
+        }
+    }
+
     @Test
     fun incompleteSyllableAndUnmappedInputReturnNothing() {
         DecoderModule.create(context).use { decoder ->

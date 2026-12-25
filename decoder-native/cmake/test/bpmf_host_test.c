@@ -172,7 +172,7 @@ static void test_init_needs_every_listed_file(const char* data_dir, const char* 
 static void test_init_rejects_malformed_lists(const char* data_dir) {
     const char* const lists[] = {
         NULL, "", ",", "word.dat,", ",word.dat", "word.dat,,tsi.dat", "word.dat,tsi.dat,none.dat",
-        "word.da", "word.datx",
+        "word.da", "word.datx", ".", "./word.dat,./tsi.dat", "word.dat,/tsi.dat",
     };
     for (size_t i = 0; i < sizeof(lists) / sizeof(lists[0]); i++) {
         void* handle = bpmf_init(data_dir, lists[i]);

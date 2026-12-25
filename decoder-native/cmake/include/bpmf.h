@@ -87,8 +87,9 @@ extern "C" {
  * responsibility (a Room-backed dictionary per DEVPLAN), not libchewing's.
  * `data_path` therefore only needs to be readable, not writable.
  *
- * Returns NULL on failure: a NULL argument, an empty list or an empty name in
- * it, a listed file not present and readable directly under `data_path`, or
+ * Returns NULL on failure: a NULL argument, an empty list, a name in it that
+ * is empty or contains '/', a listed name that is not a readable regular file
+ * directly under `data_path`, or
  * malloc failure.
  *
  * IMPLEMENTATION NOTE (why this is true, not aspirational): libchewing's own

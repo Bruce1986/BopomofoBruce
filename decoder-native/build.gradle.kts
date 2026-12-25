@@ -1,3 +1,4 @@
+import com.android.build.api.variant.BuildConfigField
 import groovy.json.JsonSlurper
 
 plugins {
@@ -8,9 +9,19 @@ plugins {
 // 善解補充字典（ADR-0007），由 dict-src/bopomola/build_bopomola_dict.py 產生。
 val supplementDictionary = "bopomola.dat"
 val supplementDir = layout.projectDirectory.dir("dict-src/bopomola")
-val supplementSha256 =
-    (JsonSlurper().parse(supplementDir.file("manifest.json").asFile) as Map<*, *>)["dat_sha256"]
-        as String
+
+/**
+ * 哪些 build type 要放補充字典。只有這裡決定：打包、載入清單、快取目錄名都看它，沒列到的就是沒有。
+ *
+ * owner 2026-12-25 裁決先只放測試版。要正式啟用時加上 "release"，並改 CI 的檢查；App 授權頁要先有它的署名（ADR-0007）。
+ */
+val supplementBuildTypes = setOf("debug")
+
+// 用 providers 讀，設定快取才會追蹤這個檔：直接讀的話，重新校準後目錄名仍是舊雜湊，裝置會一直用舊字典。
+val supplementSha256: String =
+    providers.fileContents(supplementDir.file("manifest.json")).asText.get().let {
+        (JsonSlurper().parseText(it) as Map<*, *>)["dat_sha256"] as String
+    }
 
 /** 輸出到獨立目錄，不和 fetchChewingData 共用 src/main/assets/chewing/，兩個 task 的輸出才不會重疊。 */
 abstract class CopySupplementDictionary : DefaultTask() {
@@ -40,11 +51,19 @@ val copySupplementDictionary by
     }
 
 androidComponents {
-    onVariants(selector().withBuildType("debug")) { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(
-            copySupplementDictionary,
-            CopySupplementDictionary::assetsDir,
-        )
+    onVariants { variant ->
+        val hasSupplement = variant.buildType in supplementBuildTypes
+        if (hasSupplement) {
+            variant.sources.assets?.addGeneratedSourceDirectory(
+                copySupplementDictionary,
+                CopySupplementDictionary::assetsDir,
+            )
+        }
+        fun field(name: String, value: String) =
+            variant.buildConfigFields?.put(name, BuildConfigField("String", "\"$value\"", null))
+        val builtIn = "word.dat,tsi.dat"
+        field("CHEWING_DICTIONARIES", if (hasSupplement) "$builtIn,$supplementDictionary" else builtIn)
+        field("SUPPLEMENT_CACHE_SUFFIX", if (hasSupplement) "-${supplementSha256.take(12)}" else "")
     }
 }
 
@@ -103,26 +122,11 @@ android {
         // silently shipped the bridge. Any new build type must make this choice
         // deliberately, and re-verify with
         // `nm -D libbpmf.so | grep nativeTest`. See ADR-0006 / devlog A10.
-        //
-        // 善解補充字典只進 debug（owner 2026-12-25 裁決：先只放測試版）。要正式啟用時，release 改成
-        // 跟 debug 一樣，並把下面 onVariants 的 selector 拿掉；App 授權頁要先有它的署名（ADR-0007）。
         debug {
             externalNativeBuild { cmake { arguments += "-DBPMF_BUILD_TEST_BRIDGE=ON" } }
-            buildConfigField(
-                "String",
-                "CHEWING_DICTIONARIES",
-                "\"word.dat,tsi.dat,$supplementDictionary\"",
-            )
-            buildConfigField(
-                "String",
-                "SUPPLEMENT_CACHE_SUFFIX",
-                "\"-${supplementSha256.take(12)}\"",
-            )
         }
         release {
             externalNativeBuild { cmake { arguments += "-DBPMF_BUILD_TEST_BRIDGE=OFF" } }
-            buildConfigField("String", "CHEWING_DICTIONARIES", "\"word.dat,tsi.dat\"")
-            buildConfigField("String", "SUPPLEMENT_CACHE_SUFFIX", "\"\"")
         }
     }
 

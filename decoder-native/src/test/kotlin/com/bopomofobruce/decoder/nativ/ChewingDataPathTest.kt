@@ -388,8 +388,8 @@ class ChewingDataPathTest {
         // CHEWING_DATA_VERSION KDoc) — this assertion is deliberately exact, not just "contains a
         // version", so that a future version bump that forgets to update this test (or the
         // constant) is caught rather than silently passing on a substring match.
-        assertEquals(tempDir, File(path).parentFile)
-        assertTrue(File(path).name.startsWith("chewing-2026.3.22"), path)
+        val name = "chewing-2026.3.22" + BuildConfig.SUPPLEMENT_CACHE_SUFFIX
+        assertEquals(File(tempDir, name).absolutePath, path)
         assertTrue(File(path, "word.dat").exists())
     }
 

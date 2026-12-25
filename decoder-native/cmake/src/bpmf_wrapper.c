@@ -21,6 +21,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 /* --- DaChen (standard) bopomofo -> ASCII keystroke table --------------- */
@@ -186,16 +187,22 @@ static int file_is_readable(const char* dir, const char* filename, size_t name_l
     path[dir_len] = '/';
     memcpy(path + dir_len + 1, filename, name_len);
     path[dir_len + 1 + name_len] = '\0';
-    int ok = (access(path, R_OK) == 0);
+    struct stat info;
+    int ok = stat(path, &info) == 0 && S_ISREG(info.st_mode) && access(path, R_OK) == 0;
     free(path);
     return ok;
 }
 
-/* Every name in the comma-separated `list` is non-empty and readable under `dir`. */
+/*
+ * Every name in the comma-separated `list` is a readable file directly under
+ * `dir`. A name with a '/' is refused: libchewing looks files up by bare name,
+ * would not find it, and would quietly go on without that dictionary.
+ */
 static int all_readable(const char* dir, const char* list) {
     for (;;) {
         size_t name_len = strcspn(list, ",");
-        if (name_len == 0 || !file_is_readable(dir, list, name_len)) {
+        if (name_len == 0 || memchr(list, '/', name_len) != NULL ||
+            !file_is_readable(dir, list, name_len)) {
             return 0;
         }
         if (list[name_len] == '\0') {

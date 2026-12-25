@@ -52,7 +52,7 @@ private val CHEWING_CACHE_DIR_NAME =
 
 /**
  * 要載入哪些字典，順序就是同讀音時候選的先後。整個 App 只有這一份清單（由 `build.gradle.kts` 依 build type 決定）：[getDataPath] 用它檢查檔案，
- * `bpmf_init()` 用它載入。要停用一份字典，從這裡拿掉就好。
+ * `bpmf_init()` 用它載入。要停用一份字典，改 `build.gradle.kts` 那一處就好。
  *
  * [getDataPath] checks for them after extraction so a build that forgot to package them fails here
  * with the missing file named, not later when `bpmf_init()` returns NULL without saying which file

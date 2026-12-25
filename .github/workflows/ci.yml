@@ -175,6 +175,18 @@ jobs:
           sys.exit(1 if failed else 0)
           EOF
 
+      # owner 2026-12-25 裁決補充字典先只放測試版。只打包 assets，不必編 release 的 native。
+      - name: Release assets must not contain the supplement dictionary
+        run: |
+          ./gradlew --no-daemon :decoder-native:packageReleaseAssets :decoder-native:testReleaseUnitTest
+          DIR=decoder-native/build/intermediates/library_assets/release/packageReleaseAssets/out
+          # 先確認看的是對的目錄，否則下面的「找不到」什麼都沒證明。
+          test -f "$DIR/chewing/word.dat"
+          if find "$DIR" -name '*bopomola*' | grep .; then
+            echo "::error::the supplement dictionary is packaged in release"
+            exit 1
+          fi
+
       # 候選的內容與順序取決於 libchewing 與字典，不靠 Android 就能驗；實機測試 CI 不跑，這裡補上。
       # 放在 assembleDebug 之後：字典檔由那一步下載。
       - name: Native host test
