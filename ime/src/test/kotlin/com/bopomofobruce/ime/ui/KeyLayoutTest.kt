@@ -1,0 +1,65 @@
+package com.bopomofobruce.ime.ui
+
+import com.bopomofobruce.common.KeyAction
+import com.bopomofobruce.common.KeyData
+import com.bopomofobruce.common.LongPressData
+import com.bopomofobruce.keyboards.Keyboards
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class KeyLayoutTest {
+    private val a =
+        KeyData(
+            "a",
+            KeyAction.Character('a'),
+            longPress = LongPressData(":", KeyAction.Character(':')),
+        )
+    private val shift = KeyData("⇧", KeyAction.Shift)
+
+    @Test
+    fun `short rows are centred, the control row fills the width`() {
+        val gaps = sideGaps(Keyboards.passwordQwerty.rows)
+        assertEquals(listOf(0f, 0.5f, 0.2f, 0f), gaps.map { Math.round(it * 100) / 100f })
+        // 控制列比較寬時，不可以反過來把其他列擠小。
+        assertEquals(listOf(0f, 0f, 0f, 0f, 0f), sideGaps(Keyboards.phoneDialpad.rows))
+    }
+
+    @Test
+    fun `letters are the same width in every row of every keyboard`() {
+        for (keyboard in Keyboards.all) {
+            val widths =
+                keyboard.rows.zip(sideGaps(keyboard.rows)).filterNot { (row, _) ->
+                    row.any { it.action == KeyAction.Enter }
+                }
+            val totals = widths.map { (row, gap) -> row.map { it.weight }.sum() + 2 * gap }
+            assertTrue(totals.max() - totals.min() < 0.001f, keyboard.id)
+            assertTrue(sideGaps(keyboard.rows).all { it >= 0f }, keyboard.id)
+        }
+    }
+
+    @Test
+    fun `labels follow shift`() {
+        assertEquals("A", shownLabel(a, isShifted = true))
+        assertEquals("a", shownLabel(a, isShifted = false))
+        assertEquals("⇧", shownLabel(shift, isShifted = true))
+    }
+
+    @Test
+    fun `a long press is sent as a key of its own`() {
+        assertEquals(KeyData(":", KeyAction.Character(':')), longPressed(a))
+        assertNull(longPressed(shift))
+    }
+
+    @Test
+    fun `every key on every keyboard has something a screen reader can say`() {
+        val symbols = setOf("⌫", "⏎", "⇧")
+        for (key in Keyboards.all.flatMap { it.rows.flatten() }) {
+            for (isShifted in listOf(true, false)) {
+                assertTrue(spokenLabel(key, isShifted) !in symbols, key.label)
+                assertTrue(spokenLabel(key, isShifted).isNotBlank(), key.label)
+            }
+        }
+    }
+}

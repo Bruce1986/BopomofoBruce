@@ -31,6 +31,8 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    // ComposeView 放在 service 的視窗裡時，SavedStateRegistryOwner 要自己提供。
+    implementation(libs.androidx.savedstate)
     implementation(libs.kotlinx.coroutines.android)
 
     implementation(platform(libs.compose.bom))
