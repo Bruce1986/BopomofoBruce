@@ -10,6 +10,7 @@ import com.bopomofobruce.common.KeyAction
 import com.bopomofobruce.common.ProcessResult
 import com.bopomofobruce.common.ZhuyinDecoder
 import com.bopomofobruce.keyboards.Keyboards
+import com.bopomofobruce.keyboards.emoji.EmojiActions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -235,6 +236,8 @@ internal class InsertTextProcessor(private val decoder: ZhuyinDecoder) : InputPr
 /**
  * 鏈尾。對 [KeyAction] 窮舉（不寫 `else`），新增變體時這個**實際會執行**的 processor 編譯失敗，強迫決定歸屬。
  *
+ * emoji 與顏文字和 [KeyAction.Character] 一樣，先送出 composing 的轉換結果再接上去；不比照 `.com`，因為注音原文夾在句子和 emoji 之間沒有用。
+ *
  * `SymbolToggle`／`LanguageToggle` 與其餘的 `Custom`（切頁或未知的 id）要換鍵盤，chain 做不到，一律回 `Unhandled` 交給
  * service。
  */
@@ -248,9 +251,10 @@ internal class DirectInputProcessor(
             when (action) {
                 is KeyAction.Character -> action.char.toString()
                 KeyAction.Space -> " " // composing 非空的 Space 已由 CandidateSelectionProcessor 吃掉
+                is KeyAction.Custom -> // emoji、顏文字；其餘交給 service，見 KDoc
+                EmojiActions.insertedText(action) ?: return ProcessResult.Unhandled
                 KeyAction.SymbolToggle,
-                KeyAction.LanguageToggle,
-                is KeyAction.Custom -> return ProcessResult.Unhandled // 交給 service，見 KDoc
+                KeyAction.LanguageToggle -> return ProcessResult.Unhandled
                 is KeyAction.Zhuyin,
                 KeyAction.Backspace,
                 KeyAction.Enter,

@@ -4,6 +4,8 @@ import com.bopomofobruce.common.ImeInputType
 import com.bopomofobruce.common.KeyAction
 import com.bopomofobruce.common.KeyboardDef
 import com.bopomofobruce.keyboards.Keyboards
+import com.bopomofobruce.keyboards.emoji.EmojiActions
+import com.bopomofobruce.keyboards.emoji.EmojiKeyboards
 
 /** 一頁鍵盤；直向、橫向是同一頁的兩種排法。 */
 enum class KeyboardPage(
@@ -17,7 +19,10 @@ enum class KeyboardPage(
     URL({ Keyboards.urlQwerty }, { Keyboards.urlQwerty }),
     NUMBER({ Keyboards.numericStandard }, { Keyboards.numericStandard }),
     PHONE({ Keyboards.phoneDialpad }, { Keyboards.phoneDialpad }),
-    DATE_TIME({ Keyboards.datetimeStandard }, { Keyboards.datetimeStandard });
+    DATE_TIME({ Keyboards.datetimeStandard }, { Keyboards.datetimeStandard }),
+
+    /** emoji 與顏文字共用這一頁；現在是其中哪一份看 [KeyboardNavigator.emoji]。 */
+    EMOJI({ EmojiKeyboards.firstPage }, { EmojiKeyboards.firstPage });
 
     fun layout(isLandscape: Boolean): KeyboardDef = if (isLandscape) landscape() else portrait()
 }
@@ -52,8 +57,15 @@ class KeyboardNavigator(type: ImeInputType = ImeInputType.TEXT, isAsciiOnly: Boo
     val current: KeyboardPage
         get() = pages.last()
 
+    /** 正在看的 emoji 或顏文字頁；不在 [KeyboardPage.EMOJI] 時是 null。 */
+    var emoji: KeyboardDef? = null
+        private set
+
     /** 處理切頁鍵。不是切頁鍵（或不認得的 `Custom` id）時回 false、不做事。 */
     fun handle(action: KeyAction): Boolean {
+        EmojiActions.targetKeyboardId(action)?.let {
+            return showEmoji(EmojiKeyboards.byId(it) ?: return false)
+        }
         when (action) {
             KeyAction.SymbolToggle ->
                 if (current == KeyboardPage.SYMBOL) goBack() else pages.addLast(KeyboardPage.SYMBOL)
@@ -61,12 +73,22 @@ class KeyboardNavigator(type: ImeInputType = ImeInputType.TEXT, isAsciiOnly: Boo
                 switchTo(if (current == latin) KeyboardPage.ZHUYIN else latin)
             KeyAction.Custom(Keyboards.SWITCH_TO_ZHUYIN_CUSTOM_ID) -> switchTo(KeyboardPage.ZHUYIN)
             KeyAction.Custom(Keyboards.GENERIC_BACK_CUSTOM_ID) -> goBack()
+            KeyAction.Custom(Keyboards.SWITCH_TO_EMOJI_CUSTOM_ID) ->
+                showEmoji(EmojiKeyboards.firstPage)
             else -> return false
         }
         return true
     }
 
+    /** 在 emoji 各頁之間切換不往上疊，「返回」才會一次回到進來之前的鍵盤。 */
+    private fun showEmoji(keyboard: KeyboardDef): Boolean {
+        if (current != KeyboardPage.EMOJI) pages.addLast(KeyboardPage.EMOJI)
+        emoji = keyboard
+        return true
+    }
+
     private fun switchTo(page: KeyboardPage) {
+        emoji = null
         pages.clear()
         pages.addLast(page)
     }
@@ -74,5 +96,6 @@ class KeyboardNavigator(type: ImeInputType = ImeInputType.TEXT, isAsciiOnly: Boo
     /** 只剩一層時不動：沒有來源可回。 */
     private fun goBack() {
         if (pages.size > 1) pages.removeLast()
+        if (current != KeyboardPage.EMOJI) emoji = null
     }
 }

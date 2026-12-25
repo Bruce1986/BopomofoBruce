@@ -58,6 +58,19 @@ class InsertAndAbandonTest {
     }
 
     @Test
+    fun `an emoji converts the composing first, like any other character`() {
+        val decoder = FakeZhuyinDecoder()
+        val c = chain(decoder)
+        c.press(KeyAction.Custom("insert_text:😀"))
+        c.type("ㄋㄧˇ")
+        c.press(KeyAction.Custom("insert_text:(^_^)"))
+        assertEquals("😀你(^_^)", context.getCommittedText())
+        assertEquals(InputState.EMPTY, c.state.value)
+        assertEquals(listOf("你"), decoder.committedHistory.map { it.text })
+        assertEquals(ProcessResult.Unhandled, c.press(KeyAction.Custom("show_keyboard:x")))
+    }
+
+    @Test
     fun `the decoder is told when composing ends without a choice`() {
         val endings =
             mapOf<String, ProcessorChain.() -> Unit>(

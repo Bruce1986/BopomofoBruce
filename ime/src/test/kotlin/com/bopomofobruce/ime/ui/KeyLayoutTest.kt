@@ -53,6 +53,16 @@ class KeyLayoutTest {
     }
 
     @Test
+    fun `only long text is shrunk, not emoji made of many code units`() {
+        for (label in listOf("ㄅ", "空白", "👨‍👩‍👧‍👦", "☀️", "(*^▽^*)")) assertEquals(
+            1f,
+            labelScale(label),
+            label,
+        )
+        assertEquals(9f / 12, labelScale("(╯°□°)╯︵ ┻━┻"))
+    }
+
+    @Test
     fun `labels follow shift`() {
         assertEquals("A", shownLabel(a, isShifted = true))
         assertEquals("a", shownLabel(a, isShifted = false))

@@ -15,8 +15,7 @@ import com.bopomofobruce.keyboards.StaticKeyboardDef
  *
  * 不放進 [Keyboards.all]：那份清單的測試要求每個 `Custom` id 逐一登記，這裡的 id 帶內容（見 [EmojiActions]），改由本套件自己的測試守。
  *
- * **目前沒有入口**：既有配列還沒有「開 emoji」的鍵。加在哪裡會改變鍵盤布局，留給 owner 決定。若放在符號頁，`:ime` 就要記兩層以上的來源：只記一層時， 「密碼 → 符號 →
- * emoji」返回兩次回不到密碼鍵盤。
+ * 入口是符號頁的「表情」鍵（owner 2026-12-25 裁決），開 [firstPage]。`:ime` 用堆疊記來源，所以「密碼 → 符號 → emoji」按兩次返回回得到密碼鍵盤。
  */
 object EmojiKeyboards {
     const val EMOJI_COLUMNS: Int = 8
@@ -25,6 +24,9 @@ object EmojiKeyboards {
 
     /** 依分類順序排好的所有 emoji 頁；一個分類可能有多頁。 */
     val emojiPages: List<KeyboardDef> by lazy { buildEmojiPages() }
+
+    val firstPage: KeyboardDef
+        get() = emojiPages.first()
 
     /** 顏文字頁，一個分類一頁。 */
     val kaomojiPages: List<KeyboardDef> by lazy { buildKaomojiPages() }
@@ -81,7 +83,11 @@ object EmojiKeyboards {
                 KeyData("⏎", KeyAction.Enter),
             )
         return KaomojiCategory.entries.map { category ->
-            val content = KaomojiCatalog.kaomojisOf(category).map(::insertTextKey)
+            val content =
+                KaomojiCatalog.kaomojisOf(category).map {
+                    // 和頁籤列一樣寬；不加寬的話，`:ime` 會把這幾列當成比較短的列，縮在中間。
+                    insertTextKey(it).copy(weight = tabs.size.toFloat() / KAOMOJI_COLUMNS)
+                }
             StaticKeyboardDef(
                 kaomojiPageId(category),
                 listOf(tabs) + content.chunked(KAOMOJI_COLUMNS) + listOf(controls),

@@ -253,6 +253,19 @@ class InputControllerTest {
     }
 
     @Test
+    fun `emoji are typed from their own keyboard`() {
+        val field = controller.start()
+        controller.press(KeyAction.SymbolToggle, KeyAction.Custom("switch_to_emoji"))
+        assertEquals("emoji-smileys-1", state.keyboard(isLandscape = false).id)
+        controller.press(KeyAction.Custom("show_keyboard:kaomoji-laugh"))
+        assertEquals("kaomoji-laugh", state.keyboard(isLandscape = true).id)
+        controller.press(KeyAction.Custom("insert_text:(^_^)"), KeyAction.Custom("switch_back"))
+        assertEquals("symbol-standard-page1", state.keyboard(isLandscape = false).id)
+        assertEquals(listOf("(^_^)"), field.log)
+        assertEquals(emptyList<KeyAction>(), unknown)
+    }
+
+    @Test
     fun `held keys do not pile up`() {
         val field = controller.start()
         val delete = KeyData("⌫", KeyAction.Backspace)

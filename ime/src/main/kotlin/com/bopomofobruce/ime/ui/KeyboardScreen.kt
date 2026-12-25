@@ -29,7 +29,7 @@ fun KeyboardScreen(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val keyboard = state.page.layout(isLandscape)
+    val keyboard = state.keyboard(isLandscape)
     Column(
         modifier
             .fillMaxWidth()

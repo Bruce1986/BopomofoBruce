@@ -65,6 +65,11 @@ object Keyboards {
     /** 「切回注音鍵盤」的 `Custom` id（固定目的地，見 [symbolStandard] KDoc）。 */
     const val SWITCH_TO_ZHUYIN_CUSTOM_ID: String = "switch_to_zhuyin"
 
+    /**
+     * 「開 emoji 鍵盤」的 `Custom` id（owner 2026-12-25 裁決放在符號頁）；目的地是 `EmojiKeyboards` 的第一頁，不在 [all] 裡。
+     */
+    const val SWITCH_TO_EMOJI_CUSTOM_ID: String = "switch_to_emoji"
+
     /** 「插入 `.com`」的 `Custom` id——插入文字，不是切頁鍵（見 [urlQwerty] KDoc）。 */
     const val URL_INSERT_DOT_COM_CUSTOM_ID: String = "url_insert_dot_com"
 
@@ -110,7 +115,7 @@ object Keyboards {
      * 讓規則不再依賴 [Keyboards.all] 目前剛好長什麼樣子。
      */
     val PAGE_SWITCH_CUSTOM_IDS: Set<String> =
-        setOf(SWITCH_TO_ZHUYIN_CUSTOM_ID, GENERIC_BACK_CUSTOM_ID)
+        setOf(SWITCH_TO_ZHUYIN_CUSTOM_ID, GENERIC_BACK_CUSTOM_ID, SWITCH_TO_EMOJI_CUSTOM_ID)
 
     /** 不代表切頁、單純插入文字/其他行為的 `Custom` id（同上，供終端頁判定排除）。 */
     val NON_PAGE_SWITCH_CUSTOM_IDS: Set<String> =
@@ -133,7 +138,8 @@ object Keyboards {
     /**
      * 標準符號鍵盤（含全形標點 ，。、；：「」『』）。目前僅一頁；多頁／半形切換留待後續。
      *
-     * **控制列三顆切換鍵**：
+     * **控制列四顆切換鍵**：
+     * - 「表情」掛 [SWITCH_TO_EMOJI_CUSTOM_ID]——開 emoji 鍵盤，那裡的「返回」回到本頁。
      * - 「ABC」掛 [com.bopomofobruce.common.KeyAction.LanguageToggle]——字面語意「切換到英文/數字鍵盤」， 跟標籤一致；目的地是
      *   [qwertyStandardPortrait] / [qwertyStandardLandscape]，依當時 orientation 擇一；密碼與網址欄位由 `:ime` 帶回
      *   [passwordQwerty] / [urlQwerty]。

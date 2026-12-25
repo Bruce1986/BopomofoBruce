@@ -56,6 +56,14 @@ class EmojiKeyboardsTest {
     }
 
     @Test
+    fun `rows of one keyboard are equally wide, so no row is squeezed into the middle`() {
+        for (page in allPages) {
+            val widths = page.rows.dropLast(1).map { row -> row.map { it.weight }.sum() }
+            for (width in widths) assertEquals(widths.first(), width, 0.001f, page.id)
+        }
+    }
+
+    @Test
     fun `tabs lead to the first page of each category in order`() {
         val emojiTabs = EmojiCategory.entries.map { "emoji-${it.id}-1" }
         val kaomojiTabs = KaomojiCategory.entries.map { "kaomoji-${it.id}" }

@@ -115,6 +115,15 @@ internal fun sideGaps(rows: List<List<KeyData>>): List<Float> {
 internal fun shownLabel(key: KeyData, isShifted: Boolean): String =
     if (isShifted && key.action is KeyAction.Character) key.label.uppercase() else key.label
 
+/** 超過這麼多個字的鍵面（長的顏文字）要縮小，才不會被切掉。 */
+private const val FULL_SIZE_LABEL_LENGTH = 9
+
+/** 鍵面的字要縮到多小；emoji 不管用幾個 code unit 組成，都只佔一個字寬。 */
+internal fun labelScale(label: String): Float {
+    val length = label.count { !it.isSurrogate() && it != '\u200D' && it != '\uFE0F' }
+    return if (length <= FULL_SIZE_LABEL_LENGTH) 1f else FULL_SIZE_LABEL_LENGTH.toFloat() / length
+}
+
 /** 給螢幕閱讀器念的名字；圖形符號念出來沒有意義。 */
 internal fun spokenLabel(key: KeyData, isShifted: Boolean): String =
     when (key.action) {
@@ -209,7 +218,7 @@ private fun Key(
     ) {
         BasicText(
             shownLabel(data, isShifted),
-            style = TextStyle(textColor, (LABEL_SP * textScale).sp),
+            style = TextStyle(textColor, (LABEL_SP * textScale * labelScale(data.label)).sp),
             maxLines = 1,
         )
         if (longPress != null) {

@@ -7,6 +7,7 @@ import com.bopomofobruce.common.InputEvent
 import com.bopomofobruce.common.InputState
 import com.bopomofobruce.common.KeyAction
 import com.bopomofobruce.common.KeyData
+import com.bopomofobruce.common.KeyboardDef
 import com.bopomofobruce.common.LearningGate
 import com.bopomofobruce.common.ProcessResult
 import com.bopomofobruce.common.ZhuyinDecoder
@@ -25,7 +26,11 @@ data class ImeUiState(
     val input: InputState = InputState.EMPTY,
     val isShifted: Boolean = false,
     val isZhuyinUnavailable: Boolean = false,
-)
+    /** 在 [KeyboardPage.EMOJI] 時，是哪一份 emoji 或顏文字鍵盤。 */
+    val emoji: KeyboardDef? = null,
+) {
+    fun keyboard(isLandscape: Boolean): KeyboardDef = emoji ?: page.layout(isLandscape)
+}
 
 /** 對輸入欄位的實際操作；一次連線一個。 */
 interface FieldConnection {
@@ -91,7 +96,11 @@ class InputController(
                 // 載入中才排進來的換欄位管不到，要等載入完才換頁。
                 session = null
                 _state.value =
-                    ImeUiState(navigator.current, isZhuyinUnavailable = isZhuyinUnavailable)
+                    ImeUiState(
+                        navigator.current,
+                        isZhuyinUnavailable = isZhuyinUnavailable,
+                        emoji = navigator.emoji,
+                    )
                 session = Session(field, connection, navigator)
                 recover { resetDecoder() }
                 learningGate.isAllowed = field.mayLearn
@@ -203,6 +212,7 @@ class InputController(
                     current.chain.state.value,
                     current.shift.active.value,
                     isZhuyinUnavailable,
+                    current.navigator.emoji,
                 )
             }
     }
