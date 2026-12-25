@@ -175,7 +175,12 @@ jobs:
       # 候選的內容與順序取決於 libchewing 與字典，不靠 Android 就能驗；實機測試 CI 不跑，這裡補上。
       # 放在 assembleDebug 之後：字典檔由那一步下載。
       - name: Native host test
-        run: ./decoder-native/scripts/run_host_test.sh -fsanitize=address,undefined
+        # 沒有 no-recover 的話，UBSan 只印訊息、照樣回 0。
+        run: ./decoder-native/scripts/run_host_test.sh -fsanitize=address,undefined -fno-sanitize-recover=all
+
+      # RoomPersonalDictionaryTest 要手機才能跑；這裡至少守住排序、計數與時鐘倒退的 SQL。
+      - name: Personal dictionary SQL
+        run: python3 decoder/scripts/test_personal_dict_sql.py
 
       - name: Ktfmt check
         run: ./gradlew --no-daemon ktfmtCheck
