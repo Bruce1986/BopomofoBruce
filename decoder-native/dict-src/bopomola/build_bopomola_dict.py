@@ -200,7 +200,7 @@ def manifest_text(manifest, entries):
 
 
 def output_of(*command, **options):
-    return subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True,
+    return subprocess.run(command, check=True, stdout=subprocess.PIPE, encoding="utf-8",
                           **options).stdout.strip()
 
 
@@ -215,6 +215,7 @@ def check_libchewing(directory):
     actual = output_of("git", "rev-parse", "HEAD", cwd=directory)
     if actual != expected:
         raise BuildError(f"libchewing 是 {actual}，submodule 釘的是 {expected}")
+    # 未追蹤的檔也算：多一個 .cargo/config.toml 或 build.rs 就會改變建出來的工具。
     if output_of("git", "status", "--porcelain", cwd=directory):
         raise BuildError(f"libchewing 有未提交的改動：{directory}")
     if fetch_sources.sha256_of(directory / TSI_CSV) != TSI_SHA256:
@@ -286,6 +287,7 @@ def build(libchewing, output):
         }
         entries = [[word, " ".join(reading), *dict.fromkeys(row.label for row in rows)]
                    for (word, reading), rows in sorted(kept.items(), key=lambda i: i[0][::-1])]
+        output.mkdir(parents=True, exist_ok=True)
         (output / "bopomola.csv").write_bytes(csv_path.read_bytes())
         (output / "bopomola.dat").write_bytes(dat_path.read_bytes())
         (output / "manifest.json").write_text(manifest_text(manifest, entries), encoding="utf-8")
