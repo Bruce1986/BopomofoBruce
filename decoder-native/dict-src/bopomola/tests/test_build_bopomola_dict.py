@@ -186,6 +186,12 @@ class FrequencyTest(unittest.TestCase):
                 with self.assertRaises(BuildError):
                     build.read_interfering(path, changed)
 
+    def test_a_malformed_list_stops_the_build(self):
+        self.assertEqual({("甲", ("ㄐㄧㄚˇ",))}, build.parse_keys(["甲\tㄐㄧㄚˇ"], "f"))
+        for line in ("", "甲", "甲\tㄐㄧㄚˇ\tx"):
+            with self.subTest(line), self.assertRaises(BuildError):
+                build.parse_keys(["甲\tㄐㄧㄚˇ", line], "f")
+
     def test_a_higher_frequency_is_not_lowered_by_a_better_score(self):
         # 不同詞包的分數不能互比：只有詞頻相同才看分數。
         reading = "ㄑㄧㄠˊ ㄕˋ"

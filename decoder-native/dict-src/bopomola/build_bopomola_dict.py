@@ -272,13 +272,23 @@ def scope_line(kept):
     return f"# scope {hashlib.sha256(text.encode()).hexdigest()}"
 
 
+def parse_keys(lines, name):
+    """每列 `詞<tab>讀音`。空行也算錯：這些檔由工具產生，不該有。"""
+    keys = set()
+    for line in lines:
+        fields = line.split("\t")
+        if len(fields) != 2:
+            raise BuildError(f"{name} 有一列不是「詞<tab>讀音」：{line!r}")
+        keys.add((fields[0], tuple(fields[1].split())))
+    return keys
+
+
 def read_interfering(path, kept):
     """第一列是 scope_line()，之後每列 `詞<tab>讀音`。收詞範圍變了就停，要重算名單。"""
     scope, *lines = read_lines(path)
     if scope != scope_line(kept):
         raise BuildError(f"{path.name} 是用別的收詞範圍算的，先跑 calibrate_bopomola.py interfering")
-    return {(word, tuple(reading.split()))
-            for word, reading in (line.split("\t") for line in lines)}
+    return parse_keys(lines, path.name)
 
 
 def load(libchewing):
