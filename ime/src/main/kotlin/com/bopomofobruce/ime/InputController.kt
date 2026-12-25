@@ -13,6 +13,7 @@ import com.bopomofobruce.common.ZhuyinDecoder
 import com.bopomofobruce.ime.chain.ProcessorChain
 import com.bopomofobruce.ime.chain.ShiftLatch
 import com.bopomofobruce.ime.chain.defaultProcessors
+import java.io.IOException
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,6 +72,7 @@ class InputController(
     // 以下只在 worker 上存取。
     private var decoder: ZhuyinDecoder? = null
     private var isZhuyinUnavailable = false
+    private var mayRetryLoading = false
     private var session: Session? = null
 
     fun startInput(field: FieldInfo, connection: FieldConnection, isRestart: Boolean) {
@@ -92,6 +94,7 @@ class InputController(
                 session = null
                 _state.value =
                     ImeUiState(navigator.current, isZhuyinUnavailable = isZhuyinUnavailable)
+                if (mayRetryLoading) decoder = null // 要在建立 Session 之前：它會用到 decoder
                 session = Session(field, connection, navigator)
                 recover { resetDecoder() }
                 learningGate.isAllowed = field.mayLearn
@@ -167,12 +170,13 @@ class InputController(
 
     private fun resetDecoder() = usableDecoder().reset()
 
-    /** 第一次用到時才載入。載入失敗不重試：缺檔或缺 `.so` 再試一次也一樣，只會讓每次按鍵都卡住。 */
+    /** 第一次用到時才載入。讀寫失敗（例如空間不足、字典解壓不出來）換到下一個欄位時再試，不是每次按鍵都試； 其他失敗不重試：缺 `.so` 這種再試一次也一樣。 */
     private fun usableDecoder(): ZhuyinDecoder =
         decoder
             ?: run {
+                    mayRetryLoading = false
                     try {
-                        loadDecoder()
+                        loadDecoder().also { isZhuyinUnavailable = false }
                     } catch (e: Exception) {
                         unavailable(e)
                     } catch (e: LinkageError) {
@@ -184,6 +188,7 @@ class InputController(
     private fun unavailable(cause: Throwable): ZhuyinDecoder {
         onError(cause)
         isZhuyinUnavailable = true
+        mayRetryLoading = cause is IOException
         return NoCandidates
     }
 
