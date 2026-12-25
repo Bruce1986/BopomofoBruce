@@ -242,12 +242,16 @@ class InputControllerTest {
     @Test
     fun `a failure is reported, and typing goes on from a clean state`() {
         val field = controller.start()
-        controller.type("ㄇㄟˊ")
-        decoder.failure = IllegalStateException("broken")
-        controller.press(KeyAction.Zhuyin("ㄒ"))
-        assertEquals(1, errors.size)
-        assertEquals(InputState.EMPTY, state.input)
-        decoder.failure = null
+        for (failure in
+            listOf(IllegalStateException("broken"), UnsatisfiedLinkError("no symbol"))) {
+            errors.clear()
+            controller.type("ㄇㄟˊ")
+            decoder.failure = failure
+            controller.press(KeyAction.Zhuyin("ㄒ"))
+            assertEquals(listOf<Throwable>(failure), errors)
+            assertEquals(InputState.EMPTY, state.input)
+            decoder.failure = null
+        }
         controller.type("ㄇㄟˊ")
         controller.press(KeyAction.Space)
         assertEquals(listOf("沒"), field.log)
@@ -332,7 +336,7 @@ class InputControllerTest {
     private class SentenceDecoder(private val gate: LearningGate) : ZhuyinDecoder {
         /** 選字當下可以學習的那幾次。 */
         val commitsWithLearning = mutableListOf<Boolean>()
-        var failure: Exception? = null
+        var failure: Throwable? = null
         var isResetBroken = false
         var resets = 0
 
