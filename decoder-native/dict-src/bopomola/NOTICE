@@ -1,0 +1,102 @@
+# NOTICE：bopomola.csv、bopomola.dat、manifest.json、interfering.tsv、removed.tsv
+
+這五個檔是善解輸入法（BopoMola，作者 Nanako0129，https://github.com/Nanako0129/BopoMola ，
+commit b310201fa2c3395e9a5d63eb7ac32b8faf3c872b）詞庫的衍生作品，以 CC BY-SA 4.0 散布：
+https://creativecommons.org/licenses/by-sa/4.0/
+
+修改聲明：BopomofoBruce 篩選了詞（規則與數量見 manifest.json），並重新計算詞頻、轉成
+libchewing 的字典格式。原作者與各來源不為本專案背書。
+
+本目錄的程式碼是 Apache-2.0，不在此限。
+
+以下各節的「來源」「授權」「署名」逐字抄自善解 LICENSES/data.md（同一個 commit）的對應列；
+其中「隨 App 內附」「寫進 App 的 Resources/」說的是善解自己的 App，提到但沒有列在
+manifest.json 的檔案與標籤（例如 `萌典補詞`、`補詞`、`school-list`）本專案沒有收錄。
+
+## 標籤 names、creator、store
+
+來源檔 `data/lexicon/names-add.tsv`
+
+- 來源：名單層，由 `tools/build_names.py` 產生：name-suggestion-index（commit `ac22bfd445b729b567070c1b0900be6d0c6ef924`）的台灣品牌名（`/data/brands/` 下 `amenity/` 9 類、`office/` 2 類、`shop/` 20 類、`tourism/` 1 類，共 32 類）、這些品牌在中文維基的 zh-tw 條目標題（經 Wikidata sitelink）、中文維基分類（既有 3 類：台灣手搖茶飲品牌、台灣餐飲公司、台灣公司，`depth=1` 並排除傳記／職稱子分類；新增 27 類直屬頁 `depth=0`：臺灣電子商務、臺灣網路書店、台灣新聞網站、台灣零售商、臺灣電信業公司、台灣航空公司、台灣房屋仲介業、臺灣物流公司、台灣購物中心、台灣百貨公司、台灣暢貨中心、台灣連鎖電影院、台灣電影院、台灣夜市、台灣表演藝術場地、台灣音樂廳、台灣文化藝術中心、中華民國文化部指定文化園區、台灣當代藝術館、台灣百岳、台灣小百岳、台灣古道、臺灣國家步道、臺灣區域步道、台灣重劃區、市地重劃區、臺灣老街）的條目標題、教育部各級學校名錄（最大學年度）與中文維基重定向之學校簡稱、47 份政府開放資料集（橫跨 30 個提供機關，涵蓋軌道運輸車站 11 檔、醫院與大型醫療院所 5 檔、企業金融保險與券商 9 檔、商場影城夜市與藝文場館 13 檔、在地地名重劃區與山岳步道 9 檔）及經中文維基重定向擷取之醫院通用簡稱，另加 `names-manual.tsv`。檔尾標籤 `creator`、`store`、`school-list` 的列來自 `names-creators.tsv`（226 詞）、`names-stores.tsv`（238 詞）、`names-schools.tsv`（學校名稱與縮寫，1 詞）；`school-list` 的名稱候選參考 VanguardLexicon 的學校名稱清單（只取名稱字串、不取頻次與讀音；commit `d2b587032607cbfb483e807c68ac551d298a521c`，木蘭寬鬆許可證第 2 版，版權聲明照原文），用量由台灣公開論壇的文章與推文確認、名稱對教育部各級學校名錄核對。隨 App 內附（`Resources/names-add.tsv`），常開
+- 授權：**CC BY-SA 4.0**，三方標示：(1) name-suggestion-index（https://github.com/osmlab/name-suggestion-index ，commit `ac22bfd445b729b567070c1b0900be6d0c6ef924`，32 類），BSD-3-Clause，版權聲明與條款全文在 `LICENSES/name-suggestion-index-BSD-3-Clause.txt`，不以作者名義背書；(2) Wikipedia 貢獻者（CC BY-SA 4.0，含分類頁、條目標題與醫院／學校簡稱重定向；Wikidata 的結構化資料為 CC0）；(3) 政府資料開放授權條款第 1 版（https://data.gov.tw/license ）：2026 年 10 月取得之教育部統計處〈大專校院名錄〉（資料集 6091）與〈一般高級中等學校名錄〉（資料集 6089，學年度見 `names.json` 的 `moe` 欄），以及 2026 年 11 月取得之 47 份政府開放資料集（各檔雜湊與列數見 `names.json` 的 `opendata` 欄，共 30 個提供機關）：國營臺灣鐵路股份有限公司〈TRA official station registry／臺鐵車站基本資料〉（33425）、內政部國土測繪中心〈THSR stations／高鐵車站地標〉（73225）、〈TRA + Alishan Forest Railway stations／鐵路車站地標〉（73226）、〈Danhai LRT + Ankeng LRT + Kaohsiung Circular LRT／輕軌捷運車站地標〉（73230）、〈TRTC/NTMC/TYMetro/TMRT/KRTC/Maokong stations and exits／捷運車站地標〉（73233）、臺北大眾捷運股份有限公司〈Taipei Metro BR/R/G/O/BL stations／臺北捷運車站基本資料〉（131734）、臺北市政府捷運工程局〈Taipei Metro network point GeoJSON／臺北捷運路網車站點位〉（121140）、桃園市政府桃園捷運公司〈Taoyuan Airport MRT stations／桃園機場捷運車站資料〉（128394）、臺中捷運股份有限公司〈Taichung Metro Green Line stations／臺中捷運綠線車站資料〉（144164）、高雄市政府捷運工程局〈Kaohsiung Metro Red/Orange Line stations／高雄捷運紅橘線車站資料〉（88233）、〈Kaohsiung Circular LRT stations／高雄環狀輕軌車站資料〉（102184）、衛生福利部中央健康保險署〈NHI contracted medical centers／醫學中心〉（39280）、〈NHI contracted regional hospitals／區域醫院〉（39281）、〈NHI contracted district hospitals／地區醫院〉（39282）、勞動部勞工保險局〈衛生福利部評鑑合格之醫院名單／MOHW-accredited hospitals & teaching hospitals〉（6271）、國防部軍醫局〈國軍醫院基本資料／Military hospitals directory〉（136354）、金融監督管理委員會〈All FSC financial institutions／金融機構基本資料（總機構）〉（6041）、金融監督管理委員會證券期貨局〈TWSE listed companies／上市公司基本資料〉（18419）、〈TPEx OTC companies／上櫃公司基本資料〉（25036）、〈TPEx emerging (興櫃) companies／興櫃公司基本資料〉（28568）、〈FSC public reporting (公開發行) companies／公開發行公司基本資料〉（28567）、〈64 securities firms with short names／證券商基本資料〉（20765）、〈64 securities firm HQs／證券商總公司基本資料〉（11545）、金融監督管理委員會銀行局〈14 unique FHCs／金融控股公司及直接投資之子公司〉（28775）、金融監督管理委員會保險局〈52 insurers／保險公司基本資料〉（7186）、文化部〈全國博物館名錄〉（6242）、〈全國地方文化館名錄〉（6244）、文化部影視及流行音樂產業局〈2025年全國電影院位置資料〉（22213）、原住民族委員會〈臺灣原住民族地方文化館〉（164242）、〈原住民族相關博物館〉（164266）、交通部觀光署〈民營遊樂園基本資料〉（38257）、〈觀光資訊資料庫-景點〉（7777）、經濟部產業發展署〈全國觀光工廠名錄〉（6848）、農業部林業及自然保育署〈自然步道基本資料〉（71520）、〈所轄森林遊樂區基本資料〉（37675）、內政部國家公園署〈國家公園內遊憩資訊-步道簡介〉（9963）、〈國家公園景點-遊憩據點〉（9968）、臺北市市場處〈臺北市攤販集中場〉（121594）、桃園市政府經濟發展局〈桃園市內觀光夜市〉（25965）、桃園市政府地政局〈桃園市公辦市地重劃區〉（46397）、臺中市政府經濟發展局〈臺中市列管夜市〉（85028）、臺南市政府〈臺南市地名舊稱對照〉（140066）、臺南市政府經濟發展局〈臺南市已取得設置許可夜市名冊〉（53634）、臺南市政府地政局〈臺南市政府公辦市地重劃執行情形〉（53421）、高雄市政府經濟發展局〈高雄市攤集場名冊〉（47005）、新北市政府地政局〈新北市公辦市地重劃成果〉（125432）、〈新北市自辦市地重劃成果〉（123714）。上述開放資料依政府資料開放授權條款第 1 版 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之
+- 署名：三方標示寫進 App 的 `Resources/LICENSES/CC-BY-SA-4.0-attribution.txt`，NSI 的版權聲明全文另附 `Resources/LICENSES/name-suggestion-index-BSD-3-Clause.txt`；`school-list` 候選來源的致謝（VanguardLexicon 的版權聲明與授權名稱）同寫在該檔
+
+來源檔 `data/lexicon/names-creators.tsv`
+
+- 來源：實況主、YouTuber、VTuber、節目與頻道名、戲劇與電影作品名與角色、歌曲、新聞與運動人物，以及台灣以外的中文圈名人與店家的人名（詞、讀音、備註）。名字字串來自 Muse（Meta 平台的建議，只取名稱）、Discord 提的名字；收錄依台灣公開論壇的用量（看板 ≥ 3、文章 ≥ 10，只取詞，不含原文）與同讀音規則。建置輸入，由 `tools/build_names.py --append-creators` 追加到 `names-add.tsv` 檔尾（標籤 `creator`）
+- 授權：CC0（名稱清單與用量判定）；追加進 `names-add.tsv` 後隨該檔以 CC BY-SA 4.0 散布
+- 署名：—
+
+來源檔 `data/lexicon/names-stores.tsv`
+
+- 來源：店家、餐廳、飯店、企業、軟體的名稱（詞、讀音、備註；共 243 詞，含跨 6 個月熱詞檢出併入之「凱渥」「威京集團」，以及使用者投稿的「圖奇」「健保快易通」「莫德納」「隱適美」「星巴」）。名稱來自 Muse（Meta 平台的建議，只取名稱）與台灣公開論壇跨 6 個月熱詞檢出；收錄依台灣公開論壇的用量（看板 ≥ 3、文章 ≥ 10，只取詞，不含原文）、出貨解碼器現在打錯、用量多於原本第一名。四列軟體名稱（善解、善解輸入法、唯音、唯音輸入法）是人工補的，不看論壇用量。建置輸入，追加到 `names-add.tsv` 檔尾（標籤 `store`）
+- 授權：CC0（名稱清單與用量判定）；追加後隨 `names-add.tsv` 以 CC BY-SA 4.0 散布
+- 署名：—
+
+來源檔 `data/lexicon/names-manual.tsv`
+
+- 來源：手動補的常見專有名詞（詞、備註、讀音），建置輸入
+- 授權：CC0；併入 `names-add.tsv` 後隨該檔以 CC BY-SA 4.0 散布
+- 署名：—
+
+## 標籤 slang
+
+來源檔 `data/lexicon/slang-add.tsv`
+
+- 來源：網路用語詞表（詞、讀音、來源，部分列有第四欄加分）。詞取自中文維基的網路用語與流行語列表、中英文維基詞典的分類（MediaWiki API）、Fandom 上 PTT 鄉民百科與迷因 Wiki 的分類標題、台灣公開論壇的用量（只取詞，不含原文）、Muse（Meta 平台的流行語建議，收錄前都用論壇用量確認，只取詞）、Discord 提供的詞；建置輸入，由 `tools/build_overlay.py` 接進 `overlay-add.tsv`
+- 授權：**CC BY-SA 4.0**；PTT 鄉民百科與迷因 Wiki 的文字是 CC BY-SA 3.0，依 3.0 的「後續版本」條款以 4.0 散布；Discord 提供的詞 CC0
+- 署名：Wikipedia 與 Wiktionary 貢獻者、PTT 鄉民百科 contributors（Fandom）、Fandom 迷因 Wiki 貢獻者
+
+來源檔 `data/lexicon/overlay-add.tsv`
+
+- 來源：由 `tools/build_overlay.py` 從 Wikimedia 2026-10-01 的標題 dump 產生：中文維基、英文維基詞典、中文維基詞典（`all-titles-in-ns0`）；標籤 `補詞` 的列（`--tails-only --supplement`，`docs/spec/lexicon-and-packs.md` §2.14）另取自CC-CEDICT（MDBG 發佈，CC BY-SA 4.0，2026-11-30 版，https://www.mdbg.net/chinese/dictionary?page=cc-cedict ；只取繁體詞頭，不取拼音與釋義）與中文維基標題，只取詞頭字串，用量用語料（維基文字、g0v、台灣公開論壇、口語訓練句）數出來，語料不在檔案內。OpenCC `STCharacters.txt`、`JPShinjitaiCharacters.txt`（Apache-2.0）只用來過濾，不在檔案內。讀音的依據之一是教育部《國語辭典簡編本》（只取詞名、注音一式、變體類型與變體注音來決定讀音，原資料不散布、不在檔案內）。標籤 `萌典補詞` 的列（19,607 列，固定資料，建置不再產生、由 `--tails-only` 原樣保留，`docs/spec/lexicon-and-packs.md` §2.7）收錄中華民國教育部《重編國語辭典修訂本》的詞目（經萌典 `dict-revised` 轉錄；詞目照原樣收錄，讀音取自辭典），`補詞` 的候選則不取辭典詞目。含「一」「不」的詞另有依 `tools/build_sandhi.py` 規則推出的變調讀音列；`tools/colloq-words.tsv` 列出的疊字詞另有疊字陰平化的讀音列（標籤 `colloq`，詞由那份詞表決定、讀音由規則從這一層自己的讀音推出，見該檔那一列）；檔尾依序接 `overlay-manual.tsv`（手動加的詞）與 `slang-add.tsv`（網路用語）的列。隨 App 內附
+- 授權：**CC BY-SA 4.0**（`萌典補詞` 列的詞目另依 CC BY-ND 3.0 臺灣，署名教育部）；《國語辭典簡編本》為 CC BY-ND 3.0 臺灣（教育部，只用於決定讀音，資料本身不散布）
+- 署名：Wikipedia 與 Wiktionary 貢獻者、CC-CEDICT 貢獻者（MDBG）、中華民國教育部《重編國語辭典修訂本》（`萌典補詞` 列）；網路用語列另見 `slang-add.tsv` 一列
+
+## 標籤 it
+
+來源檔 `data/packs/it-add.tsv`、`data/packs/it-sources.tsv`、`data/packs/it.json`
+
+- 來源：由 `tools/build_it_pack.py` 產生，只收詞（字串）與讀音，不收定義或說明。來源：(1) 國家教育研究院「電子計算機學術名詞」（data.gov.tw 資料集 15416）的中文名稱（過維基詞頻門檻）與「兩岸對照名詞—計算機學術名詞」（資料集 15275）的中文名稱；(2) 中文維基百科 `Module:CGroup/IT`、`Module:CGroup/Electronics` 的 zh-tw 值，以及 AI 相關分類（人工智能、机器学习、大型语言模型、自然語言處理、深度学习、人工神经网络、生成式人工智能、计算机视觉，往下兩層）的條目標題（過詞頻門檻與 Wikidata 專有名詞過濾）；(3) `it-manual.tsv`。每個詞的來源在 `it-sources.tsv`；`it.json` 記版號、各來源與計數檔的雜湊、各條規則擋下的數量。原始下載不進 repo。`it-add.tsv` 隨 App 內附，設定裡可開關
+- 授權：**CC BY-SA 4.0**；國家教育研究院的資料依政府資料開放授權條款 (Open Government Data License) 釋出，提供機關：國家教育研究院（https://data.gov.tw/license ）
+- 署名：Wikipedia 貢獻者；國家教育研究院。標示寫進 App 的 `Resources/LICENSES/CC-BY-SA-4.0-attribution.txt`
+
+## 標籤 meme
+
+來源檔 `data/packs/meme-add.tsv`、`data/packs/meme-sources.tsv`、`data/packs/meme.json`
+
+- 來源：由 `tools/build_meme_pack.py` 產生（`docs/spec/lexicon-and-packs.md` §9）：只收詞（字串）與讀音，不收定義、說明或網頁原文。候選的標題來自 Fandom 上的迷因 Wiki 與 PTT 鄉民百科（CC BY-SA 3.0，依「或更新版本」改用 4.0）與中文維基百科；另有模型建議與一個公開網站的詞條字串，只當候選、只取字串；收錄由審定清單 `data/packs/meme-allow.tsv`（建置輸入）決定，並依台灣公開論壇（論壇 A）的用量（審定清單裡標為指定詞的不看用量）。來源欄記類別代號，另有類別欄（`meme`、`offensive`）。隨 App 內附，設定裡可開關（預設開）；署名寫進 App 的 `Resources/LICENSES/CC-BY-SA-4.0-attribution.txt`
+- 授權：**CC BY-SA 4.0**
+- 署名：迷因 Wiki 貢獻者、PTT 鄉民百科貢獻者（Fandom）、Wikipedia 貢獻者
+
+## 標籤 beauty
+
+CC0，無署名義務。
+
+來源檔 `data/packs/beauty-add.tsv`、`data/packs/beauty-sources.tsv`、`data/packs/beauty.json`
+
+- 來源：由 `tools/build_meme_pack.py --pack beauty` 產生（`docs/spec/lexicon-and-packs.md` §8）：只收詞（字串）與讀音，不收定義、說明或網頁原文。候選來自公開網站與台灣公開論壇（論壇 A）的挖詞（只取字串），收錄依論壇 A 的用量；來源欄只記類別代號。隨 App 內附，設定裡可開關（預設開）；沒有 CC BY-SA 的來源，所以署名檔不列它
+- 授權：CC0（名稱清單與用量判定，沒有第三方著作權內容）
+- 署名：—
+
+---
+
+# name-suggestion-index 的授權全文（善解 LICENSES/name-suggestion-index-BSD-3-Clause.txt 原樣抄錄）
+
+name-suggestion-index (NSI), https://github.com/osmlab/name-suggestion-index
+Licence of the whole repository including its data: BSD-3-Clause.
+Copied verbatim from LICENSE.md at commit ac22bfd445b729b567070c1b0900be6d0c6ef924 (the nsi_commit recorded in data/lexicon/names.json).
+
+## BSD 3-Clause
+
+Copyright 2026, name-suggestion-index contributors
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

@@ -165,6 +165,14 @@ jobs:
       - name: Native host test
         run: ./decoder-native/scripts/run_host_test.sh -fsanitize=address,undefined
 
+      # 只跑工具自己的測試（取檔測試連本機假伺服器）；取檔與評測本身仍是手動執行。
+      - name: Dictionary tooling tests
+        run: |
+          # 要單獨一行：寫成 python3 的前綴時建置失敗不會中斷，引擎測試只會被略過。
+          EVAL_ENGINE="$(./decoder-native/scripts/build_eval_engine.sh)"
+          export EVAL_ENGINE DATA_DIR="${PWD}/decoder-native/src/main/assets/chewing"
+          python3 -m unittest discover -v -s decoder-native/dict-src/bopomola/tests
+
       - name: Ktfmt check
         run: ./gradlew --no-daemon ktfmtCheck
 
