@@ -75,7 +75,8 @@ class InputController(
         val now = clock()
         worker.execute {
             val old = session?.takeIf { isRestart && it.info.mayBeSameAs(field) }
-            // 下限是 0：上屏比這次重新連線還晚的（當時還在排隊），不是 App 對它的反應。
+            // 下限是 0：上屏比這次重新連線還晚的（當時還在排隊），不是 App 對它的反應。只記最後一次上屏，
+            // 所以排隊中的下一次上屏會蓋掉引起這次重新連線的那一次——那時也清掉。
             if (old != null && now - old.lastCommitAt in 0..KEEP_COMPOSING_MS) {
                 learningGate.isAllowed = field.mayLearn
                 old.info = field
@@ -84,7 +85,8 @@ class InputController(
                 // 舊欄位的東西清掉之後才開放學習。
                 learningGate.isAllowed = false
                 val navigator = old?.navigator ?: KeyboardNavigator(field.type, field.isAsciiOnly)
-                // 先換頁再碰 decoder：第一次載入字典要一段時間，這期間不可以在密碼欄顯示注音鍵盤。
+                // 先換頁再碰 decoder：這一欄碰上第一次載入字典時要等一段時間，等的時候就要是它自己的鍵盤。
+                // 載入中才排進來的換欄位管不到，要等載入完才換頁。
                 session = null
                 _state.value =
                     ImeUiState(navigator.current, isZhuyinUnavailable = isZhuyinUnavailable)
@@ -215,8 +217,9 @@ class InputController(
             private set
 
         override fun commitText(text: String) {
-            connection.commitText(text)
+            // 先記時間：App 對這次上屏的反應不會早於送出的那一刻。
             lastCommitAt = clock()
+            connection.commitText(text)
         }
 
         override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) =

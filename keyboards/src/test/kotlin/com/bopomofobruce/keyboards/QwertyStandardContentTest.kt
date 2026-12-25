@@ -27,8 +27,15 @@ class QwertyStandardContentTest {
     @Test
     fun `letters are where a QWERTY typist expects them`() {
         for (keyboard in both) {
-            val letters = shortChars(keyboard).filter { it.isLetter() }.joinToString("")
-            assertEquals("qwertyuiopasdfghjklzxcvbnm", letters, keyboard.id)
+            val letterRows =
+                keyboard.rows
+                    .map { row ->
+                        row.mapNotNull { (it.action as? KeyAction.Character)?.char }
+                            .filter { it.isLetter() }
+                            .joinToString("")
+                    }
+                    .filter { it.isNotEmpty() }
+            assertEquals(listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"), letterRows, keyboard.id)
         }
     }
 

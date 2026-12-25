@@ -25,7 +25,7 @@ data class FieldInfo(
             id == other.id
 }
 
-/** [mayLearn] 由呼叫端用 `EditorInfo.allowsPersonalizedLearning()` 算好傳進來。 */
+/** [mayLearn] 由呼叫端算好傳進來；這裡不看欄位類型，也不看 `IME_FLAG_NO_PERSONALIZED_LEARNING`。 */
 internal fun fieldInfo(inputType: Int, imeOptions: Int, mayLearn: Boolean, id: Any?): FieldInfo =
     FieldInfo(
         type = imeInputType(inputType),

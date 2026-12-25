@@ -131,6 +131,25 @@ class InputControllerTest {
     }
 
     @Test
+    fun `a reconnection asked for while the text is still going out keeps the composing`() {
+        val first = controller.start()
+        val second = RecordingConnection()
+        controller.type("ㄇㄟˊㄒ")
+        first.onCommit = {
+            isPaused = true
+            controller.startInput(text, second, isRestart = true)
+            isPaused = false
+            time += 1 // commitText 返回得比 App 的反應晚
+        }
+        controller.select(1, state.input.candidates[1])
+        queue.forEach { it.run() }
+        assertEquals("ㄒ", state.input.composing)
+        controller.press(KeyAction.Enter)
+        assertEquals(listOf("梅"), first.log)
+        assertEquals(listOf("ㄒ"), second.log)
+    }
+
+    @Test
     fun `a reconnection asked for before the text went out is not a reaction to it`() {
         val first = controller.start()
         controller.type("ㄇㄟˊㄒ")
@@ -147,12 +166,29 @@ class InputControllerTest {
     }
 
     @Test
-    fun `the old field is cleared before learning is allowed again`() {
-        controller.start(text.copy(mayLearn = false))
-        controller.type("ㄇㄟˊ")
-        controller.start()
-        assertTrue(gate.isAllowed)
+    fun `the decoder is only ever cleared while learning is closed`() {
+        val hidden = text.copy(mayLearn = false)
+        for (field in listOf(text, hidden, text)) {
+            controller.start(field)
+            assertEquals(field.mayLearn, gate.isAllowed)
+            controller.type("ㄇㄟˊ")
+        }
+        val resets = decoder.resets
+        controller.finishInput()
+        assertEquals(resets + 1, decoder.resets)
         assertEquals(emptyList<Boolean>(), decoder.resetsWithLearning)
+    }
+
+    @Test
+    fun `a decoder that cannot be cleared does not stop a field from starting or ending`() {
+        controller.start()
+        decoder.isResetBroken = true
+        controller.start(text.copy(type = ImeInputType.PASSWORD, mayLearn = false))
+        assertEquals(1, errors.size)
+        assertEquals(KeyboardPage.PASSWORD, state.page)
+        controller.finishInput()
+        assertEquals(2, errors.size)
+        assertFalse(gate.isAllowed)
     }
 
     @Test
@@ -169,8 +205,8 @@ class InputControllerTest {
 
     @Test
     fun `a restart in a field that is visibly another one, or comes first, starts over`() {
-        controller.start(isRestart = true)
-        assertEquals(KeyboardPage.ZHUYIN, state.page)
+        controller.start(text.copy(type = ImeInputType.PASSWORD), isRestart = true)
+        assertEquals(KeyboardPage.PASSWORD, state.page)
         for (other in listOf(text.copy(type = ImeInputType.PASSWORD), text.copy(id = "other"))) {
             controller.start()
             controller.press(KeyAction.Character('a'), KeyAction.SymbolToggle)
@@ -359,9 +395,11 @@ class InputControllerTest {
     private class RecordingConnection : FieldConnection {
         val log = mutableListOf<String>()
         var onSendKey: (() -> Unit)? = null
+        var onCommit: (() -> Unit)? = null
 
         override fun commitText(text: String) {
             log += text
+            onCommit?.invoke()
         }
 
         override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) = error("不該呼叫")
