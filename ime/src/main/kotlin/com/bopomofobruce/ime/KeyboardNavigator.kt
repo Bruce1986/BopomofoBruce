@@ -27,7 +27,7 @@ enum class KeyboardPage(
  *
  * 用堆疊記來源：符號頁疊在原本的鍵盤上，「返回」彈出一層；注音與英文是主鍵盤，切換時整個換掉，不往上疊。
  */
-class KeyboardNavigator(type: ImeInputType = ImeInputType.TEXT) {
+class KeyboardNavigator(type: ImeInputType = ImeInputType.TEXT, isAsciiOnly: Boolean = false) {
     /** 這個欄位的英文鍵盤：密碼、網址欄有專用的，切語言時回到它，不要換成通用的。 */
     private val latin: KeyboardPage
     private val pages: ArrayDeque<KeyboardPage>
@@ -35,7 +35,7 @@ class KeyboardNavigator(type: ImeInputType = ImeInputType.TEXT) {
     init {
         val home =
             when (type) {
-                ImeInputType.TEXT -> KeyboardPage.ZHUYIN
+                ImeInputType.TEXT -> if (isAsciiOnly) KeyboardPage.ENGLISH else KeyboardPage.ZHUYIN
                 ImeInputType.NUMBER -> KeyboardPage.NUMBER
                 ImeInputType.PHONE -> KeyboardPage.PHONE
                 ImeInputType.URL,
