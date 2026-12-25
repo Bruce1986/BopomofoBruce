@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,8 +27,6 @@ import androidx.compose.ui.unit.sp
 import com.bopomofobruce.common.Candidate
 import com.bopomofobruce.common.InputState
 import com.bopomofobruce.common.KeyboardTheme
-
-private const val MAX_SHOWN_ZHUYIN = 9
 
 /** 左邊是打到一半的注音，右邊是可以橫向捲動的候選。有 [notice] 時改顯示它。 */
 @Composable
@@ -41,15 +41,24 @@ internal fun CandidateRow(
         Modifier.fillMaxWidth().height(theme.dimens.candidateRowHeightDp.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 注音太長時留尾端：使用者要看的是剛打的那幾個。
-        val label = notice ?: input.composing.takeLast(MAX_SHOWN_ZHUYIN)
-        if (label.isNotEmpty()) {
+        val labelStyle = TextStyle(textColor, 14.sp)
+        if (notice != null) {
             BasicText(
-                label,
-                Modifier.widthIn(max = if (notice == null) 120.dp else 480.dp)
-                    .padding(horizontal = 8.dp),
-                style = TextStyle(textColor, 14.sp),
+                notice,
+                Modifier.widthIn(max = 480.dp).padding(horizontal = 8.dp),
+                style = labelStyle,
                 overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+            )
+        } else if (input.composing.isNotEmpty()) {
+            // 注音太長時留尾端、裁掉開頭：使用者要看的是剛打的那幾個。Ellipsis 只會從尾端省略，不能用。
+            BasicText(
+                input.composing,
+                Modifier.widthIn(max = 120.dp)
+                    .padding(horizontal = 8.dp)
+                    .clipToBounds()
+                    .wrapContentWidth(Alignment.End, unbounded = true),
+                style = labelStyle,
                 maxLines = 1,
             )
         }
