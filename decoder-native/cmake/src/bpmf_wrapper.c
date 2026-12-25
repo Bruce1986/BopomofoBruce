@@ -286,17 +286,12 @@ void* bpmf_init(const char* data_path) {
  * behind to notice afterwards: the candidate window simply opens on whatever
  * came before it (verified on a host build: "ㄋㄧˇㄖㄨ" returned the 32
  * candidates of ㄋㄧˇ).
- *
- * The check is skipped once the pre-edit buffer is at MAX_CHI_SYMBOL_LEN:
- * from there on libchewing auto-commits the leading part as new syllables
- * arrive, so the buffer length no longer says whether this one was kept.
  */
 static int bpmf_send_key(ChewingContext* ctx, int key) {
     int was_pending = (chewing_zuin_Check(ctx) == 0);
     int len_before = chewing_buffer_Len(ctx);
     chewing_handle_Default(ctx, key);
-    return was_pending && chewing_zuin_Check(ctx) != 0 && len_before < MAX_CHI_SYMBOL_LEN &&
-           chewing_buffer_Len(ctx) <= len_before;
+    return was_pending && chewing_zuin_Check(ctx) != 0 && chewing_buffer_Len(ctx) <= len_before;
 }
 
 /*
@@ -366,6 +361,104 @@ static int is_raw_bopomofo_only(const char* text) {
     }
 }
 
+/* A growing '\n'-joined candidate list. `text` is NULL only before the first append. */
+typedef struct {
+    char* text;
+    size_t len; /* excluding the NUL */
+    size_t count;
+} CandidateList;
+
+/* Appends `candidate`. Returns 0 on out-of-memory; `list` is then unchanged. */
+static int append_candidate(CandidateList* list, const char* candidate) {
+    size_t cand_len = strlen(candidate);
+    size_t sep_len = (list->count > 0) ? 1 : 0;
+    char* grown = (char*)realloc(list->text, list->len + sep_len + cand_len + 1);
+    if (grown == NULL) {
+        return 0;
+    }
+    if (sep_len) {
+        grown[list->len] = '\n';
+    }
+    memcpy(grown + list->len + sep_len, candidate, cand_len + 1);
+    list->text = grown;
+    list->len += sep_len + cand_len;
+    list->count++;
+    return 1;
+}
+
+/*
+ * True if the symbol at `position` of the pre-edit buffer is something the
+ * user can only have as a raw bopomofo symbol: every single-character
+ * candidate libchewing offers there is a raw symbol. That is what an
+ * unfinished syllable such as the "ㄏ" of "ㄋㄧˇㄏ" turns into. It cannot be
+ * told apart by looking at the converted sentence alone, because a few real
+ * tone-1 syllables have the symbol as a dictionary entry next to a Han
+ * character (host build: "ㄑ" -> ㄑ, 胠).
+ *
+ * Out of memory counts as "raw", so that bpmf_input() fails closed.
+ */
+static int is_raw_symbol_at(ChewingContext* ctx, int position) {
+    chewing_handle_Home(ctx);
+    for (int i = 0; i < position; i++) {
+        chewing_handle_Right(ctx);
+    }
+    int only_raw = 1;
+    if (chewing_cand_open(ctx) == 0) {
+        chewing_cand_list_last(ctx); /* the shortest span: this symbol by itself */
+        chewing_cand_Enumerate(ctx);
+        while (only_raw && chewing_cand_hasNext(ctx)) {
+            char* candidate = chewing_cand_String(ctx);
+            if (candidate == NULL) {
+                break;
+            }
+            only_raw = is_raw_bopomofo_only(candidate);
+            chewing_free(candidate);
+        }
+        chewing_cand_close(ctx);
+    }
+    return only_raw;
+}
+
+/* True if any symbol of the converted `sentence` is a raw bopomofo symbol — see is_raw_symbol_at(). */
+static int has_raw_symbol(ChewingContext* ctx, const char* sentence) {
+    const char* cursor = sentence;
+    for (int position = 0;; position++) {
+        size_t consumed = 0;
+        uint32_t codepoint = next_utf8_codepoint(cursor, &consumed);
+        if (consumed == 0) {
+            return 0;
+        }
+        cursor += consumed;
+        if (bopomofo_key_for(codepoint) >= 0 && is_raw_symbol_at(ctx, position)) {
+            return 1;
+        }
+    }
+}
+
+/*
+ * Appends the phrases that start at the first syllable, longest span first:
+ * for ㄊㄞˊㄅㄟˇㄔㄜ that is 台北, 臺北, then 台, 臺, ... `sentence` is skipped
+ * because it is already in the list. Returns 0 on out-of-memory.
+ */
+static int append_leading_phrases(ChewingContext* ctx, CandidateList* list, const char* sentence) {
+    chewing_handle_Home(ctx);
+    if (chewing_cand_open(ctx) != 0) {
+        return 1;
+    }
+    int ok = 1;
+    do {
+        chewing_cand_Enumerate(ctx);
+        while (ok && chewing_cand_hasNext(ctx)) {
+            char* candidate = chewing_cand_String(ctx);
+            ok = candidate != NULL &&
+                 (strcmp(candidate, sentence) == 0 || append_candidate(list, candidate));
+            chewing_free(candidate);
+        }
+    } while (ok && chewing_cand_list_has_next(ctx) && chewing_cand_list_next(ctx) == 0);
+    chewing_cand_close(ctx);
+    return ok;
+}
+
 size_t bpmf_input(void* opaque_handle, const char* zhuyin, char** candidates_out) {
     BpmfHandle* handle = (BpmfHandle*)opaque_handle;
     /* Forget the previous call's candidates before ANY return, including the
@@ -401,8 +494,17 @@ size_t bpmf_input(void* opaque_handle, const char* zhuyin, char** candidates_out
             break; /* end of string */
         }
         cursor += consumed;
+        /*
+         * At the pre-edit limit libchewing would auto-commit the head of the
+         * sentence to make room, and the "sentence" would silently lose it.
+         * Stop feeding instead: the result then covers the first
+         * MAX_CHI_SYMBOL_LEN syllables, like any other candidate that does
+         * not reach the end of the buffer. The rest is still checked for
+         * unmapped characters.
+         */
+        int is_full = chewing_buffer_Len(ctx) >= MAX_CHI_SYMBOL_LEN;
         if (codepoint == ' ') {
-            if (bpmf_forward_space_if_pending(ctx)) {
+            if (!is_full && bpmf_forward_space_if_pending(ctx)) {
                 return 0; /* discarded syllable — see bpmf_send_key() */
             }
             continue;
@@ -419,7 +521,7 @@ size_t bpmf_input(void* opaque_handle, const char* zhuyin, char** candidates_out
             *candidates_out = (char*)kEmptyCandidates;
             return 0;
         }
-        if (bpmf_send_key(ctx, key)) {
+        if (!is_full && bpmf_send_key(ctx, key)) {
             /* A syllable libchewing has no entry for (e.g. the "ㄅㄧㄤˋ" of
              * "ㄋㄧˇㄅㄧㄤˋ") was just discarded. Fail closed for the whole
              * buffer, same as an unmapped character: *candidates_out is
@@ -440,124 +542,44 @@ size_t bpmf_input(void* opaque_handle, const char* zhuyin, char** candidates_out
         return 0; /* discarded syllable — see bpmf_send_key() */
     }
 
-    size_t count = 0;
-    int has_phrase_candidate = 0;
-    int enumeration_failed = 0;
-    char* joined = strdup("");
-    if (joined == NULL) {
-        /* OOM: *candidates_out is already the static empty string set above. */
+    /* Nothing but spaces was typed. */
+    if (chewing_buffer_Len(ctx) == 0) {
         return 0;
     }
-    /* Length of `joined` excluding its NUL, tracked here so the loop below
-     * does not re-scan everything joined so far with strlen() once per
-     * candidate. */
-    size_t joined_len = 0;
 
-    if (chewing_cand_open(ctx) == 0) {
-        chewing_cand_Enumerate(ctx);
-        while (chewing_cand_hasNext(ctx)) {
-            char* candidate = chewing_cand_String(ctx);
-            if (candidate == NULL) {
-                enumeration_failed = 1;
-                break;
-            }
-            size_t cand_len = strlen(candidate);
-            size_t sep_len = (count > 0) ? 1 : 0;
-            char* grown = (char*)realloc(joined, joined_len + sep_len + cand_len + 1);
-            if (grown == NULL) {
-                chewing_free(candidate);
-                enumeration_failed = 1;
-                break;
-            }
-            joined = grown;
-            if (sep_len) {
-                joined[joined_len] = '\n';
-            }
-            memcpy(joined + joined_len + sep_len, candidate, cand_len + 1);
-            joined_len += sep_len + cand_len;
-            if (!is_raw_bopomofo_only(candidate)) {
-                has_phrase_candidate = 1;
-            }
-            chewing_free(candidate);
-            count++;
-        }
-        chewing_cand_close(ctx);
+    char* sentence = chewing_buffer_String(ctx);
+    if (sentence == NULL) {
+        return 0; /* out of memory */
     }
-
     /*
-     * An enumeration cut short (candidate string or realloc returned NULL,
-     * i.e. out of memory) would otherwise hand back the first few candidates
-     * as if they were the whole list. Fail closed instead, the same way the
-     * other failure paths in this function report 0.
+     * An unfinished or meaningless symbol anywhere in the buffer (the "ㄏ" of
+     * "ㄋㄧˇㄏ", a doubled tone mark) is kept by libchewing as a literal symbol
+     * and would end up inside the sentence. Report 0 for the whole buffer.
      */
-    if (enumeration_failed) {
-        free(joined);
+    CandidateList list = {NULL, 0, 0};
+    int ok = !has_raw_symbol(ctx, sentence) && append_candidate(&list, sentence) &&
+             append_leading_phrases(ctx, &list, sentence);
+    chewing_free(sentence);
+    /* A list cut short by out-of-memory must not pass for the whole list. */
+    if (!ok) {
+        free(list.text);
         return 0;
     }
 
-    /*
-     * Fail closed when the only thing on offer is the raw symbol itself. A
-     * lone initial (e.g. the trailing "ㄏ" of "ㄋㄧˇㄏ", which is what a caller
-     * feeding a live buffer sends while the user is mid-syllable) or a bare
-     * tone mark is not dropped by libchewing when the tone-1 space arrives: it
-     * goes into the pre-edit buffer as a literal symbol, the candidate window
-     * opens on that symbol, and the list is the bopomofo letter itself and
-     * nothing else (verified on a host build: "ㄋㄧˇㄏ" enumerated exactly one
-     * candidate, "ㄏ"). That is not a phrase candidate, so report 0 and let
-     * bpmf_commit() reject every index.
-     *
-     * (A syllable libchewing discards outright never gets this far — see
-     * bpmf_send_key().)
-     *
-     * The test is on the candidate list, not on the pre-edit buffer, and it
-     * is all-or-nothing on purpose. A few real tone-1 syllables have the
-     * symbol as a dictionary entry next to Han characters (host build: "ㄑ" ->
-     * ㄑ, 胠; "ㄟ" -> ㄟ, 欸); those lists are returned whole, unfiltered, so
-     * the indices bpmf_commit() forwards to libchewing stay the ones the
-     * caller was shown.
-     */
-    if (count > 0 && !has_phrase_candidate) {
-        free(joined);
-        return 0;
-    }
-
-    handle->last_candidates = joined;
-    handle->last_candidate_count = count;
-    *candidates_out = joined;
-    return count;
+    handle->last_candidates = list.text;
+    handle->last_candidate_count = list.count;
+    *candidates_out = list.text;
+    return list.count;
 }
 
 void bpmf_commit(void* opaque_handle, size_t index) {
-    if (opaque_handle == NULL) {
-        return;
-    }
     BpmfHandle* handle = (BpmfHandle*)opaque_handle;
-    /* Reject out-of-range indices here rather than forwarding them to
-     * libchewing. Two reasons this check is not redundant with libchewing's
-     * own: (a) `index` is size_t but chewing_cand_choose_by_index() takes an
-     * int, so a caller that sends a negative value through a signed JNI jint
-     * arrives here as a huge size_t and the (int) cast wraps it straight back
-     * to a negative number — the cast, not the value, is what libchewing
-     * would see; (b) the enumeration bpmf_input() performed is the only place
-     * that knows how many candidates the caller was actually offered, and
-     * that number is not recoverable from the context alone. Out of range is
-     * a no-op, matching the "invalid input fails closed" behaviour the rest
-     * of this API already has (see bpmf_input()'s unmapped-character path). */
-    if (index >= handle->last_candidate_count) {
+    if (handle == NULL || index >= handle->last_candidate_count) {
         return;
     }
-    /* The list bpmf_input() enumerated is only valid for one commit: choosing
-     * a candidate advances libchewing's composition state, so a second
-     * bpmf_commit() without an intervening bpmf_input() would index into a
-     * different candidate list than the one the caller was shown. Invalidate
-     * the count so that second call is the same silent no-op as any other
-     * out-of-range index. */
+    /* One commit per bpmf_input() result; see bpmf.h for why nothing is told to libchewing. */
     handle->last_candidate_count = 0;
-    ChewingContext* ctx = handle->ctx;
-    if (chewing_cand_open(ctx) == 0) {
-        chewing_cand_choose_by_index(ctx, (int)index);
-        chewing_cand_close(ctx);
-    }
+    chewing_Reset(handle->ctx);
 }
 
 void bpmf_free(void* opaque_handle) {
