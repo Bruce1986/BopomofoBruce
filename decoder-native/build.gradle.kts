@@ -336,9 +336,7 @@ tasks
 // line keeps it on the in-module assemble paths — a manual `./gradlew
 // assembleRelease` before signing/upload, or `assembleDebug` alone —
 // independent of how AGP wires package*Assets. That matters most for
-// release: CI runs testDebugUnitTest right after assembleDebug in the same
-// job, but never runs assembleRelease or testReleaseUnitTest, so no CI step
-// would notice if the release path lost both routes to the check.
+// release: CI packages the release assets but never runs assembleRelease.
 tasks
     .matching {
         it.name == "assembleDebug" ||
