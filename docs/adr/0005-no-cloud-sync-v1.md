@@ -45,7 +45,7 @@ Solo Edition 整個劃掉雲端 + 帳號相關（[SoloEdition §1, §5](../REBUI
 - 不接 Google Sign-In、Google Play Services Auth、Drive API
 - 不接遙測 / crash reporting SDK：不裝 Sentry、Firebase Crashlytics、自架 OpenTelemetry。**唯一例外**：Play Console 內建的 ANR / Crash 收集（這是 Play Store 平台層、不算 app 主動上傳）
 - 不做 OTA self-update（Omaha-like）— 更新走 Play Store / F-Droid 標準管道
-- 個人字典純本機 Room；**Android 系統備份完全禁用**（W0-1 已 commit `android:allowBackup="false"`）— 這同時關掉雲端備份與本地 D2D 傳輸。v1 不留任何系統層備份通道；換手機資料保留待 v1.5/v2 評估（可能透過 ADR-superseded 路徑改用 `dataExtractionRules` 細粒度開放 D2D，仍禁雲端）
+- 個人字典純本機 Room；**Android 系統備份完全禁用**（W0-1 已 commit `android:allowBackup="false"`）。（2026-12-26 更正：原文寫這一項同時關掉雲端備份與本地 D2D 傳輸，但 [Android 12 以上的部分廠商裝置](https://developer.android.com/about/versions/12/backup-restore)只關雲端，所以另加 `dataExtractionRules`，兩種都排除全部資料。）v1 不留任何系統層備份通道；換手機資料保留待 v1.5/v2 評估（可能透過 ADR-superseded 路徑改用 `dataExtractionRules` 細粒度開放 D2D，仍禁雲端）
 - 主題的相片背景：使用者選的圖讀自本地 `MediaStore`，不上傳、不雲端 sync
 - 任何 review 建議（人類或 AI）若涉及網路請求、遙測、雲同步、第三方 SDK 連線 → 直接 reject（[AGENTS.md](../../AGENTS.md#專案特定注意事項) 已明文）
 
