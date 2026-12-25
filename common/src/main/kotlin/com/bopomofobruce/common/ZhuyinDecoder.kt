@@ -18,7 +18,8 @@ interface ZhuyinDecoder {
     /**
      * Push 一段注音 buffer，回傳候選詞列表（按 [Candidate.score] 降序，可能空）。
      *
-     * [buffer] 是 **完整** 的當前 composing buffer，不是 incremental delta（讓實作端決定要不要 diff）。
+     * [buffer] 是 **完整** 的當前 composing buffer，不是 incremental delta（讓實作端決定要不要 diff）。一聲音節後面以 ASCII
+     * 空白結束，例如 `"ㄍㄨㄥ ㄖㄣˊ"`；最後一個音節的空白可有可無。
      */
     fun input(buffer: String): List<Candidate>
 

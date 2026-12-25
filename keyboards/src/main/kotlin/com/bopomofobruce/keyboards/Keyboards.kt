@@ -119,12 +119,7 @@ object Keyboards {
     /**
      * 注音 4×10，直向。大千式配列，見 [KeyboardLoader] 所讀 JSON 內的來源附註。
      *
-     * **已知落差（W2-B 之前）：直向時打不出任何數字，而且完全沒有替代路徑。**本配列沒有 數字鍵（40 格塞不下），唯一走得到的逃生口 [symbolStandard] 的 30
-     * 個字元裡也**沒有** 數字（全形或半形都沒有），所以「我今年30歲」這種句子在直向下打不完；[LanguageToggle] 的目的地（通用英數鍵盤）要等 W2-B。橫向
-     * [zhuyin4x10Landscape] 因為多一列數字快捷鍵 反而打得出來——**轉個方向就多一個功能**，而使用者沒有理由想到要轉方向。
-     *
-     * 這個缺口跨兩個檔案（本配列缺、符號頁也缺），單看任何一份 JSON 都不會發現，所以寫在 這裡。若 W2-B 有延誤，最小的止血是在 [symbolStandard] 補上全形
-     * `０`–`９`——它已經是 直向唯一到得了的地方。
+     * 本配列沒有數字鍵（40 格塞不下）。直向要打數字，按「英數」到 [qwertyStandardPortrait] 長按字母第一列。
      */
     val zhuyin4x10Portrait: KeyboardDef by lazy {
         KeyboardLoader.loadFromResource("keyboards/zhuyin_4x10_portrait.json")
@@ -139,8 +134,8 @@ object Keyboards {
      * 標準符號鍵盤（含全形標點 ，。、；：「」『』）。目前僅一頁；多頁／半形切換留待後續。
      *
      * **控制列三顆切換鍵**：
-     * - 「ABC」掛 [com.bopomofobruce.common.KeyAction.LanguageToggle]——字面語意「切換到英文/數字鍵盤」，
-     *   跟標籤一致。**落差**：`Keyboards.all` 目前沒有通用英文鍵盤可當它的目的地（不在 W1-C 交付範圍）， 已登記為 W2-B follow-up，不在本輪新增。
+     * - 「ABC」掛 [com.bopomofobruce.common.KeyAction.LanguageToggle]——字面語意「切換到英文/數字鍵盤」， 跟標籤一致；目的地是
+     *   [qwertyStandardPortrait] / [qwertyStandardLandscape]，依當時 orientation 擇一。
      * - 「注音」掛 [com.bopomofobruce.common.KeyAction.Custom]（id `"switch_to_zhuyin"`）——`KeyAction`
      *   sealed 型別裡沒有任何內建變體字面上代表「切回注音鍵盤」（`symbol_toggle`/`language_toggle` 只覆蓋 「去符號」「去英數」兩個方向），改用
      *   `Custom` 這個 escape hatch（見 [com.bopomofobruce.common.KeyAction] KDoc：「不需要為每個新功能擴 sealed
@@ -254,6 +249,21 @@ object Keyboards {
         KeyboardLoader.loadFromResource("keyboards/datetime_standard.json")
     }
 
+    /**
+     * 通用英文，直向；[com.bopomofobruce.common.KeyAction.LanguageToggle] 的目的地（owner 2026-12-25 裁決）。
+     *
+     * 字母與長按的數字、符號大致同 [passwordQwerty]，另加 `,`、`'`、`"`、`/`、`;`，換掉較少用的 `~`、`^`。控制列的「符號」去
+     * [symbolStandard]，「注音」回注音鍵盤。
+     */
+    val qwertyStandardPortrait: KeyboardDef by lazy {
+        KeyboardLoader.loadFromResource("keyboards/qwerty_standard_portrait.json")
+    }
+
+    /** 通用英文，橫向。多一列數字，所以字母第一列的長按改放直向沒有的符號（`~`、`^`、`+`、括號…）；其餘同 [qwertyStandardPortrait]。 */
+    val qwertyStandardLandscape: KeyboardDef by lazy {
+        KeyboardLoader.loadFromResource("keyboards/qwerty_standard_landscape.json")
+    }
+
     /** 所有內建鍵盤，供批次驗證（round-trip / schema test）與 `:ime` 端列舉使用。 */
     val all: List<KeyboardDef> by lazy {
         listOf(
@@ -265,6 +275,8 @@ object Keyboards {
             phoneDialpad,
             urlQwerty,
             datetimeStandard,
+            qwertyStandardPortrait,
+            qwertyStandardLandscape,
         )
     }
 }
