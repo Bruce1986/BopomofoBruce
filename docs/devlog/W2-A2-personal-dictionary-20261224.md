@@ -21,7 +21,7 @@
 - 接線：#16 合併後，由 `DecoderModule` 把 `ChewingZhuyinDecoder` 包進 `PersonalizedZhuyinDecoder`；`onDictionaryError` 至少要記 log。
 - `:ime` 接上之前要有「這一欄不要學習」的開關（密碼欄、`IME_FLAG_NO_PERSONALIZED_LEARNING`）。
 - 設定頁的個人字典管理（列出、清空）還沒有查詢介面，W2-C 做的時候再加。
-- CI 不跑 `connectedDebugAndroidTest`，SQL 只有實機測試守著。Android 9（SQLite 3.22）沒有實機跑過。
+- CI 不跑 `connectedDebugAndroidTest`；SQL 本身從 2026-12-26 起由 `decoder/scripts/test_personal_dict_sql.py` 在 CI 守著，Room 的開檔與重開仍只有實機測試。Android 9（SQLite 3.22）沒有實機跑過。
 
 ## 驗證
 
