@@ -136,6 +136,8 @@ class InputController(
         }
 
     private fun press(session: Session, key: KeyData) {
+        // 畫面這時顯示的是載入失敗，看不到組字；照收的話，之後的退格與 Enter 會作用在看不見的注音上。
+        if (isZhuyinUnavailable && key.action is KeyAction.Zhuyin) return
         val enterAction = session.info.enterAction
         val isComposing = session.chain.state.value.composing.isNotEmpty()
         if (key.action == KeyAction.Enter && enterAction != null && !isComposing) {
