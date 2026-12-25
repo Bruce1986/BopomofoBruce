@@ -6,9 +6,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.bopomofobruce.common.Candidate
 import com.bopomofobruce.common.KeyData
@@ -30,23 +33,27 @@ fun KeyboardScreen(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val keyboard = state.keyboard(isLandscape)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(theme.colors.background.toColor())
-            .navigationBarsPadding()
-    ) {
-        CandidateRow(
-            input = state.input,
-            notice =
-                if (state.isZhuyinUnavailable && state.page == KeyboardPage.ZHUYIN)
-                    "注音引擎載入失敗，請確認儲存空間足夠後重開鍵盤"
-                else null,
-            theme = theme,
-            onCandidate = onCandidate,
-        )
-        val keyHeight = keyHeightDp(theme.dimens, keyboard.rowCount, configuration.screenHeightDp)
-        SoftKeyboard(keyboard, state.isShifted, theme, keyHeight.dp, onKey, onRepeat)
+    // 系統語言由右到左時也不可以翻轉：鍵位是固定的，注音與候選也是由左到右讀。
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Column(
+            modifier
+                .fillMaxWidth()
+                .background(theme.colors.background.toColor())
+                .navigationBarsPadding()
+        ) {
+            CandidateRow(
+                input = state.input,
+                notice =
+                    if (state.isZhuyinUnavailable && state.page == KeyboardPage.ZHUYIN)
+                        "注音引擎載入失敗，請確認儲存空間足夠後重開鍵盤"
+                    else null,
+                theme = theme,
+                onCandidate = onCandidate,
+            )
+            val keyHeight =
+                keyHeightDp(theme.dimens, keyboard.rowCount, configuration.screenHeightDp)
+            SoftKeyboard(keyboard, state.isShifted, theme, keyHeight.dp, onKey, onRepeat)
+        }
     }
 }
 

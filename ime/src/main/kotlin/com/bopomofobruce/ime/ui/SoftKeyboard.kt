@@ -121,15 +121,19 @@ internal fun sideGaps(rows: List<List<KeyData>>): List<Float> {
 internal fun shownLabel(key: KeyData, isShifted: Boolean): String =
     if (isShifted && key.action is KeyAction.Character) key.label.uppercase() else key.label
 
-/** 寬 [contentWidth] 的字要縮到幾倍，才放得進 [availableWidth]；放得下就不縮。 */
-internal fun fitScale(contentWidth: Int, availableWidth: Int): Float =
-    if (contentWidth <= availableWidth) 1f else availableWidth.toFloat() / contentWidth
+/** 大小 [content] 的字要縮到幾倍，才放得進 [available]；放得下就不縮。 */
+internal fun fitScale(content: Int, available: Int): Float =
+    if (content <= available) 1f else available.toFloat() / content
 
-/** 字太寬時等比縮小到放得下。依實際量到的寬度，不看字數：窄螢幕、系統字級調大時，三個字也可能放不下。 */
-private fun Modifier.shrinkToFitWidth(): Modifier = layout { measurable, constraints ->
+/** 字太大時等比縮小到放得下。依實際量到的大小，不看字數：窄螢幕、系統字級調大時，兩三個字也可能放不下。 */
+private fun Modifier.shrinkToFit(): Modifier = layout { measurable, constraints ->
     // 不限寬度量：限了寬度，放不下的字會換到第二行，然後整個不見。
     val content = measurable.measure(Constraints())
-    val scale = fitScale(content.width, constraints.maxWidth)
+    val scale =
+        minOf(
+            fitScale(content.width, constraints.maxWidth),
+            fitScale(content.height, constraints.maxHeight),
+        )
     layout((content.width * scale).toInt(), (content.height * scale).toInt()) {
         content.placeWithLayer(0, 0) {
             scaleX = scale
@@ -235,7 +239,7 @@ private fun Key(
     ) {
         BasicText(
             shownLabel(data, isShifted),
-            Modifier.padding(horizontal = 1.dp).shrinkToFitWidth(),
+            Modifier.padding(horizontal = 1.dp).shrinkToFit(),
             style = TextStyle(textColor, (LABEL_SP * textScale).sp),
             maxLines = 1,
         )

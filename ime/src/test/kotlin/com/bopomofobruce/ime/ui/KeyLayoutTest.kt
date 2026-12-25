@@ -54,12 +54,6 @@ class KeyLayoutTest {
     }
 
     @Test
-    fun `text is shrunk only when it is wider than the key`() {
-        assertEquals(1f, fitScale(contentWidth = 60, availableWidth = 60))
-        assertEquals(0.5f, fitScale(contentWidth = 60, availableWidth = 30))
-    }
-
-    @Test
     fun `a screen reader can tell apart keys that do different things on the same emoji page`() {
         for (page in EmojiKeyboards.emojiPages + EmojiKeyboards.kaomojiPages) {
             val byName = page.rows.flatten().groupBy { spokenLabel(it, isShifted = false) }
@@ -67,6 +61,12 @@ class KeyLayoutTest {
                 assertEquals(1, keys.map { it.action }.distinct().size, "${page.id}: $name")
             }
         }
+    }
+
+    @Test
+    fun `text is shrunk only when it does not fit`() {
+        assertEquals(1f, fitScale(content = 60, available = 60))
+        assertEquals(0.5f, fitScale(content = 60, available = 30))
     }
 
     @Test
