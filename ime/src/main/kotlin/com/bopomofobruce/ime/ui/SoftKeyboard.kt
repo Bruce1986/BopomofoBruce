@@ -24,7 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -33,6 +35,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -114,6 +117,28 @@ internal fun sideGaps(rows: List<List<KeyData>>): List<Float> {
 /** 按鍵上顯示的字；Shift 按下時字母變大寫。 */
 internal fun shownLabel(key: KeyData, isShifted: Boolean): String =
     if (isShifted && key.action is KeyAction.Character) key.label.uppercase() else key.label
+
+/** 大小 [content] 的字要縮到幾倍，才放得進 [available]；放得下就不縮。 */
+internal fun fitScale(content: Int, available: Int): Float =
+    if (content <= available) 1f else available.toFloat() / content
+
+/** 字太大時等比縮小到放得下。依實際量到的大小，不看字數：窄螢幕、系統字級調大時，兩三個字也可能放不下。 */
+private fun Modifier.shrinkToFit(): Modifier = layout { measurable, constraints ->
+    // 不限寬度量：限了寬度，放不下的字會換到第二行，然後整個不見。
+    val content = measurable.measure(Constraints())
+    val scale =
+        minOf(
+            fitScale(content.width, constraints.maxWidth),
+            fitScale(content.height, constraints.maxHeight),
+        )
+    layout((content.width * scale).toInt(), (content.height * scale).toInt()) {
+        content.placeWithLayer(0, 0) {
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(0f, 0f)
+        }
+    }
+}
 
 /** 給螢幕閱讀器念的名字；圖形符號念出來沒有意義。 */
 internal fun spokenLabel(key: KeyData, isShifted: Boolean): String =
@@ -209,6 +234,7 @@ private fun Key(
     ) {
         BasicText(
             shownLabel(data, isShifted),
+            Modifier.padding(horizontal = 1.dp).shrinkToFit(),
             style = TextStyle(textColor, (LABEL_SP * textScale).sp),
             maxLines = 1,
         )
