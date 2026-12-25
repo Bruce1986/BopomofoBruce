@@ -1,0 +1,53 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "4300b370962439499183a722cc8c787f",
+    "entities": [
+      {
+        "tableName": "personal_dict",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`zhuyin` TEXT NOT NULL, `word` TEXT NOT NULL, `freq` INTEGER NOT NULL, `last_used_at` INTEGER NOT NULL, PRIMARY KEY(`zhuyin`, `word`))",
+        "fields": [
+          {
+            "fieldPath": "zhuyin",
+            "columnName": "zhuyin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "word",
+            "columnName": "word",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "freq",
+            "columnName": "freq",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastUsedAt",
+            "columnName": "last_used_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "zhuyin",
+            "word"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      }
+    ],
+    "views": [],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4300b370962439499183a722cc8c787f')"
+    ]
+  }
+}

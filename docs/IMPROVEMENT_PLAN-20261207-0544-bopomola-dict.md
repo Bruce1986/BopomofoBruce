@@ -168,7 +168,7 @@ host 端測試（不經 JNI 與 Android），對兩種字典組合輸入同一�
 - 基準：`word.dat,tsi.dat`
 - 實驗：`word.dat,tsi.dat,bopomola.dat`
 
-評測一律用整句介面，原因見 ADR-0007 Context 第 5 點：App 目前的 `bpmf_input()` 只讀最後一個音節的候選窗，補充詞在那條路徑上出不來，量了也沒有意義。動工前提成立後，若 App 的路徑不是整句轉換（例如改成從詞首列出多音節候選），要再補一套貼近該路徑的量法。
+評測一律用整句介面，原因見 ADR-0007 Context 第 5 點：寫這份計畫時，App 的 `bpmf_input()` 只讀最後一個音節的候選窗，補充詞在那條路徑上出不來，量了也沒有意義。2026-12-25 起（W2-A3），`bpmf_input()` 的第一個候選就是整句，後面是從第一個音節開始的詞；整句的量法直接適用於第一個候選，後面那些詞的排列另外看。
 
 - **整句介面**：用 libchewing 的 C API，以和 `bpmf_init()` 相同的參數建 context（`chewing_new3(資料目錄, NULL, 字典清單, NULL, NULL)`，與 `bpmf_wrapper.c` 相同：不帶使用者字典、不掛 logger），共用同一個 context，每句開始前呼叫 `chewing_Reset()`，逐鍵輸入整句讀音後讀 `chewing_buffer_String()`。不每句新建，是因為碰撞差異測試有一萬多句，每句重新載入字典太慢。回歸集是結果與原句完全相同才算對；碰撞差異測試則只比較兩組輸出是否相同。libchewing 只在送出（commit）時自動學詞（`src/editor/mod.rs`），評測不送出、不帶使用者字典，所以預期不會學到前面的句子。這個預期要有守門：每次評測另抽一批句子（至少 50 句，含回歸集與碰撞差異測試各一部分）、每句用新建的 context 重跑，輸出必須與共用 context 的結果完全相同，不同就停、評測作廢。建 context 前先檢查資料目錄的 `word.dat`、`tsi.dat` 可讀，而且 SHA-256 等於 `fetch_chewing_data.sh` 釘住的期望值，不符就停，兩個雜湊寫進評測報告：libchewing 缺 `tsi.dat` 只記一行 log，兩檔都缺時會退回內建的 mini 字典（`src/dictionary/loader.rs`、`src/editor/mod.rs`），評測會照樣跑完，結果卻不能代表 App。
 
