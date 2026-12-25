@@ -46,7 +46,8 @@ class PersonalizedZhuyinDecoder(
     private var chosenSoFar: ChosenSoFar? = null
 
     override fun input(buffer: String): List<Candidate> {
-        // 先拿走、查完才放回：primary 拋例外時不要留著，否則下一段會被當成接著選。
+        // 先拿走、查完才放回：primary 拋例外時不要留著，否則下一段會被當成接著選。代價是選了兩段以上、查剩下的注音失敗後再選，
+        // 整段只會從重選的那一段接起。
         val pending = chosenSoFar
         chosenSoFar = null
         val fromPrimary = primary.input(buffer)
@@ -99,19 +100,19 @@ class PersonalizedZhuyinDecoder(
     /**
      * 轉告 [primary] 並學習。文字不在最近一次 [input] 回傳的候選裡時不做事；文字相同就當作選了最近那一次的同字候選，所以呼叫端不要交回舊清單的候選。
      *
-     * 只轉告、不學習的情況：buffer 解析不出讀音；候選的字數和它用掉的音節數不同；超過 [MAX_LEARNED_SYLLABLES] 個音節。
+     * 只轉告、不學習的情況：buffer 解析不出讀音；候選的字數和它用掉的音節數不同；候選用掉的音節比解析出來的多；超過 [MAX_LEARNED_SYLLABLES] 個音節。
      */
     override fun commit(candidate: Candidate) {
         val offer = lastOffers[candidate.text] ?: return
         offer.original?.let(primary::commit)
-        // 選了一段之後還沒查過剩下的注音，就又選一次：上一次沒有上屏成功，不是接著選。
+        // 選了一段之後還沒查過剩下的注音，就又交來一次：不是接著選。
         val soFar = chosenSoFar?.takeIf { it.lastBuffer != null }
         chosenSoFar = null
 
         val reading = lastReading ?: return
         val text = candidate.text
         val count = offer.syllableCount ?: reading.syllableCount
-        if (text.codePointCount(0, text.length) != count) return
+        if (text.codePointCount(0, text.length) != count || count > reading.syllableCount) return
         val chosen = reading.take(count)
         learn(chosen, text)
 

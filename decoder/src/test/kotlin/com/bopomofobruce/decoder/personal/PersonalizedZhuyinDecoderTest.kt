@@ -236,8 +236,19 @@ class PersonalizedZhuyinDecoderTest {
     }
 
     @Test
-    fun `a primary candidate longer than the parsed reading is still offered, last`() {
+    fun `a primary candidate longer than the parsed reading is offered last and never learned`() {
         assertEquals(listOf("大", "大大"), textsFor("ㄉㄚˋ"))
+        choose("ㄉㄚˋ", "大大")
+        assertEquals(listOf("大大"), primary.committed.map { it.text })
+        assertEquals(0, dictionary.size)
+    }
+
+    @Test
+    fun `deleting part of what was typed after choosing a piece ends the composition`() {
+        choose("ㄇㄟˊㄕ", "沒")
+        for (buffer in listOf("ㄕ", "ㄕㄨ", "ㄕ")) decoder.input(buffer) // 打了 ㄨ 又刪掉
+        choose("ㄕˋ", "是")
+        assertEquals(emptyList<String>(), dictionary.find(ZhuyinReading.parse("ㄇㄟˊㄕˋ")!!))
     }
 
     @Test
@@ -272,10 +283,23 @@ class PersonalizedZhuyinDecoderTest {
     }
 
     @Test
-    fun `choosing again after a failed commit does not join the piece to itself`() {
-        decoder.input(NO_NEWS)
+    fun `choosing again after the lookup of the rest failed does not join the piece to itself`() {
         val piece = decoder.input(NO_NEWS).single { it.text == "沒" }
-        decoder.commit(piece) // 之後查剩下的注音時失敗，處理鏈沒有上屏、維持原狀
+        decoder.commit(piece)
+        // 處理鏈接著查剩下的注音時失敗：沒有上屏、維持原狀，使用者再選一次。
+        primary.failure = IllegalStateException("primary")
+        assertThrows(IllegalStateException::class.java) { decoder.input("ㄒㄧㄣ ㄨㄣˊ") }
+        primary.failure = null
+        decoder.commit(piece)
+        choose("ㄒㄧㄣ ㄨㄣˊ", "新聞")
+        assertEquals(listOf("沒新聞"), dictionary.find(ZhuyinReading.parse(NO_NEWS)!!))
+        assertEquals(3, dictionary.size)
+    }
+
+    @Test
+    fun `the same piece handed in twice in a row is not joined to itself`() {
+        val piece = decoder.input(NO_NEWS).single { it.text == "沒" }
+        decoder.commit(piece)
         decoder.commit(piece)
         choose("ㄒㄧㄣ ㄨㄣˊ", "新聞")
         assertEquals(listOf("沒新聞"), dictionary.find(ZhuyinReading.parse(NO_NEWS)!!))
