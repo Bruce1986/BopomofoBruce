@@ -68,8 +68,7 @@ class BpmfInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             FieldInfo(
                 type = imeInputType(info.inputType),
                 enterAction = enterAction(info.imeOptions),
-                // 接上 EditorInfo.allowsPersonalizedLearning()（#28）之前一律不學。
-                mayLearn = false,
+                mayLearn = attribute.allowsPersonalizedLearning(),
             )
         controller.startInput(field, InputConnectionAdapter(currentInputConnection), restarting)
     }

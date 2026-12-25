@@ -1,0 +1,31 @@
+package com.bopomofobruce.app
+
+import android.app.Application
+import android.util.Log
+import com.bopomofobruce.common.BpmfDependencyProvider
+import com.bopomofobruce.common.KeyboardTheme
+import com.bopomofobruce.common.LearningGate
+import com.bopomofobruce.common.ZhuyinDecoder
+import com.bopomofobruce.decoder.DecoderModule
+import com.bopomofobruce.decoder.personal.PersonalizedZhuyinDecoder
+import com.bopomofobruce.decoder.personal.RoomPersonalDictionary
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** 手動 DI（ADR-0004）：整個 process 共用的物件都在這裡建立，`:ime` 透過 [BpmfDependencyProvider] 取用。 */
+class BpmfApplication : Application(), BpmfDependencyProvider {
+    override val learningGate = LearningGate()
+
+    /** 還不能換：主題與設定頁在 #9、W2-C。 */
+    override val keyboardTheme: StateFlow<KeyboardTheme> = MutableStateFlow(DefaultKeyboardTheme)
+
+    override val zhuyinDecoder: ZhuyinDecoder by lazy {
+        PersonalizedZhuyinDecoder(
+            DecoderModule.create(this),
+            RoomPersonalDictionary.open(this),
+            mayLearn = { learningGate.isAllowed },
+            // 不印訊息：SQLite 的例外訊息可能帶著使用者打的字。
+            onDictionaryError = { Log.e("BpmfApp", "個人字典讀寫失敗：${it.javaClass.name}") },
+        )
+    }
+}
