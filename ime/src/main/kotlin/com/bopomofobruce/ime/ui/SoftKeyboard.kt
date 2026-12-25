@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +36,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import com.bopomofobruce.common.KeyAction
 import com.bopomofobruce.common.KeyData
 import com.bopomofobruce.common.KeyboardDef
@@ -61,6 +64,7 @@ internal fun SoftKeyboard(
     theme: KeyboardTheme,
     keyHeight: Dp,
     onKey: (KeyData) -> Unit,
+    onRepeat: (KeyData) -> Unit,
 ) {
     Column(
         Modifier.fillMaxWidth().padding(theme.dimens.keyGapDp.dp),
@@ -78,7 +82,15 @@ internal fun SoftKeyboard(
                 row.forEachIndexed { index, data ->
                     // 換頁後同一個位置是別的鍵，按住的狀態不可以留下來。
                     key(keyboard.id, index) {
-                        Key(data, isShifted, theme, textScale, onKey, Modifier.weight(data.weight))
+                        Key(
+                            data,
+                            isShifted,
+                            theme,
+                            textScale,
+                            onKey,
+                            onRepeat,
+                            Modifier.weight(data.weight),
+                        )
                     }
                 }
                 if (gap > 0f) Spacer(Modifier.weight(gap))
@@ -123,9 +135,12 @@ private fun Key(
     theme: KeyboardTheme,
     textScale: Float,
     onKey: (KeyData) -> Unit,
+    onRepeat: (KeyData) -> Unit,
     modifier: Modifier,
 ) {
     val currentOnKey by rememberUpdatedState(onKey)
+    val currentOnRepeat by rememberUpdatedState(onRepeat)
+    val lifecycle = LocalView.current.findViewTreeLifecycleOwner()?.lifecycle
     var isPressed by remember { mutableStateOf(false) }
     val isAccented = isPressed || (isShifted && data.action == KeyAction.Shift)
     val longPress = longPressed(data)
@@ -156,8 +171,9 @@ private fun Key(
                                     currentOnKey(data)
                                     val repeat = launch {
                                         delay(REPEAT_DELAY_MS)
-                                        while (true) {
-                                            currentOnKey(data)
+                                        // 鍵盤收起時不一定收得到「手指離開」，不檢查會一直刪下去。
+                                        while (lifecycle?.currentState == Lifecycle.State.RESUMED) {
+                                            currentOnRepeat(data)
                                             delay(REPEAT_INTERVAL_MS)
                                         }
                                     }
