@@ -45,7 +45,7 @@ fun KeyboardScreen(
                 input = state.input,
                 notice =
                     if (state.isZhuyinUnavailable && state.page == KeyboardPage.ZHUYIN)
-                        "注音引擎載入失敗，請確認儲存空間足夠，再換個輸入欄試試"
+                        "注音載入失敗，換個輸入欄再試（檢查儲存空間）"
                     else null,
                 theme = theme,
                 onCandidate = onCandidate,
