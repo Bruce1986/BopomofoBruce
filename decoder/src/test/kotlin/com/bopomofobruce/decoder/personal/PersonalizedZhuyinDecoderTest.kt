@@ -6,6 +6,7 @@ import com.bopomofobruce.common.CandidateSource.PRIMARY
 import com.bopomofobruce.common.CandidateSource.SYMBOL
 import com.bopomofobruce.common.ZhuyinDecoder
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -117,6 +118,7 @@ class PersonalizedZhuyinDecoderTest {
         choose("ㄋㄧˇㄏㄠˇ", "郝")
         assertEquals(listOf("好", "郝"), textsFor("ㄋㄧˇㄏㄠˇ"))
         assertEquals(listOf("郝"), primary.committed.map { it.text })
+        assertEquals(0, dictionary.size)
     }
 
     @Test
@@ -192,8 +194,8 @@ class PersonalizedZhuyinDecoderTest {
         val result = decoder.input(NO_NEWS)
         assertEquals("沒新聞", result.first().text)
         assertEquals(3, result.first().syllableCount)
-        assertEquals("沒", textsFor("ㄇㄟˊ").first())
-        assertEquals("新聞", textsFor("ㄒㄧㄣ ㄨㄣˊ").first())
+        assertEquals(listOf("沒"), dictionary.find(ZhuyinReading.parse("ㄇㄟˊ")!!))
+        assertEquals(listOf("新聞"), dictionary.find(ZhuyinReading.parse("ㄒㄧㄣ ㄨㄣˊ")!!))
     }
 
     @Test
@@ -221,7 +223,7 @@ class PersonalizedZhuyinDecoderTest {
         }
         val whole = ZhuyinReading.parse("ㄇㄟˊㄕ")!!
 
-        // 用 Enter 送出或退格刪掉剩下的 ㄕ，再重新打一次一樣的：decoder 只看得到又一次 "ㄕ"。
+        // 用 Enter 送出或退格刪掉剩下的 ㄕ，再重新打一次一樣的。處理鏈這時會先 reset；這裡驗的是沒有 reset 也不接：只看得到又一次 "ㄕ"。
         chooseFirstPiece()
         choose("ㄕ", "師")
         assertEquals(emptyList<String>(), dictionary.find(whole))
@@ -231,10 +233,61 @@ class PersonalizedZhuyinDecoderTest {
         choose("ㄕ", "師")
         assertEquals(emptyList<String>(), dictionary.find(whole))
 
-        chooseFirstPiece()
-        decoder.reset()
+        choose("ㄇㄟˊㄕ", "沒")
+        decoder.reset() // 還沒查剩下的注音就 reset
         choose("ㄕ", "師")
         assertEquals(emptyList<String>(), dictionary.find(whole))
+    }
+
+    @Test
+    fun `a lookup that failed does not keep an abandoned piece waiting`() {
+        choose("ㄇㄟˊㄕ", "沒")
+        decoder.input("ㄕ")
+        // 用 Enter 送出 ㄕ 之後重新打（呼叫端沒有 reset 的情況）：第一次查詢失敗，接著打成 ㄕˋ。
+        primary.failure = IllegalStateException("primary")
+        assertThrows(IllegalStateException::class.java) { decoder.input("ㄕ") }
+        primary.failure = null
+        choose("ㄕˋ", "是")
+        assertEquals(emptyList<String>(), dictionary.find(ZhuyinReading.parse("ㄇㄟˊㄕˋ")!!))
+    }
+
+    @Test
+    fun `a leading word only the personal dictionary knows uses up its own syllables only`() {
+        dictionary.record(ZhuyinReading.parse("ㄇㄟˊ")!!, "玫")
+        val offered = decoder.input(NO_NEWS).single { it.text == "玫" }
+        assertEquals(1, offered.syllableCount)
+        decoder.commit(offered)
+        choose("ㄒㄧㄣ ㄨㄣˊ", "新聞")
+        assertEquals("玫新聞", textsFor(NO_NEWS).first())
+    }
+
+    @Test
+    fun `a primary candidate longer than the parsed reading is offered last and never learned`() {
+        assertEquals(listOf("大", "大大"), textsFor("ㄉㄚˋ"))
+        choose("ㄉㄚˋ", "大大")
+        assertEquals(listOf("大大"), primary.committed.map { it.text })
+        assertEquals(0, dictionary.size)
+    }
+
+    @Test
+    fun `deleting part of what was typed after choosing a piece ends the composition`() {
+        choose("ㄇㄟˊㄕ", "沒")
+        // 打到 ㄕㄨㄛ 又刪掉 ㄛ：比上一次短，但還是比一開始剩下的 ㄕ 長。
+        for (buffer in listOf("ㄕ", "ㄕㄨ", "ㄕㄨㄛ", "ㄕㄨ")) decoder.input(buffer)
+        choose("ㄕㄨˋ", "樹")
+        assertEquals(emptyList<String>(), dictionary.find(ZhuyinReading.parse("ㄇㄟˊㄕㄨˋ")!!))
+    }
+
+    @Test
+    fun `a primary candidate that does not say how long it is counts as the whole buffer`() {
+        dictionary.record(ZhuyinReading.parse("ㄋㄧˇ")!!, "妳")
+        assertEquals(listOf("好", "郝", "妳"), textsFor("ㄋㄧˇㄏㄠˇ"))
+    }
+
+    @Test
+    fun `readings too long to have been stored are not looked up`() {
+        decoder.input("ㄧˊ".repeat(13))
+        assertEquals((11 downTo 1).toList(), dictionary.lookups.map { it.syllableCount })
     }
 
     @Test
@@ -263,10 +316,23 @@ class PersonalizedZhuyinDecoderTest {
     }
 
     @Test
-    fun `choosing again after a failed commit does not count the piece twice`() {
-        decoder.input(NO_NEWS)
+    fun `choosing again after the lookup of the rest failed does not join the piece to itself`() {
         val piece = decoder.input(NO_NEWS).single { it.text == "沒" }
-        decoder.commit(piece) // 之後查剩下的注音時失敗，處理鏈沒有上屏、維持原狀
+        decoder.commit(piece)
+        // 處理鏈接著查剩下的注音時失敗：沒有上屏、維持原狀，使用者再選一次。
+        primary.failure = IllegalStateException("primary")
+        assertThrows(IllegalStateException::class.java) { decoder.input("ㄒㄧㄣ ㄨㄣˊ") }
+        primary.failure = null
+        decoder.commit(piece)
+        choose("ㄒㄧㄣ ㄨㄣˊ", "新聞")
+        assertEquals(listOf("沒新聞"), dictionary.find(ZhuyinReading.parse(NO_NEWS)!!))
+        assertEquals(3, dictionary.size)
+    }
+
+    @Test
+    fun `the same piece handed in twice in a row is not joined to itself`() {
+        val piece = decoder.input(NO_NEWS).single { it.text == "沒" }
+        decoder.commit(piece)
         decoder.commit(piece)
         choose("ㄒㄧㄣ ㄨㄣˊ", "新聞")
         assertEquals(listOf("沒新聞"), dictionary.find(ZhuyinReading.parse(NO_NEWS)!!))
@@ -313,9 +379,13 @@ class PersonalizedZhuyinDecoderTest {
     private class RecordingDecoder : ZhuyinDecoder {
         val committed = mutableListOf<Candidate>()
         var resets = 0
+        var failure: Exception? = null
 
         override fun input(buffer: String): List<Candidate> =
-            when (buffer) {
+            when (buffer.also { failure?.let { throw it } }) {
+                "ㄕˋ" -> listOf(Candidate("是", 1f, PRIMARY, 1))
+                "ㄕㄨˋ" -> listOf(Candidate("樹", 1f, PRIMARY, 1))
+                "ㄉㄚˋ" -> listOf(Candidate("大大", 1f, PRIMARY, 2), Candidate("大", 0.5f, PRIMARY, 1))
                 "ㄊㄚ" ->
                     listOf(
                         Candidate("他", 1f, PRIMARY),
@@ -370,14 +440,19 @@ class PersonalizedZhuyinDecoderTest {
         val size
             get() = words.values.sumOf { it.size }
 
-        override fun find(reading: ZhuyinReading) = words[reading].orEmpty()
+        val lookups = mutableListOf<ZhuyinReading>()
+
+        override fun find(reading: ZhuyinReading): List<String> {
+            lookups += reading
+            return words[reading].orEmpty()
+        }
 
         override fun record(reading: ZhuyinReading, word: String) {
-            words[reading] = listOf(word) + (find(reading) - word)
+            words[reading] = listOf(word) + (words[reading].orEmpty() - word)
         }
 
         override fun delete(reading: ZhuyinReading, word: String) {
-            words[reading] = find(reading) - word
+            words[reading] = words[reading].orEmpty() - word
         }
     }
 

@@ -407,7 +407,7 @@ class DefaultProcessorsTest {
 
         assertFalse(shift.active.value)
         assertEquals(listOf("高"), before.texts())
-        assertEquals(before, c.state.value) // 現況：state 沒清，見 DefaultProcessors 的 TODO
+        assertEquals(before, c.state.value) // state 沒清，service 要重建 chain，見 defaultProcessors 的 KDoc
     }
 
     /** 不論 buffer 都回固定 [candidates]（造 fake 給不出的「亂序」「無候選」）；commit 只收自己給過的候選，原文回饋就炸。 */

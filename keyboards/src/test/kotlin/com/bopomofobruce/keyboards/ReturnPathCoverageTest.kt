@@ -2,7 +2,6 @@ package com.bopomofobruce.keyboards
 
 import com.bopomofobruce.common.KeyAction
 import com.bopomofobruce.common.KeyboardDef
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -24,12 +23,6 @@ import org.junit.jupiter.api.Test
  * `"switch_back"` key to `symbol_standard` to close that dead end (see [Keyboards.symbolStandard]
  * KDoc); this test pins the *shape* of the fix so a future page-switch key edit can't silently
  * reopen this class of bug without either wiring a real return path or registering the gap here.
- *
- * **Scope note**: [KeyAction.LanguageToggle]'s destination (a generic ABC keyboard) isn't in
- * [Keyboards.all] at all — it's an already-registered W2-B follow-up (see
- * [Keyboards.symbolStandard] / zhuyin KDocs), not something this graph can evaluate a return path
- * for, so it's simply not tracked here (there is nothing in [Keyboards.all] to check a return path
- * against).
  */
 class ReturnPathCoverageTest {
 
@@ -39,12 +32,6 @@ class ReturnPathCoverageTest {
          * 時才可以加進來 —— 加一筆等於允許這條邊繼續 斷開，不要拿來當偷懶的手段。目前沒有任何一條登記在案（M1 已把已知的那條修掉了）。
          */
         val KNOWN_GAPS: Set<Pair<String, String>> = emptySet()
-
-        /**
-         * [Keyboards.all] 目前的鍵盤份數。只被下面那條哨兵測試使用——它的用途不是「數數」， 而是讓 class KDoc 的 Scope note
-         * 在前提失效時發出聲音，見該測試的說明。
-         */
-        const val EXPECTED_CATALOG_SIZE = 8
     }
 
     /** [action] 若是「切到 [Keyboards.all] 裡某份具體鍵盤」的切頁鍵，回傳那些目的地 id；否則回傳空集合。 */
@@ -53,8 +40,9 @@ class ReturnPathCoverageTest {
             action is KeyAction.SymbolToggle -> listOf(Keyboards.symbolStandard.id)
             action is KeyAction.Custom && action.id == Keyboards.SWITCH_TO_ZHUYIN_CUSTOM_ID ->
                 listOf(Keyboards.zhuyin4x10Portrait.id, Keyboards.zhuyin4x10Landscape.id)
-            // language_toggle 的目的地不在 Keyboards.all 裡（見 class KDoc 的 Scope note），
-            // switch_back 的目的地是動態的來源鍵盤、不是固定 id -- 兩者都不產生具體目的地。
+            action is KeyAction.LanguageToggle ->
+                listOf(Keyboards.qwertyStandardPortrait.id, Keyboards.qwertyStandardLandscape.id)
+            // switch_back 的目的地是動態的來源鍵盤、不是固定 id，不產生具體目的地。
             else -> emptyList()
         }
 
@@ -80,28 +68,6 @@ class ReturnPathCoverageTest {
     private fun hasReturnPathTo(keyboard: KeyboardDef, targetId: String): Boolean =
         hasGenericBack(keyboard) ||
             reachableActions(keyboard).any { targetId in destinationsOf(it) }
-
-    @Test
-    fun `the language_toggle scope note still has a premise to stand on`() {
-        // class KDoc 的 Scope note 說 language_toggle 不必檢查，理由是「它的目的地不在
-        // Keyboards.all 裡，沒有東西可以拿來比對」。這個理由**是暫時的**：W2-B 就會把通用 ABC
-        // 鍵盤加進來。而 destinationsOf() 把這個暫時狀態寫成 `else -> emptyList()`——前提失效時
-        // 它不會報錯，只會**靜靜地跳過** language_toggle 這條邊。
-        //
-        // 實測（2026-09-08，另開 probe worktree）：把一份完全沒有返回鍵的 `abc-generic` 加進
-        // Keyboards.all，上面那條返回路徑測試**依然 0 failures**；紅的是 KeyboardLoaderTest 的
-        // 兩條（目錄數量 8→9、id 命名清單）與 ToggleFreeKeyboardsTest 的終端頁那條——三條訊息
-        // 都只說「目錄變了」，沒有一條會讓人回頭想到返回路徑。也就是說：加鍵盤的人確實會被擋，
-        // 但擋他的訊息不會告訴他「有去無回」這一整類缺陷（round-13 才修掉的那個）正從
-        // language_toggle 這條邊悄悄回來。這條哨兵就是為了補上那句話。
-        assertEquals(
-            EXPECTED_CATALOG_SIZE,
-            Keyboards.all.size,
-            "Keyboards.all 變動了。若新增的鍵盤是 KeyAction.LanguageToggle 的目的地（通用 ABC " +
-                "鍵盤），請先把 LanguageToggle 接進本檔的 destinationsOf()，讓它的返回路徑真的被 " +
-                "檢查，再更新 EXPECTED_CATALOG_SIZE；否則本檔的 Scope note 就變成一句沒有前提的話。",
-        )
-    }
 
     @Test
     fun `every registered page-switch custom id has a destination in destinationsOf`() {
@@ -130,8 +96,8 @@ class ReturnPathCoverageTest {
                     "①目的地是 Keyboards.all 裡的某份鍵盤 → 在 destinationsOf() 補上對應分支；" +
                     "②目的地是動態的來源鍵盤（像 ${Keyboards.GENERIC_BACK_CUSTOM_ID}）→ " +
                     "在本測試顯式排除並寫明理由；" +
-                    "③目的地是固定的、但那份鍵盤還不在 Keyboards.all 裡（像 language_toggle 的通用 " +
-                    "ABC 頁、W2-D 的 emoji 頁）→ 比照 class KDoc 的 Scope note 排除並寫明，" +
+                    "③目的地是固定的、但那份鍵盤還不在 Keyboards.all 裡（像 W2-D 的 emoji 頁）" +
+                    "→ 在 class KDoc 排除並寫明，" +
                     "連同那份鍵盤何時會進 Keyboards.all。",
             )
             for (destinationId in destinations) {
