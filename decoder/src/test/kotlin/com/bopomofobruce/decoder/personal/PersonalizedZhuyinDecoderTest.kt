@@ -246,9 +246,10 @@ class PersonalizedZhuyinDecoderTest {
     @Test
     fun `deleting part of what was typed after choosing a piece ends the composition`() {
         choose("ㄇㄟˊㄕ", "沒")
-        for (buffer in listOf("ㄕ", "ㄕㄨ", "ㄕ")) decoder.input(buffer) // 打了 ㄨ 又刪掉
-        choose("ㄕˋ", "是")
-        assertEquals(emptyList<String>(), dictionary.find(ZhuyinReading.parse("ㄇㄟˊㄕˋ")!!))
+        // 打到 ㄕㄨㄛ 又刪掉 ㄛ：比上一次短，但還是比一開始剩下的 ㄕ 長。
+        for (buffer in listOf("ㄕ", "ㄕㄨ", "ㄕㄨㄛ", "ㄕㄨ")) decoder.input(buffer)
+        choose("ㄕㄨˋ", "樹")
+        assertEquals(emptyList<String>(), dictionary.find(ZhuyinReading.parse("ㄇㄟˊㄕㄨˋ")!!))
     }
 
     @Test
@@ -350,6 +351,7 @@ class PersonalizedZhuyinDecoderTest {
         override fun input(buffer: String): List<Candidate> =
             when (buffer.also { failure?.let { throw it } }) {
                 "ㄕˋ" -> listOf(Candidate("是", 1f, PRIMARY, 1))
+                "ㄕㄨˋ" -> listOf(Candidate("樹", 1f, PRIMARY, 1))
                 "ㄉㄚˋ" -> listOf(Candidate("大大", 1f, PRIMARY, 2), Candidate("大", 0.5f, PRIMARY, 1))
                 "ㄊㄚ" ->
                     listOf(
