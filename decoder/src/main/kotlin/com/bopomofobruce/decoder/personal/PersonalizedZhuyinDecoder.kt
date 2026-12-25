@@ -11,6 +11,7 @@ import com.bopomofobruce.common.ZhuyinDecoder
  * 1. 整段 composing 的個人詞，最近選過的在前。所以改字一次之後，同一個讀音的第一候選就是改過的結果。
  * 2. [primary] 給整段 composing 的候選（整句）。
  * 3. 只涵蓋前幾個音節的候選，由長到短；同樣長度時個人詞在前。
+ * 4. [primary] 給的音節數和這裡解析出來的對不上的候選。
  *
  * 重複的只留第一個。分數依合併後的名次重給 `1 / (名次 + 1)`，因為 `:ime` 會依分數重排，而兩邊的原始分數不能互比。
  *
@@ -46,6 +47,10 @@ class PersonalizedZhuyinDecoder(
     private var chosenSoFar: ChosenSoFar? = null
 
     override fun input(buffer: String): List<Candidate> {
+        // 先拿走、查完才放回：primary 拋例外時不要留著，否則下一段會被當成接著選。代價是選了兩段以上、查剩下的注音失敗後再選，
+        // 整段只會從重選的那一段接起。
+        val pending = chosenSoFar
+        chosenSoFar = null
         val fromPrimary = primary.input(buffer)
         val reading = ZhuyinReading.parse(buffer)
         val total = reading?.syllableCount
@@ -81,11 +86,13 @@ class PersonalizedZhuyinDecoder(
                     byCount[count]?.forEach(::addPrimary)
                 }
             }
+            // 音節數對不上解析結果的（兩邊切法不同）排最後，不要無聲丟掉。
+            fromPrimary.forEach(::addPrimary)
         }
 
         lastReading = reading
         lastOffers = offers
-        chosenSoFar = chosenSoFar?.continuedBy(buffer, reading)
+        chosenSoFar = pending?.continuedBy(buffer, reading)
         return offers.entries.mapIndexed { index, (text, offer) ->
             Candidate(text, 1f / (index + 1), offer.source, offer.syllableCount)
         }
@@ -94,12 +101,13 @@ class PersonalizedZhuyinDecoder(
     /**
      * 轉告 [primary] 並學習。文字不在最近一次 [input] 回傳的候選裡時不做事；文字相同就當作選了最近那一次的同字候選，所以呼叫端不要交回舊清單的候選。
      *
-     * 只轉告、不學習的情況：buffer 解析不出讀音；候選的字數和它用掉的音節數不同；超過 [MAX_LEARNED_SYLLABLES] 個音節；[mayLearn] 回 false。
+     * 只轉告、不學習的情況：buffer 解析不出讀音；候選的字數和它用掉的音節數不同；候選用掉的音節比解析出來的多；超過 [MAX_LEARNED_SYLLABLES]
+     * 個音節；[mayLearn] 回 false。
      */
     override fun commit(candidate: Candidate) {
         val offer = lastOffers[candidate.text] ?: return
         offer.original?.let(primary::commit)
-        // 選了一段之後還沒查過剩下的注音，就又選一次：上一次沒有上屏成功，不是接著選。
+        // 選了一段之後還沒查過剩下的注音，就又交來一次：不是接著選。
         val soFar = chosenSoFar?.takeIf { it.lastBuffer != null }
         chosenSoFar = null
         // 分段選到一半也不留：否則換到可以學習的欄位後，會把這裡選過的字一起存下來。
@@ -108,7 +116,7 @@ class PersonalizedZhuyinDecoder(
         val reading = lastReading ?: return
         val text = candidate.text
         val count = offer.syllableCount ?: reading.syllableCount
-        if (text.codePointCount(0, text.length) != count) return
+        if (text.codePointCount(0, text.length) != count || count > reading.syllableCount) return
         val chosen = reading.take(count)
         learn(chosen, text)
 
@@ -162,7 +170,8 @@ class PersonalizedZhuyinDecoder(
         /**
          * [buffer] 還是同一段 composing 時回更新過的自己，否則回 null。
          *
-         * 使用者用 Enter 送出或用退格刪掉剩下的注音時，decoder 收不到通知；看得出來的只有下一個 buffer 不再接著上一個變長。所以中途退格過的，也當作不是同一段。
+         * 處理鏈在 Enter 送出、退格刪光、插字時會呼叫 [reset]，但這裡不靠它：沒有 [reset] 時，看得出來的只有下一個 buffer
+         * 不再接著上一個變長。所以中途退格過的（只刪掉一部分時處理鏈不會 [reset]），也當作不是同一段。
          */
         fun continuedBy(buffer: String, bufferReading: ZhuyinReading?): ChosenSoFar? {
             val isContinued =
