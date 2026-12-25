@@ -3,7 +3,7 @@
 
 規則見 docs/IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md §2：依序下載；任何一個
 非 200 或雜湊不符就停，不重試；429／403 寫冷卻檔，冷卻期間一個請求都不送。期滿後
-只送一個試探，試探不論怎麼失敗都把冷卻加倍。沒有跳過冷卻的參數。原檔不進版控（含 CC BY-ND 的列與使用者回報的句子）。
+只送一個試探，試探收到非 200、網路錯誤或雜湊不符都把冷卻加倍。沒有跳過冷卻的參數。原檔不進版控（含 CC BY-ND 的列與使用者回報的句子）。
 
 用法：python3 fetch_sources.py
 """
@@ -111,6 +111,9 @@ class Fetcher:
             except BlockingIOError:
                 raise FetchStopped("另一個取檔程序正在執行") from None
             previous = self._read_cooldown()
+            # 紀錄檔打不開就一個請求都不送（OSError 往上丟）：送了卻記不下來，等於沒算到。
+            with open(self.log_path, "a", encoding="utf-8"):
+                pass
             # 拿到鎖才算數：等鎖之前看到的清單，可能已被剛結束的另一個程序補齊。
             missing = self.missing()
             for index, path in enumerate(missing):
@@ -198,33 +201,44 @@ class Fetcher:
         request = urllib.request.Request(url, headers={"User-Agent": "Python-urllib"})
         outcome = "中斷"
         headers = None
-        try:
-            with self.opener.open(request, timeout=TIMEOUT_SECONDS) as response:
-                outcome = str(response.status)
-                if response.status == 200:
-                    with open(partial, "wb") as stream:
-                        for block in iter(lambda: response.read(1 << 20), b""):
-                            stream.write(block)
-        except urllib.error.HTTPError as error:
-            outcome, headers = str(error.code), error.headers
-            error.close()
-        except (OSError, http.client.HTTPException, ValueError) as error:
-            # ValueError：轉址的 Location 格式壞掉時 urllib 丟的。
-            outcome = f"網路錯誤 {type(error).__name__}"
-        blocked = outcome in map(str, BLOCKED_STATUSES)
         reason = None
-        if outcome != "200":
-            reason = f"HTTP {outcome}" if outcome.isdigit() else outcome
-        elif sha256_of(partial) != self.sources[path]:
-            reason = "SHA-256 不符"
-            outcome = "200 SHA-256 不符"
+        try:
+            try:
+                with self.opener.open(request, timeout=TIMEOUT_SECONDS) as response:
+                    outcome = str(response.status)
+                    if response.status == 200:
+                        with open(partial, "wb") as stream:
+                            for block in iter(lambda: response.read(1 << 20), b""):
+                                stream.write(block)
+            except urllib.error.HTTPError as error:
+                outcome, headers = str(error.code), error.headers
+                error.close()
+            except (OSError, http.client.HTTPException, ValueError) as error:
+                # ValueError：轉址的 Location 格式壞掉時 urllib 丟的。
+                outcome = f"網路錯誤 {type(error).__name__}"
+            blocked = outcome in map(str, BLOCKED_STATUSES)
+            if outcome != "200":
+                reason = f"HTTP {outcome}" if outcome.isdigit() else outcome
+            elif sha256_of(partial) != self.sources[path]:
+                reason = "SHA-256 不符"
+                outcome = "200 SHA-256 不符"
+        except BaseException:
+            # 被打斷（例如 Ctrl-C）時請求多半已經送出，一樣要留下一行。
+            self._log(url, outcome)
+            raise
+        log_error = None
         try:
             self._log(url, outcome)
-        finally:
-            # 紀錄寫不進去也要先留下冷卻檔，否則下一次執行會照樣送請求。
-            if reason is not None:
-                self._stop(url, reason, previous, blocked, headers)
+        except OSError as error:
+            log_error = error
+        # 紀錄寫不進去也要先留下冷卻檔，否則下一次執行會照樣送請求。
+        if reason is not None:
+            if log_error is not None:
+                reason += f"（這個請求沒記到紀錄檔：{log_error}）"
+            self._stop(url, reason, previous, blocked, headers)
         partial.replace(target)
+        if log_error is not None:
+            raise log_error
 
 
 def main(arguments=None):

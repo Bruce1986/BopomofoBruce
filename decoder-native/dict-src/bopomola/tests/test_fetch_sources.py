@@ -5,6 +5,7 @@ import hashlib
 import http.server
 import io
 import json
+import os
 import pathlib
 import sys
 import tempfile
@@ -145,13 +146,17 @@ class FetchTest(unittest.TestCase):
         cases = {"7200": 7200, "Fri, 15 Jan 2027 09:00:00 GMT": 3600, "0": 60, "nonsense": DAY,
                  "Fri Jan 15 09:00:00 2027": 3600, "Fri, 15 Jan 2027 09:00:00 -0000": 3600,
                  "9" * 400: 366 * DAY, "Fri, 31 Dec 9999 23:59:59 GMT": 366 * DAY}
-        for value, expected in cases.items():
-            with self.subTest(value=value):
-                self.site.requests.clear()
-                self.root = self.root.with_name(f"cache-{value[:40]}")
-                self.site.faults = {1: (429, {"Retry-After": value})}
-                self.assert_stops(1)
-                self.assertEqual(START + expected, self.cooldown()["until"])
+        # 固定在不是 UTC 的時區跑：沒帶時區的日期若被當成本機時間，在 UTC 的機器上看不出來。
+        self.addCleanup(time.tzset)
+        with mock.patch.dict(os.environ, TZ="Asia/Taipei"):
+            time.tzset()
+            for value, expected in cases.items():
+                with self.subTest(value=value):
+                    self.site.requests.clear()
+                    self.root = self.root.with_name(f"cache-{value[:40]}")
+                    self.site.faults = {1: (429, {"Retry-After": value})}
+                    self.assert_stops(1)
+                    self.assertEqual(START + expected, self.cooldown()["until"])
 
     def test_nothing_is_sent_during_the_cooldown(self):
         self.block()
@@ -167,13 +172,38 @@ class FetchTest(unittest.TestCase):
                 (self.root / "cooldown.json").write_text(content, encoding="utf-8")
                 self.assert_stops(0)
 
-    def test_a_block_is_remembered_even_if_the_log_cannot_be_written(self):
+    def test_nothing_is_sent_if_the_log_cannot_be_opened(self):
         self.root.mkdir(parents=True)
         (self.root / "requests.log").mkdir()
+        with self.assertRaises(OSError):
+            self.fetcher().run()
+        self.assertEqual([], self.site.requests)
+
+    def test_a_block_is_remembered_even_if_the_log_cannot_be_written(self):
+        fetcher = self.fetcher()
+        fetcher._log = mock.Mock(side_effect=OSError("磁碟滿了"))
         self.site.faults = {1: (429, {})}
-        self.assert_stops(1)
+        with self.assertRaisesRegex(FetchStopped, "HTTP 429（這個請求沒記到紀錄檔：磁碟滿了）"):
+            fetcher.run()
         self.assertEqual(START + DAY, self.cooldown()["until"])
         self.assert_stops(0)
+
+    def test_a_file_is_kept_even_if_the_log_cannot_be_written(self):
+        fetcher = self.fetcher()
+        fetcher._log = mock.Mock(side_effect=OSError("磁碟滿了"))
+        with self.assertRaisesRegex(OSError, "磁碟滿了"):
+            fetcher.run()
+        self.assertEqual(1, len(self.site.requests))
+        self.assertEqual(BODIES["dir/file0.txt"], (self.root / "c1/dir/file0.txt").read_bytes())
+
+    def test_an_interrupted_request_is_logged(self):
+        fetcher = self.fetcher()
+        fetcher.opener = mock.Mock()
+        fetcher.opener.open.side_effect = KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            fetcher.run()
+        log = (self.root / "requests.log").read_text(encoding="utf-8").splitlines()
+        self.assertEqual([f"2027-01-15T16:00:00+08:00\t{self.site.url}/c1/dir/file0.txt\t中斷"], log)
 
     def test_a_cooldown_that_cannot_be_written_still_stops_cleanly(self):
         self.root.mkdir(parents=True)
@@ -267,6 +297,14 @@ class FetchTest(unittest.TestCase):
             self.assertEqual([], self.site.requests)
             self.assertEqual(1, fetch_sources.main([]))
             self.assertEqual(0, fetch_sources.main([]))
+            # 本機檔案錯誤：不留 traceback，也不是成功。
+            (self.root / "c1/dir/file0.txt").write_bytes(b"damaged")
+            (self.root / "requests.log").unlink()
+            (self.root / "requests.log").mkdir()
+            error = io.StringIO()
+            with contextlib.redirect_stderr(error):
+                self.assertEqual(1, fetch_sources.main([]))
+            self.assertIn("本機檔案錯誤", error.getvalue())
         self.assertTrue(all(path.startswith("/c1/") for path in self.site.requests))
 
     def test_the_cache_is_shared_by_all_worktrees(self):
