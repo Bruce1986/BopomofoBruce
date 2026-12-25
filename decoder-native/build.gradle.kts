@@ -13,7 +13,7 @@ val supplementDir = layout.projectDirectory.dir("dict-src/bopomola")
 /**
  * 哪些 build type 要放補充字典。只有這裡決定：打包、載入清單、快取目錄名都看它，沒列到的就是沒有。
  *
- * owner 2026-12-25 裁決先只放測試版。正式啟用不是在這裡加上 "release" 就好，要先滿足 ADR-0007 Decision 第 5、7 點：
+ * owner 2026-12-25 裁決先只放測試版。正式啟用不是在這裡加上 "release" 就好，要先滿足 ADR-0007 Decision 第 6、7 點：
  * - 「動工前提之二」成立，或把「干擾常用詞串」整類移出字典並重跑門檻
  * - App 授權頁有它的署名
  * - owner 裁決要啟用
