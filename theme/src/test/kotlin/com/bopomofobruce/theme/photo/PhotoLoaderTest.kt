@@ -38,19 +38,22 @@ class PhotoLoaderTest {
 
     @Test
     fun `extreme aspect ratios stay within the side limit`() {
-        val panorama = decodeSize(IntSize(40_000, 1000), IntSize(1080, 800))
+        val panorama = decodeSize(IntSize(35_000, 1000), IntSize(1080, 800))
         assertEquals(MAX_DECODED_SIDE_PX, panorama.width)
-        assertEquals(102, panorama.height)
-        val screenshot = decodeSize(IntSize(1000, 40_000), IntSize(1080, 800))
+        assertEquals(100, panorama.height)
+        val screenshot = decodeSize(IntSize(1000, 35_000), IntSize(1080, 800))
         assertEquals(MAX_DECODED_SIDE_PX, screenshot.height)
         // 縮到不足 1px 也不能是 0，`setTargetSize` 不收。
-        assertEquals(IntSize(4096, 1), decodeSize(IntSize(60_000, 1), IntSize(1080, 800)))
+        assertEquals(
+            IntSize(MAX_DECODED_SIDE_PX, 1),
+            decodeSize(IntSize(60_000, 1), IntSize(1080, 800)),
+        )
     }
 
-    /** 上限的目的是別超過 Android 單張 bitmap 約 100 MB 的繪製限制。 */
+    /** 上限的目的是別超過 Android 單張 bitmap 約 100 MB 的繪製限制；以最壞的每像素 8 bytes（RGBA_F16）計算。 */
     @Test
     fun `the largest decoded photo stays under the draw limit`() {
-        assertTrue(4L * MAX_DECODED_SIDE_PX * MAX_DECODED_SIDE_PX < 100L * 1024 * 1024)
+        assertTrue(8L * MAX_DECODED_SIDE_PX * MAX_DECODED_SIDE_PX < 100L * 1024 * 1024)
     }
 
     @Test

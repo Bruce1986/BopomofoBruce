@@ -1068,11 +1068,12 @@ Light `keyFill` 改成 `#FEFEFE`（色值不設絕對快照是刻意的）；亮
 owner 裁決：不用 Coil。`coil-base` 2.6 相依 OkHttp，ADR-0005 明文不准引入；先前只靠 scheme 白名單與「沒申請 `INTERNET`」擋著。
 本檔較早各節提到的 Coil 行為是當時的紀錄，不再適用。
 
-- `PhotoLoader.kt`：`ImageDecoder`（API 28，等於 `minSdk`）解碼，尺寸縮到剛好蓋滿面板、不放大、長邊最多 4096 px。
+- `PhotoLoader.kt`：`ImageDecoder`（API 28，等於 `minSdk`）解碼，尺寸縮到剛好蓋滿面板、不放大、長邊最多 3500 px
+  （獨立審查指出原本的 4096 只以每像素 4 bytes 估，高位元深度的圖可能是 8 bytes）。
   載入失敗（任何例外或記憶體不足）只記一行 `Log.w`，不帶 uri，也不傳 throwable。
 - `PhotoBackgroundLayer`：等這一層量到大小才解碼，所以呼叫端要給有界的大小。只解點陣圖，向量 drawable 不支援。
 - `:theme` 的 `debugRuntimeClasspath` 已沒有 coil／okhttp／okio。
 - 測試 100 → 107 條。把 `decodeSize`／`loadPhotoOrNull` 逐一改壞 8 種，`PhotoLoaderTest` 都會紅。
-- Flip 4（API 36）用獨立套件名的測試 App 看過：一般相片、EXIF 方向 6、20000×1400 全景、模糊、透明度加染色都正確；
+- Flip 4（API 36）用獨立套件名的測試 App 看過：一般相片、EXIF 方向 6、20000×1400 全景、模糊、透明度加染色都正確（當時上限是 4096）；
   檔案損毀與不存在的 `content://` 只露出底色、log 不含 uri。同一次測試抓到第一版每張圖解碼兩次（effect 裡才讀大小），已修。
 - 沒驗到：真的從相簿選圖、授權失效、API 28–30 的機型、載入時間（`< 200 ms`）。

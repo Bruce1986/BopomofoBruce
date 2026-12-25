@@ -16,9 +16,9 @@ private const val TAG = "PhotoBackgroundLayer"
 
 /**
  * 解碼後長邊的上限（px）。相片要蓋滿面板，所以長寬比懸殊的圖（全景、長截圖）只照面板縮小時，長邊仍可能極大；畫超過約 100 MB 的 bitmap 時 Android
- * 會丟例外，整個輸入法就跟著停掉。4096×4096 的 ARGB_8888 是 64 MB。
+ * 會丟例外，整個輸入法就跟著停掉。上限以每像素 8 bytes（高位元深度的圖可能解成 RGBA_F16）計算：3500×3500 約 93 MB。
  */
-internal const val MAX_DECODED_SIDE_PX = 4096
+internal const val MAX_DECODED_SIDE_PX = 3500
 
 /**
  * 用系統的 [ImageDecoder]（API 28 起，等於本專案的 `minSdk`）解碼。不用圖片載入套件：Coil 2 會帶進 OkHttp，ADR-0005 不准。
