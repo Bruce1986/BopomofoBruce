@@ -2,6 +2,7 @@ package com.bopomofobruce.common
 
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -15,6 +16,17 @@ class SerializationRoundTripTest {
     private val json = Json {
         prettyPrint = false
         encodeDefaults = true
+    }
+
+    @Test
+    fun `Candidate syllableCount is optional in JSON and must be positive`() {
+        val old = """{"text":"你","score":0.5,"source":"primary"}"""
+        assertEquals(null, json.decodeFromString(Candidate.serializer(), old).syllableCount)
+        val partial = Candidate("你", 0.5f, CandidateSource.PRIMARY, syllableCount = 1)
+        val encoded = json.encodeToString(Candidate.serializer(), partial)
+        assertTrue("\"syllableCount\":1" in encoded.replace(" ", ""), encoded)
+        assertEquals(partial, json.decodeFromString(Candidate.serializer(), encoded))
+        assertThrows(IllegalArgumentException::class.java) { partial.copy(syllableCount = 0) }
     }
 
     @Test

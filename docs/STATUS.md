@@ -32,14 +32,14 @@
 | W1-A | W1 | `:decoder-native` libchewing → libbpmf.so | ✅ Merged | claude-lead | — | feat/w1a-decoder-native | [#8](https://github.com/Bruce1986/BopomofoBruce/pull/8)（2026-12-07 合併） | 2026-11-20 01:55 |
 | W1-B | W1 | `:theme` Material You + 自訂相片背景 | 🟣 In review | claude-lead | ../BopomofoBruce-w1b-theme | feat/w1b-theme | [#9](https://github.com/Bruce1986/BopomofoBruce/pull/9)（CI 綠，待 owner merge） | 2026-11-20 01:55 |
 | W1-C | W1 | `:keyboards` 注音 4×10、符號、數字、密碼 | ✅ Merged | sonnet-C | — | feat/w1c-keyboards | [#10](https://github.com/Bruce1986/BopomofoBruce/pull/10) | 2026-09-16 |
-| W2-A1 | W2 | `:decoder` JNI binding + `ZhuyinDecoder` 真實實作（#8 已合併） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2a-decoder-jni | feat/w2-decoder-jni | [#16](https://github.com/Bruce1986/BopomofoBruce/pull/16)（#8 已合併，base 現為 main） | 2026-11-20 17:23 |
-| W2-A2 | W2 | `:decoder` 個人字典（Room） | 🔵 Backlog | — | — | — | — | — |
+| W2-A1 | W2 | `:decoder` JNI binding + `ZhuyinDecoder` 真實實作；整句轉換 | ✅ Merged | claude-lead | — | feat/w2-decoder-jni | [#16](https://github.com/Bruce1986/BopomofoBruce/pull/16)、[#21](https://github.com/Bruce1986/BopomofoBruce/pull/21)（2026-12-25 合併，未過 Gemini 門檻、owner 破例，待補審） | 2026-12-25 18:00 |
+| W2-A2 | W2 | `:decoder` 個人字典（Room）；接上整句轉換 | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2a4-wiring | feat/w2-decoder-wiring | [#20](https://github.com/Bruce1986/BopomofoBruce/pull/20)（2026-12-25 合併，owner 破例，待補審）；[#23](https://github.com/Bruce1986/BopomofoBruce/pull/23) 接線、[#28](https://github.com/Bruce1986/BopomofoBruce/pull/28) 密碼欄不學習 | 2026-12-25 18:00 |
 | W2-B1a | W2 | `:ime` processor chain dispatcher（純 Kotlin） | ✅ Merged | claude-lead | — | feat/w2-ime-processor-chain-core | [#13](https://github.com/Bruce1986/BopomofoBruce/pull/13)（2026-12-01 合併） | 2026-11-20 10:40 |
-| W2-B1b | W2 | `:ime` 預設 processor（#13 已合併） | ✅ Merged | claude-lead | — | feat/w2-ime-default-processors | [#14](https://github.com/Bruce1986/BopomofoBruce/pull/14)（2026-12-24 合併） | 2026-11-20 10:40 |
-| W2-B2/B3 | W2 | `:ime` InputMethodService＋Compose 元件 | ⛔ Blocked | — | — | — | — | 待 owner 裁決 [W2 前置 §1–§3、§5a](IMPROVEMENT_PLAN-20261120-0145-W2-prereq.md) |
+| W2-B1b | W2 | `:ime` 預設 processor；部分上屏與一聲空白鍵 | ✅ Merged | claude-lead | — | feat/w2-ime-default-processors | [#14](https://github.com/Bruce1986/BopomofoBruce/pull/14)（2026-12-24 合併）、[#22](https://github.com/Bruce1986/BopomofoBruce/pull/22)（2026-12-25 合併） | 2026-12-25 18:00 |
+| W2-B2/B3 | W2 | `:ime` InputMethodService＋Compose 元件 | 🟠 In progress | claude | ../../worktrees/BopomofoBruce-w2b2-service | feat/w2-ime-service | — | 2026-12-25 18:00 |
 | W2-C | W2 | `:settings` 設定頁 + FirstRun | 🔵 Backlog | — | — | — | — | — |
 | W2-D1 | W2 | `:common` 全形／半形、注音 normalize | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2d-text-utils | feat/w2-common-text-utils | [#12](https://github.com/Bruce1986/BopomofoBruce/pull/12) | 2026-11-20 10:40 |
-| W2-D2 | W2 | emoji／kaomoji 鍵盤（簡繁轉換待裁決） | 🔵 Backlog | — | — | — | — | — |
+| W2-D2 | W2 | emoji／kaomoji 鍵盤（簡繁轉換待裁決） | 🟣 In review | claude | ../../worktrees/BopomofoBruce-w2d2-emoji | feat/w2-emoji-keyboards | [#19](https://github.com/Bruce1986/BopomofoBruce/pull/19) | 2026-12-25 18:00 |
 | W3-1 | W3 | `:app` wiring（手動 DI、Manifest 補完、整合） | 🔵 Backlog | — | — | — | — | — |
 | W3-2 | W3 | Beta 5 人試打 + P0 修 | 🔵 Backlog | — | — | — | — | — |
 | W4-A | W4 | Privacy policy、README 上線版、Play 截圖／資料安全表 | 🔵 Backlog | — | — | — | — | — |
@@ -54,7 +54,7 @@
 > 認領 / 開工時 append；merge 後刪。
 
 - W1-B  ../BopomofoBruce-w1b-theme  feat/w1b-theme  PR #9  agent=claude-lead  since=2026-08-10 15:03  heartbeat=2026-11-20 01:55（待 owner merge）
-- W2-A1  ../../worktrees/BopomofoBruce-w2a-decoder-jni  feat/w2-decoder-jni  PR #16  agent=claude-lead  since=2026-11-20 01:40
+- W2-A2  ../../worktrees/BopomofoBruce-w2a4-wiring  feat/w2-decoder-wiring  PR #23  agent=claude-lead  since=2026-12-25 00:20
 - W2-D1  ../../worktrees/BopomofoBruce-w2d-text-utils  feat/w2-common-text-utils  PR #12  agent=claude-lead  since=2026-11-20 01:40
 
 > 註：本波三包的 STATUS 記帳由 lead 統一維護（三個子代理同時開工，避免同一檔案三方衝突）；子代理不改本檔。
@@ -88,7 +88,6 @@
 
 > ⛔ 狀態的包必在這裡留條目（為什麼卡、誰要解、ETA）。
 
-- W2-B2/B3：`language_toggle` 目的地、toggle 單／雙向、`Custom` id 語意、主題 shapes/typography，以及 §5a B1-1／B1-3／B1-9 待 owner 裁決（[W2 前置](IMPROVEMENT_PLAN-20261120-0145-W2-prereq.md)）。
 - **W4-D（Internal track 上架）— LGPL-2.1 靜態連結尚未履行合規義務。**
   ADR-0006 走 Corrosion staticlib 路線，把 LGPL-2.1 的 libchewing 靜態連進
   `libbpmf.so`，換掉了 ADR-0001「動態連結故合規」的前提，但授權論證沒有跟著更新，
