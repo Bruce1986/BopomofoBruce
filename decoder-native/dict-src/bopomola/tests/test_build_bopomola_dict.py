@@ -138,12 +138,50 @@ class FrequencyTest(unittest.TestCase):
     def test_builtin_words_with_the_same_reading_win(self):
         rows = [row("協程", "ㄒㄧㄝˊ ㄔㄥˊ"), row("紹見", "ㄕㄠˇ ㄐㄧㄢˋ"), row("甲乙", "ㄐㄧㄚˇ ㄧˇ")]
         kept, _ = build.select({NAMES: rows}, set(), TSI)
-        result, shared, lowered = build.frequencies(kept, {"names": {-4.0}}, TSI, {"names": (9000, 1)})
+        result, counts = build.frequencies(kept, {"names": {-4.0}}, TSI, {"names": (9000, 1)})
         self.assertEqual({"協程": 1, "紹見": 7616, "甲乙": 9000},
                          {word: frequency for (word, _), frequency in result.items()})
-        self.assertEqual((2, 2), (shared, lowered))
-        _, shared, lowered = build.frequencies(kept, {"names": {-4.0}}, TSI, {"names": (7616, 1)})
-        self.assertEqual((2, 1), (shared, lowered))
+        self.assertEqual((2, 2), (counts["與內建詞同讀音"], counts["壓低到內建詞的詞頻"]))
+        _, counts = build.frequencies(kept, {"names": {-4.0}}, TSI, {"names": (7616, 1)})
+        self.assertEqual((2, 1), (counts["與內建詞同讀音"], counts["壓低到內建詞的詞頻"]))
+
+    def convert(self, rows, interfering=()):
+        kept, _ = build.select({NAMES: rows}, set(), TSI)
+        keys = {key for key in kept if key[0] in interfering}
+        result, counts = build.frequencies(kept, {"names": {-4.0}}, TSI, {"names": (100, 1)}, keys)
+        return ({word: frequency for (word, _), frequency in result.items()},
+                {name: count for name, count in counts.items() if count})
+
+    def test_equal_frequencies_follow_the_source_order(self):
+        reading = "ㄊㄞˊ ㄅㄟˇ ㄔㄜ ㄓㄢˋ"
+        # 臺的 UTF-8 比台大，libchewing 同詞頻時會選臺；兩種輸入順序都要對。
+        rows = [row("臺北車站", reading, score=-4.000001), row("台北車站", reading, score=-4.0),
+                row("抬北車站", reading, score=-4.000002)]
+        expected = {"台北車站": 100, "臺北車站": 99, "抬北車站": 98}
+        for ordered in (rows, rows[::-1]):
+            self.assertEqual((expected, {"同讀音排序，減 1": 2}), self.convert(ordered))
+
+    def test_different_frequencies_or_readings_are_left_alone(self):
+        rows = [row("甲乙丙", "ㄐㄧㄚˇ ㄧˇ ㄅㄧㄥˇ", score=-4.0), row("假以丙", "ㄐㄧㄚˇ ㄧˇ ㄅㄧㄥˇ", score=-5.0),
+                row("甲乙丁", "ㄐㄧㄚˇ ㄧˇ ㄉㄧㄥ", score=-4.0)]
+        self.assertEqual(({"甲乙丙": 100, "假以丙": 10, "甲乙丁": 100}, {}), self.convert(rows))
+
+    def test_interfering_words_get_one(self):
+        rows = [row("梅心聞", "ㄇㄟˊ ㄒㄧㄣ ㄨㄣˊ"), row("眉心聞", "ㄇㄟˊ ㄒㄧㄣ ㄨㄣˊ", score=-4.000001),
+                row("甲乙丁", "ㄐㄧㄚˇ ㄧˇ ㄉㄧㄥ")]
+        self.assertEqual(({"梅心聞": 1, "眉心聞": 1, "甲乙丁": 100},
+                          {"干擾常用詞串，設為 1": 2, "同讀音，已是 1 減不下去": 1}),
+                         self.convert(rows, ["梅心聞", "眉心聞"]))
+
+    def test_a_stale_interfering_list_stops_the_build(self):
+        kept = {("甲乙", ("ㄐㄧㄚˇ", "ㄧˇ")): []}
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory, "interfering.tsv")
+            path.write_text("甲乙\tㄐㄧㄚˇ ㄧˇ\n", encoding="utf-8")
+            self.assertEqual(set(kept), build.read_interfering(path, kept))
+            path.write_text("甲乙\tㄐㄧㄚˇ ㄧˋ\n", encoding="utf-8")
+            with self.assertRaises(BuildError):
+                build.read_interfering(path, kept)
 
 
 class LibchewingTest(unittest.TestCase):
@@ -186,6 +224,15 @@ class CommittedFilesTest(unittest.TestCase):
         self.assertEqual(build.CALIBRATION_VERSION, self.manifest["calibration"]["version"])
         header = build.csv_text({}).splitlines()
         self.assertEqual(header, self.csv[:len(header)])
+
+    def test_interfering_words_are_as_rare_as_possible(self):
+        self.assertEqual(self.manifest["interfering_sha256"],
+                         fetch_sources.sha256_of(build.INTERFERING))
+        rows = {(word, reading): int(frequency) for word, frequency, reading
+                in (line.split(",") for line in self.csv if not line.startswith("#"))}
+        words = [tuple(line.split("\t")) for line in build.read_lines(build.INTERFERING)]
+        self.assertGreater(len(words), 100)
+        self.assertEqual({1}, {rows[word] for word in words})
 
     def test_offensive_words_were_dropped(self):
         self.assertGreater(self.manifest["dropped"]["迷因標為 offensive"], 0)

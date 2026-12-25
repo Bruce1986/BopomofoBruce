@@ -23,9 +23,10 @@ import fetch_sources
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPOSITORY = HERE.parents[2]
+INTERFERING = HERE / "interfering.tsv"  # calibrate_bopomola.py 產生
 TSI_CSV = "data/dict/chewing/tsi.csv"
 TSI_SHA256 = "c889a1ac3ae1901b3f8f62748bc41b958f010bf995f7f88dbaf9e3494f341428"
-CALIBRATION_VERSION = "start"
+CALIBRATION_VERSION = "1"
 
 NAMES = "data/lexicon/names-add.tsv"
 OVERLAY = "data/lexicon/overlay-add.tsv"
@@ -41,8 +42,9 @@ ALLOWED_LABELS = {
 FORBIDDEN_LABEL = "萌典補詞"  # CC BY-ND，不准改作
 PACK_OF_LABEL = {"names": "names", "creator": "names", "store": "names",
                  "it": "it", "slang": "slang", "beauty": "beauty", "meme": "meme"}
-# pack -> (CAP, gamma)。起始值，還沒經過 §4 的格點搜尋。
-CALIBRATION = {"names": (321, 1), "it": (321, 1), "beauty": (321, 1), "meme": (321, 1),
+# pack -> (CAP, gamma)。calibrate_bopomola.py grid 選的；各格點在回歸集上並列，所以是
+# 「通過自檢的最低 CAP」這個預設，不是評測分出高下的結果。
+CALIBRATION = {"names": (321, 1), "it": (100, 1), "beauty": (100, 1), "meme": (100, 0.5),
                "slang": (7617, 0.5)}
 COMMON_FREQUENCY = 7617  # tsi.csv 詞頻的第 99 百分位
 
@@ -57,8 +59,13 @@ class BuildError(Exception):
     """輸入不符預期；不產出任何檔案。"""
 
 
+# frequencies() 會數的調整。
+ADJUSTMENTS = ("與內建詞同讀音", "壓低到內建詞的詞頻", "干擾常用詞串，設為 1", "同讀音排序，減 1",
+               "同讀音，已是 1 減不下去")
+
 Row = collections.namedtuple("Row", "word reading score label")
 Tsi = collections.namedtuple("Tsi", "words best_by_reading common_syllables")
+Inputs = collections.namedtuple("Inputs", "tsi kept dropped scores")
 
 
 def parse_rows(lines, name):
@@ -162,20 +169,38 @@ def check_levels(scores, calibration):
     return levels
 
 
-def frequencies(kept, scores, tsi, calibration):
-    """回傳（{(詞, 讀音): 詞頻}, 與內建詞同讀音的數量, 其中詞頻被壓低的數量）。"""
-    result, shared, lowered = {}, 0, 0
-    for (word, reading), rows in kept.items():
+def frequencies(kept, scores, tsi, calibration, interfering=frozenset()):
+    """回傳（{(詞, 讀音): 詞頻}, 各項調整的數量）。
+
+    `interfering` 是「干擾常用詞串」名單，詞頻一律 1（§4）。
+    """
+    result, by_reading = {}, collections.defaultdict(list)
+    counts = dict.fromkeys(ADJUSTMENTS, 0)
+    for key, rows in kept.items():
+        word, reading = key
         pack = PACK_OF_LABEL[rows[0].label]
         frequency = scale(rows[0].score, max(scores[pack]), *calibration[pack])
         if reading in tsi.best_by_reading:
             # 不搶既有詞；libchewing 把詞頻 0 當成 1。
-            shared += 1
             limit = max(tsi.best_by_reading[reading], 1)
-            lowered += frequency > limit
+            counts["與內建詞同讀音"] += 1
+            counts["壓低到內建詞的詞頻"] += frequency > limit
             frequency = min(frequency, limit)
-        result[word, reading] = frequency
-    return result, shared, lowered
+        if key in interfering:
+            counts["干擾常用詞串，設為 1"] += 1
+            frequency = 1
+        result[key] = frequency
+        by_reading[reading].append(key)
+    # 補充詞之間同讀音、同詞頻時，libchewing 依 UTF-8 反序選；善解分數低的減 1，
+    # 讓它依善解的偏好選（§9，owner 2026-12-25 裁決）。
+    for keys in by_reading.values():
+        keys.sort(key=lambda key: (-result[key], -kept[key][0].score))
+        for better, key in zip(keys, keys[1:]):
+            if result[key] >= result[better]:
+                lowered = max(result[better] - 1, 1)
+                counts["同讀音排序，減 1" if lowered < result[better] else "同讀音，已是 1 減不下去"] += 1
+                result[key] = lowered
+    return result, counts
 
 
 def csv_text(result):
@@ -229,8 +254,8 @@ def build_tool(libchewing):
     return target / "release/chewing-cli"
 
 
-def build_dat(tool, csv_path, dat_path):
-    subprocess.run([tool, "init-database", "--csv", csv_path, dat_path], check=True)
+def build_dat(tool, csv_path, dat_path, **options):
+    subprocess.run([tool, "init-database", "--csv", csv_path, dat_path], check=True, **options)
 
 
 def read_lines(path):
@@ -238,8 +263,17 @@ def read_lines(path):
     return path.read_text(encoding="utf-8").removesuffix("\n").split("\n")
 
 
-def build(libchewing, output):
-    commit = check_libchewing(libchewing)
+def read_interfering(path, kept):
+    """每列 `詞<tab>讀音`。對不上目前收的詞就停：名單是用舊的收詞範圍算的。"""
+    keys = {(word, tuple(reading.split()))
+            for word, reading in (line.split("\t") for line in read_lines(path))}
+    if not keys <= kept.keys():
+        raise BuildError(f"{path.name} 有 {len(keys - kept.keys())} 個詞不在收詞範圍，要重算名單")
+    return keys
+
+
+def load(libchewing):
+    """讀來源檔並過濾。"""
     fetcher = fetch_sources.Fetcher(fetch_sources.cache_root())
     if fetcher.missing():
         raise BuildError("來源檔不齊或雜湊不符，先跑 fetch_sources.py")
@@ -250,8 +284,15 @@ def build(libchewing, output):
 
     kept, dropped = select(rows_by_file, offensive, tsi)
     scores = pack_scores(rows_by_file)
+    return Inputs(tsi, kept, dropped, scores)
+
+
+def build(libchewing, output):
+    commit = check_libchewing(libchewing)
+    tsi, kept, dropped, scores = load(libchewing)
     levels = check_levels(scores, CALIBRATION)
-    result, shared, lowered = frequencies(kept, scores, tsi, CALIBRATION)
+    interfering = read_interfering(INTERFERING, kept)
+    result, adjusted = frequencies(kept, scores, tsi, CALIBRATION, interfering)
 
     with tempfile.TemporaryDirectory() as work:
         work = pathlib.Path(work)
@@ -272,14 +313,14 @@ def build(libchewing, output):
             "rustc": output_of("rustc", "--version", cwd=libchewing),
             "calibration": {
                 "version": CALIBRATION_VERSION,
-                "note": "起始值，還沒經過格點搜尋，不是評測選出來的",
+                "note": "格點搜尋時受影響句數並列，取通過自檢的最低 CAP；是預設，不是評測選出來的",
                 "packs": {pack: {"cap": cap, "gamma": gamma, "levels": levels[pack]}
                           for pack, (cap, gamma) in CALIBRATION.items()},
             },
             "dropped": dropped,
             "words": len({word for word, _ in result}),
-            "same_reading_as_builtin": shared,
-            "lowered_to_builtin_frequency": lowered,
+            "adjusted": adjusted,
+            "interfering_sha256": fetch_sources.sha256_of(INTERFERING),
             "csv_sha256": fetch_sources.sha256_of(csv_path),
             "dat_sha256": fetch_sources.sha256_of(dat_path),
             "entry_fields": ["詞", "讀音", "來源標籤，第一個是採用分數的那個"],
@@ -304,8 +345,7 @@ def main(arguments=None):
         print(f"停止：{error}", file=sys.stderr)
         return 1
     print(json.dumps({key: manifest[key] for key in ("dropped", "words", "calibration",
-                                                     "same_reading_as_builtin",
-                                                     "lowered_to_builtin_frequency")},
+                                                     "adjusted")},
                      ensure_ascii=False, indent=2))
     print(f"（詞、讀音）{count} 個")
     return 0

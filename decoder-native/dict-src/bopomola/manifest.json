@@ -13,8 +13,8 @@
   "libchewing_commit": "05ae6bcb9309c466a1b32d69c146bc583be04747",
   "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
   "calibration": {
-    "version": "start",
-    "note": "起始值，還沒經過格點搜尋，不是評測選出來的",
+    "version": "1",
+    "note": "格點搜尋時受影響句數並列，取通過自檢的最低 CAP；是預設，不是評測選出來的",
     "packs": {
       "names": {
         "cap": 321,
@@ -22,18 +22,18 @@
         "levels": 11
       },
       "it": {
-        "cap": 321,
+        "cap": 100,
         "gamma": 1,
         "levels": 7
       },
       "beauty": {
-        "cap": 321,
+        "cap": 100,
         "gamma": 1,
         "levels": 5
       },
       "meme": {
-        "cap": 321,
-        "gamma": 1,
+        "cap": 100,
+        "gamma": 0.5,
         "levels": 7
       },
       "slang": {
@@ -55,10 +55,16 @@
     "碰撞過濾（2 音節）": 540
   },
   "words": 11105,
-  "same_reading_as_builtin": 92,
-  "lowered_to_builtin_frequency": 45,
-  "csv_sha256": "3433a8400c2c0b7dcf53f7af6b742e6240395336f75f9c4202a9c708b79fe1c2",
-  "dat_sha256": "ed9593f407f836b98dc3fbb6b4ef4777cdb0dab8e48c631806d4b9a086fda31b",
+  "adjusted": {
+    "與內建詞同讀音": 92,
+    "壓低到內建詞的詞頻": 42,
+    "干擾常用詞串，設為 1": 915,
+    "同讀音排序，減 1": 41,
+    "同讀音，已是 1 減不下去": 2
+  },
+  "interfering_sha256": "df4b1973ba877ff72c1476e1dff2f4f1ad66cefb454df04bf409381d31a47dd3",
+  "csv_sha256": "7d89afc7ad7b66b59081ae9ad2c4a51e8b9b8ea44bca640804b44c9805b8fddf",
+  "dat_sha256": "da65f90a37cc30997101a44baa1d04dd315e68203703abbe33f3b274862fbb07",
   "entry_fields": [
     "詞",
     "讀音",
