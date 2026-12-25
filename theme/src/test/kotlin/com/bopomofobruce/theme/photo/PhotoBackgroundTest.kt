@@ -104,7 +104,7 @@ class PhotoBackgroundTest {
                 "http://example.com/a.png",
                 "file:///data/data/com.bopomofobruce/files/a.png",
                 "media/42",
-                // Coil 只認小寫 scheme：放行的話建構成功、渲染時卻悄悄載不出來。
+                // ContentResolver 只認小寫 scheme：放行的話建構成功、渲染時卻悄悄載不出來。
                 "CONTENT://media/external/images/42",
             )) {
             assertThrows(IllegalArgumentException::class.java, { PhotoBackground(uri = uri) }, uri)
@@ -112,7 +112,7 @@ class PhotoBackgroundTest {
     }
 
     @Test
-    fun `accepts the local schemes coil can actually load`() {
+    fun `accepts the local schemes the platform can actually load`() {
         for (uri in
             listOf(
                 "content://media/external/images/42",
@@ -238,7 +238,7 @@ class PhotoBackgroundTest {
      * [PhotoBackground.LOCAL_URI_SCHEMES] 的內容；這條釘 `init` 真的只認那個集合。
      */
     @Test
-    fun `rejects schemes outside the allowlist that coil or the platform could resolve`() {
+    fun `rejects schemes outside the allowlist that other loaders could resolve`() {
         for (uri in listOf("data:image/png;base64,AAAA", "blob:x", "ftp://example.com/a.png")) {
             assertThrows(IllegalArgumentException::class.java, { PhotoBackground(uri = uri) }, uri)
         }
@@ -294,7 +294,7 @@ class PhotoBackgroundTest {
 
     /**
      * 白名單整組釘死。拒絕案例只列得出「已經想到要擋的」scheme，常數裡多收一個沒列到的就不會紅（補這條之前的實測：加進 `"data"` 全綠； 現在這條與 `rejects
-     * schemes outside the allowlist that coil or the platform could resolve` 都會紅）。這是 ADR-0005
+     * schemes outside the allowlist that other loaders could resolve` 都會紅）。這是 ADR-0005
      * 純本地的邊界，要放寬就該連這條一起改、留下紀錄。這條只釘常數的內容；`init` 是否只認這個集合，由剛才那條守。
      */
     @Test

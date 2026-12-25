@@ -18,10 +18,9 @@ import kotlinx.serialization.UseSerializers
  *   不要把它當成已驗證的平台行為。無論走哪條路，沒取得持久授權的 URI 存進 [uri]，都會在授權失效後讓相片背景悄悄消失 （唯一訊號是 [PhotoBackgroundLayer] 的一行
  *   `Log.w`，見該檔 KDoc）。
  *
- *   **只接受本機 scheme 且後面緊接 `://`**（[LOCAL_URI_SCHEMES]；authority 是什麼、有沒有都不驗）：[PhotoBackgroundLayer] 把
- *   [uri] 原樣交給 Coil，而 Coil 2 對 `http(s)` 字串會走網路載入。IME 看得到使用者輸入的所有文字，ADR-0005
- *   承諾純本地；這個型別會被寫進設定、將來也可能從主題 JSON 反序列化， 所以「相片背景永遠是本機資源」由 `init` 自己強制，不寄託在「沒有任何模組申請 `INTERNET`
- *   權限」這個外部事實上。
+ *   **只接受本機 scheme 且後面緊接 `://`**（[LOCAL_URI_SCHEMES]；authority 是什麼、有沒有都不驗）：IME
+ *   看得到使用者輸入的所有文字，ADR-0005 承諾純本地；這個型別會被寫進設定、將來也可能從主題 JSON 反序列化， 所以「相片背景永遠是本機資源」由 `init`
+ *   自己強制，不寄託在「沒有任何模組申請 `INTERNET` 權限」這個外部事實上。
  *
  *   **反序列化的呼叫端契約**（與 `StyleSheet` 的 O2 同一件事，但 [PhotoBackground] 不在 `StyleSheet` 裡、那段涵蓋不到）： `init` 的
  *   `require` 在 decode 時丟的是**裸的** `IllegalArgumentException`，不是 `SerializationException`—— 只接
@@ -50,8 +49,8 @@ data class PhotoBackground(
     init {
         require(uri.isNotBlank()) { "PhotoBackground uri must not be blank" }
         // 訊息不帶完整 uri，最多帶冒號前像 scheme 的那一段（上限 32 字元，見下方）：它指向使用者相簿裡的特定圖片，不該跟著例外進 log／錯誤報告。
-        // 刻意分大小寫：Coil 2.6 的 ContentUriFetcher／ResourceUriFetcher 用精確字串比對小寫 scheme，
-        // `CONTENT://…` 過了這裡也載不出來，只會變成一張悄悄消失的背景。
+        // 刻意分大小寫：ContentResolver 用小寫 scheme 做精確比對，`CONTENT://…` 過了這裡也載不出來，
+        // 只會變成一張悄悄消失的背景。
         val scheme = uri.substringBefore(':', missingDelimiterValue = "")
         require(scheme in LOCAL_URI_SCHEMES) {
             // 冒號前那一段不一定是 scheme：沒有 scheme 的裸路徑只要含冒號（`/…/IMG 10:30.jpg`），
@@ -74,8 +73,8 @@ data class PhotoBackground(
         const val MAX_BLUR_RADIUS_DP: Float = 50f
 
         /**
-         * [uri] 允許的 scheme（精確比對、只收小寫，與 Coil 一致）。見上方 class KDoc 的 [uri] 條目：`http`／`https` 等網路 scheme
-         * 在 `init` 就被拒絕。
+         * [uri] 允許的 scheme（精確比對、只收小寫，與 ContentResolver 一致）。見上方 class KDoc 的 [uri] 條目：`http`／`https`
+         * 等網路 scheme 在 `init` 就被拒絕。
          *
          * **刻意不收 `file`**：`file://` 沒有 ContentResolver／資源系統那層存取仲介，等於「IME 行程讀得到的任何路徑」，
          * 不是「使用者選的那張圖」。若 W2-C 決定把選到的圖複製進 app 自己的儲存區再用 `file://` 參照，要連同路徑範圍限制 （例如限定在 `filesDir`
