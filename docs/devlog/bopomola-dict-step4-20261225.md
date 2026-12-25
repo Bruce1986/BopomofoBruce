@@ -1,6 +1,6 @@
 # 善解補充字典第 4 步：正式評測，四道門檻通過（2026-12-25）
 
-對應 [計畫](../IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md) §7 第 4 步。字典仍**沒有打包進 App**；要不要啟用由 owner 看過下面的數字後裁決（ADR-0007 Decision 第 7 點）。
+對應 [計畫](../IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md) §7 第 4 步。字典仍**沒有打包進 App**。owner 2026-12-25 看過下面的數字後裁決：**先只放測試版**，實際打一陣子再決定要不要正式啟用（ADR-0007 Decision 第 7 點）。
 
 ## 做了什麼（`decoder-native/dict-src/bopomola/`）
 
@@ -48,7 +48,7 @@
 
 ## 還沒做（第 5、6 步）
 
-- 接上 decoder 要等：owner 同意啟用、個人學習存檔落地（ADR-0007 動工前提之二）、PR #16 合併、App 授權頁（W2-C）。
+- 接上 decoder 要等：個人學習存檔落地（ADR-0007 動工前提之二）、PR #16 合併、App 授權頁（W2-C）。
 
 ## 驗證
 
