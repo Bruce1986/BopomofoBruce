@@ -5,7 +5,7 @@
 
 Google 注音輸入法（`com.google.android.apps.inputmethod.zhuyin`）自 2017 年起未再更新，2024 年後在新版 Android 上的相容性與體驗逐漸惡化。本專案以 clean-room 方式從零重建，並補上 2026 年該有的：Material You、Jetpack Compose、隱私可驗證、完全離線的核心解碼。
 
-> ⚠️ **狀態：開發中，尚未發佈。** 解碼、鍵盤與畫面的核心已能組成可打注音整句的 debug 版，部分還在審查；沒有可下載的 APK。即時進度見 [docs/STATUS.md](./docs/STATUS.md)，最近一次全案審查見 [docs/REVIEW-ProjectStatus-20260807-0209.md](./docs/REVIEW-ProjectStatus-20260807-0209.md)。
+> ⚠️ **狀態：開發中，尚未發佈。** 解碼、鍵盤與畫面的核心已能組成可打注音整句的 debug 版，但鍵盤服務還在審查：`main` 建出的 APK 目前不能當輸入法用，要等 [#33](https://github.com/Bruce1986/BopomofoBruce/pull/33) 合併，沒有可下載的 APK。即時進度見 [docs/STATUS.md](./docs/STATUS.md)，最近一次全案審查見 [docs/REVIEW-ProjectStatus-20260807-0209.md](./docs/REVIEW-ProjectStatus-20260807-0209.md)。
 
 ---
 
@@ -49,7 +49,7 @@ BopomofoBruce 的差異化在 **UX + 主題 + 隱私**，不在解碼引擎（�
 
 ## Building
 
-需要 JDK 17、Android SDK（含 NDK 與 CMake）、[rustup](https://rustup.rs/)（不能用 Homebrew 的 `rust`），版本以 [CI](./.github/workflows/ci.yml) 為準。第一次建置會下載字典檔。
+需要 JDK 17、Android SDK（含 NDK 與 CMake）、[rustup](https://rustup.rs/)（不能用 Homebrew 的 `rust`），版本見 [CI](./.github/workflows/ci.yml) 與 [decoder-native/build.gradle.kts](./decoder-native/build.gradle.kts)。第一次建置會下載字典檔。
 
 ```bash
 git submodule update --init decoder-native/cmake/libchewing
