@@ -25,6 +25,9 @@ class FieldInfoTest {
                 0x11 to URL,
                 0x21 to EMAIL,
                 0xD1 to EMAIL,
+                0x80081 to PASSWORD, // 帶旗標（不要建議）也照樣認得
+                0x80011 to URL,
+                0x80021 to EMAIL,
                 0x2 to NUMBER,
                 0x3002 to NUMBER, // 小數、正負號
                 0x12 to NUMBER, // PIN
@@ -52,6 +55,7 @@ class FieldInfoTest {
                 fieldInfo(0x1, 0x3, mayLearn = false, id = "a"),
                 fieldInfo(0x1, 0x3, mayLearn = true, id = "b"),
                 fieldInfo(0x80001, 0x3, mayLearn = true, id = "a"),
+                fieldInfo(0x1, 0x3 or Int.MIN_VALUE, mayLearn = true, id = "a"), // 只收英數
             )) {
             assertEquals(false, field.mayBeSameAs(other), "$other")
         }
