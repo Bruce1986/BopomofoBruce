@@ -49,7 +49,15 @@ BopomofoBruce 的差異化在 **UX + 主題 + 隱私**，不在解碼引擎（�
 
 ## Building
 
-骨架已可建置（`./gradlew build`，CI 同步驗證），但尚無可安裝使用的 IME。完整建置說明待 libchewing spike（W1-A）完成後補。
+需要 JDK 17、Android SDK（含 NDK 與 CMake）、[rustup](https://rustup.rs/)（不能用 Homebrew 的 `rust`），版本以 [CI](./.github/workflows/ci.yml) 為準。第一次建置會下載字典檔。
+
+```bash
+git submodule update --init decoder-native/cmake/libchewing
+rustup target add aarch64-linux-android armv7-linux-androideabi
+./gradlew assembleDebug
+```
+
+細節與常見錯誤見 [AGENTS.md](./AGENTS.md) 的「專案特定注意事項」。
 
 ---
 
