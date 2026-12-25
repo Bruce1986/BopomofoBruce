@@ -8,6 +8,7 @@ import com.bopomofobruce.common.KeyAction
 import com.bopomofobruce.common.KeyData
 import com.bopomofobruce.common.LearningGate
 import com.bopomofobruce.common.ZhuyinDecoder
+import java.io.IOException
 import java.util.concurrent.Executor
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -396,6 +397,28 @@ class InputControllerTest {
             assertEquals(listOf<Throwable>(cause), errors)
             assertEquals(1, loads)
         }
+    }
+
+    @Test
+    fun `loading is tried again in the next field after an IO error, but not on every key`() {
+        var isDiskFull = true
+        val recovering = controllerWith {
+            if (isDiskFull) throw IOException("no space") else decoder
+        }
+        recovering.start()
+        recovering.press(KeyAction.Zhuyin("ㄇ"), KeyAction.Zhuyin("ㄟ"))
+        assertEquals(1, loads)
+        recovering.start()
+        assertEquals(2, loads)
+        assertTrue(recovering.state.value.isZhuyinUnavailable)
+        isDiskFull = false
+        recovering.start()
+        recovering.type("ㄇㄟˊ")
+        assertEquals(3, loads)
+        assertFalse(recovering.state.value.isZhuyinUnavailable)
+        assertTrue(recovering.state.value.input.candidates.isNotEmpty())
+        recovering.start()
+        assertEquals(3, loads)
     }
 
     @Test
