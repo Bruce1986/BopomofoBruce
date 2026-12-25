@@ -50,6 +50,8 @@ interface FieldConnection {
  * - 可能是同一欄：留著目前的鍵盤頁。組字中的內容只有在剛上屏完（[KEEP_COMPOSING_MS] 內）才留——有些 App 每收到一次文字就重新連線，
  *   清掉的話，只選一部分候選時剩下的注音會不見。其他時候寧可清掉，也不要把這一欄的字打進另一欄。
  *
+ * [clock] 回毫秒，只拿來算兩個時刻的差，要給不會往回走的時鐘（例如開機至今的時間）；系統時間被調回去時，剩下的注音會被清掉。
+ *
  * **例外**（owner 2026-12-25 裁決 B1-9）：處理一個動作時拋的例外交給 [onError]，然後送 Reset；Reset 也失敗就換一條新的處理鏈。那個動作不重送，
  * 因為文字可能已經上屏。
  */
@@ -75,18 +77,24 @@ class InputController(
         val now = clock()
         worker.execute {
             val old = session?.takeIf { isRestart && it.info.mayBeSameAs(field) }
-            learningGate.isAllowed = field.mayLearn
-            if (old != null && now - old.lastCommitAt <= KEEP_COMPOSING_MS) {
+            // 下限是 0：上屏比這次重新連線還晚的（當時還在排隊），不是 App 對它的反應。只記最後一次上屏，
+            // 所以排隊中的下一次上屏會蓋掉引起這次重新連線的那一次——那時也清掉。
+            if (old != null && now - old.lastCommitAt in 0..KEEP_COMPOSING_MS) {
+                learningGate.isAllowed = field.mayLearn
                 old.info = field
                 old.connection = connection
             } else {
+                // 先試著清掉舊欄位的東西，再開放學習（清除失敗時只回報）。
+                learningGate.isAllowed = false
                 val navigator = old?.navigator ?: KeyboardNavigator(field.type, field.isAsciiOnly)
-                // 先換頁再碰 decoder：第一次載入字典要一段時間，這期間不可以在密碼欄顯示注音鍵盤。
+                // 先換頁再碰 decoder：這一欄碰上第一次載入字典時要等一段時間，等的時候就要是它自己的鍵盤。
+                // 載入中才排進來的換欄位管不到，要等載入完才換頁。
                 session = null
                 _state.value =
                     ImeUiState(navigator.current, isZhuyinUnavailable = isZhuyinUnavailable)
                 session = Session(field, connection, navigator)
                 recover { resetDecoder() }
+                learningGate.isAllowed = field.mayLearn
             }
             publish()
         }
@@ -106,8 +114,11 @@ class InputController(
     fun repeat(key: KeyData) {
         if (!isRepeatPending.compareAndSet(false, true)) return
         worker.execute {
-            isRepeatPending.set(false)
-            session?.let { handle(it) { press(it, key) } }
+            try {
+                session?.let { handle(it) { press(it, key) } }
+            } finally {
+                isRepeatPending.set(false)
+            }
         }
     }
 
@@ -181,7 +192,11 @@ class InputController(
         _state.value =
             if (current == null) {
                 // 留著原本那一頁：鍵盤收起的動畫還在播，不要先跳成別頁。
-                _state.value.copy(input = InputState.EMPTY, isShifted = false)
+                _state.value.copy(
+                    input = InputState.EMPTY,
+                    isShifted = false,
+                    isZhuyinUnavailable = isZhuyinUnavailable,
+                )
             } else {
                 ImeUiState(
                     current.navigator.current,
@@ -208,8 +223,9 @@ class InputController(
             private set
 
         override fun commitText(text: String) {
-            connection.commitText(text)
+            // 先記時間：App 對這次上屏的反應不會早於送出的那一刻。
             lastCommitAt = clock()
+            connection.commitText(text)
         }
 
         override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) =
