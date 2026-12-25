@@ -64,7 +64,7 @@ W1-C devlog（`W1-C-keyboards-20260810-1531.md`）已指出：`KeyAction` 的 KD
 | **A（建議）** | 定為**雙向**：`language_toggle`＝注音系 ⟷ 英文；`symbol_toggle`＝符號頁 ⟷ 進入前的主鍵盤。只改 `KeyAction.kt` 的 KDoc 措辭消歧義（不動型別與 `@SerialName`） | 現有配列不用改；KDoc 改字不影響序列化 | 動到凍結檔案的註解（非程式碼） |
 | B | 定為**單向**：新增 `KeyAction` 變體（例如 `zhuyin_toggle`），改 `symbol_standard` 的鍵 | 字面語意最清楚 | 改凍結契約＋JSON schema，`:keyboards` 配列與測試要跟著改 |
 
-**裁決**（owner 2026-12-25）：1：A／1b：A
+**裁決**（owner 2026-12-25）：1：A（已在 [#30](https://github.com/Bruce1986/BopomofoBruce/pull/30)）／1b：A（已在 [#29](https://github.com/Bruce1986/BopomofoBruce/pull/29)）
 
 ---
 
@@ -102,7 +102,7 @@ W1-C devlog（`W1-C-keyboards-20260810-1531.md`）已指出：`KeyAction` 的 KD
 | **A（建議）** | 先把 composing 原文送出，再插入文字（W2-B1b 對 `Character` 的現行處理不是這樣：先上屏 highlight 候選，沒有候選才送原文） |
 | B | 先以第一個候選送出，再插入 |
 
-**裁決**（owner 2026-12-25）：2a：A／2b：A／2c：A
+**裁決**（owner 2026-12-25）：2a：A／2b：A（在 [#31](https://github.com/Bruce1986/BopomofoBruce/pull/31)）／2c：A（已在 [#29](https://github.com/Bruce1986/BopomofoBruce/pull/29)）
 
 ---
 
@@ -148,7 +148,7 @@ W1 的 high 幾乎都是「照驗收看完全合格但功能不能用」。建�
 
 **裁決**：
 - §5a（owner 2026-12-24）：B1-6：B（`Candidate.syllableCount`，已在 #22）、B1-8：A（已在 #22）。
-- §5a（owner 2026-12-25，全部照建議）：B1-1：B、B1-2：B、B1-3：A、B1-4：A、B1-5：A、B1-7：確認、B1-9：A、B1-10：A。
+- §5a（owner 2026-12-25，全部照建議）：B1-1：B（已在 #29）、B1-2：B、B1-3：A、B1-4：A、B1-5：A、B1-7：確認、B1-9：A、B1-10：A（已在 #29）。下表的「現況」是裁決前的狀態。
 - §5c（owner 2026-12-24）：A1-4：A（已在 #21）。
 - §5b 與 §5c 的 A1-1～A1-3：（待填）
 
