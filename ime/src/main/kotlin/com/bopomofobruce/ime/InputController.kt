@@ -50,6 +50,8 @@ interface FieldConnection {
  * - 可能是同一欄：留著目前的鍵盤頁。組字中的內容只有在剛上屏完（[KEEP_COMPOSING_MS] 內）才留——有些 App 每收到一次文字就重新連線，
  *   清掉的話，只選一部分候選時剩下的注音會不見。其他時候寧可清掉，也不要把這一欄的字打進另一欄。
  *
+ * [clock] 回毫秒，只拿來算兩個時刻的差，要給不會往回走的時鐘（例如開機至今的時間）；系統時間被調回去時，剩下的注音會被清掉。
+ *
  * **例外**（owner 2026-12-25 裁決 B1-9）：處理一個動作時拋的例外交給 [onError]，然後送 Reset；Reset 也失敗就換一條新的處理鏈。那個動作不重送，
  * 因為文字可能已經上屏。
  */
@@ -82,7 +84,7 @@ class InputController(
                 old.info = field
                 old.connection = connection
             } else {
-                // 舊欄位的東西清掉之後才開放學習。
+                // 先試著清掉舊欄位的東西，再開放學習（清除失敗時只回報）。
                 learningGate.isAllowed = false
                 val navigator = old?.navigator ?: KeyboardNavigator(field.type, field.isAsciiOnly)
                 // 先換頁再碰 decoder：這一欄碰上第一次載入字典時要等一段時間，等的時候就要是它自己的鍵盤。

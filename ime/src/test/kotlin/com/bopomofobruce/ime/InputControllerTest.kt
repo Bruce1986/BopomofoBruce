@@ -77,6 +77,16 @@ class InputControllerTest {
     }
 
     @Test
+    fun `a tap on a candidate that has moved to another place is ignored`() {
+        val field = controller.start()
+        controller.type("ㄇㄟˊ")
+        val seen = state.input.candidates[1] // 梅
+        controller.select(0, seen)
+        assertEquals(emptyList<String>(), field.log)
+        assertEquals("ㄇㄟˊ", state.input.composing)
+    }
+
+    @Test
     fun `keys still queued for the old field never reach the new one`() {
         val old = controller.start()
         isPaused = true
