@@ -48,7 +48,7 @@ internal fun CandidateRow(
                 Modifier.widthIn(max = 480.dp).padding(horizontal = 8.dp),
                 style = labelStyle,
                 overflow = TextOverflow.Ellipsis,
-                maxLines = 1,
+                maxLines = 2,
             )
         } else if (input.composing.isNotEmpty()) {
             // 注音太長時留尾端、裁掉開頭：使用者要看的是剛打的那幾個。Ellipsis 只會從尾端省略，不能用。
