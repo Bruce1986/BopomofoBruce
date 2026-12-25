@@ -72,10 +72,7 @@ class ChewingDataPathTest {
         val targetDir = File(tempDir, "chewing-collides-with-a-file")
         targetDir.writeText("not a directory")
 
-        val error =
-            assertThrows(IllegalStateException::class.java) {
-                extractChewingData(assets, targetDir)
-            }
+        val error = assertThrows(IOException::class.java) { extractChewingData(assets, targetDir) }
 
         assertTrue(error.message!!.contains("Could not create chewing data dir"))
         verify(exactly = 0) { assets.open(any()) }

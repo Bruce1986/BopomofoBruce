@@ -71,7 +71,8 @@ private val extractionLock = Any()
  * @throws IOException if the app has no cache directory, if copying an asset fails, or if any of
  *   [CHEWING_DICTIONARIES] is not a regular file in the data directory afterwards (normally because
  *   it was not packaged under the APK's `chewing/` assets).
- * @throws IllegalStateException if the data directory cannot be created (see [extractChewingData]).
+ * @throws IOException if the data directory cannot be created, which a full disk can also cause
+ *   (see [extractChewingData]).
  */
 fun getDataPath(context: Context): String {
     // getCacheDir() is a platform type here; check it explicitly so a null surfaces as a named
@@ -164,7 +165,7 @@ fun extractChewingData(assets: AssetManager, targetDir: File): File =
         // 失敗，而不是這裡明確的訊息。最後一次 isDirectory 容忍鎖外的建立者（另一個行程
         // 或不經此函式的程式）剛好先建好目錄。
         if (!targetDir.isDirectory && !targetDir.mkdirs() && !targetDir.isDirectory) {
-            throw IllegalStateException("Could not create chewing data dir: $targetDir")
+            throw IOException("Could not create chewing data dir: $targetDir")
         }
 
         // Copies whatever is under chewing/, without checking for specific names: the required
