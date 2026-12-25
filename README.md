@@ -5,7 +5,7 @@
 
 Google 注音輸入法（`com.google.android.apps.inputmethod.zhuyin`）自 2017 年起未再更新，2024 年後在新版 Android 上的相容性與體驗逐漸惡化。本專案以 clean-room 方式從零重建，並補上 2026 年該有的：Material You、Jetpack Compose、隱私可驗證、完全離線的核心解碼。
 
-> ⚠️ **狀態：W0（骨架期）完成，W1 未開工。** Gradle 骨架、CI、`:common` 介面契約、ADR-0001~0005 已 merge（2026-06-20）；libchewing spike 與各功能 module 尚未開始，還沒有可用的 APK。即時進度見 [docs/STATUS.md](./docs/STATUS.md)，最近一次全案審查見 [docs/REVIEW-ProjectStatus-20260807-0209.md](./docs/REVIEW-ProjectStatus-20260807-0209.md)。
+> ⚠️ **狀態：開發中，尚未發佈。** 解碼、鍵盤與畫面的核心已能組成可打注音整句的 debug 版，部分還在審查；沒有可下載的 APK。即時進度見 [docs/STATUS.md](./docs/STATUS.md)，最近一次全案審查見 [docs/REVIEW-ProjectStatus-20260807-0209.md](./docs/REVIEW-ProjectStatus-20260807-0209.md)。
 
 ---
 
@@ -81,7 +81,7 @@ PR 之前請開 issue 討論，避免做白工。注音 IME 的小眾性使得�
 Apache-2.0 © Bruce Jhang
 
 第三方元件：
-- [libchewing](https://github.com/chewing/libchewing)（LGPL-2.1，動態連結）
+- [libchewing](https://github.com/chewing/libchewing)（LGPL-2.1，靜態連結；授權義務尚未處理完，見 [docs/STATUS.md](./docs/STATUS.md) 的 Blockers）
 - Jetpack Compose、emoji2 等 AndroidX 元件（Apache-2.0）
 
 ---

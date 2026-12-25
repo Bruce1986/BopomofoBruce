@@ -36,11 +36,11 @@
 | W2-A2 | W2 | `:decoder` 個人字典（Room）；接上整句轉換 | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2a4-wiring | feat/w2-decoder-wiring | [#20](https://github.com/Bruce1986/BopomofoBruce/pull/20)（2026-12-25 合併，owner 破例，待補審）；[#23](https://github.com/Bruce1986/BopomofoBruce/pull/23) 接線、[#28](https://github.com/Bruce1986/BopomofoBruce/pull/28) 密碼欄不學習 | 2026-12-25 18:00 |
 | W2-B1a | W2 | `:ime` processor chain dispatcher（純 Kotlin） | ✅ Merged | claude-lead | — | feat/w2-ime-processor-chain-core | [#13](https://github.com/Bruce1986/BopomofoBruce/pull/13)（2026-12-01 合併） | 2026-11-20 10:40 |
 | W2-B1b | W2 | `:ime` 預設 processor；部分上屏與一聲空白鍵 | ✅ Merged | claude-lead | — | feat/w2-ime-default-processors | [#14](https://github.com/Bruce1986/BopomofoBruce/pull/14)（2026-12-24 合併）、[#22](https://github.com/Bruce1986/BopomofoBruce/pull/22)（2026-12-25 合併） | 2026-12-25 18:00 |
-| W2-B2/B3 | W2 | `:ime` InputMethodService＋Compose 元件 | 🟠 In progress | claude | ../../worktrees/BopomofoBruce-w2b2-service | feat/w2-ime-service | — | 2026-12-25 18:00 |
+| W2-B2/B3 | W2 | `:ime` InputMethodService＋Compose 元件 | 🟣 In review | claude | ../../worktrees/BopomofoBruce-w2b2-service | feat/w2-ime-service | [#31](https://github.com/Bruce1986/BopomofoBruce/pull/31)（核心）、[#32](https://github.com/Bruce1986/BopomofoBruce/pull/32)（畫面） | 2026-12-26 01:25 |
 | W2-C | W2 | `:settings` 設定頁 + FirstRun | 🔵 Backlog | — | — | — | — | — |
 | W2-D1 | W2 | `:common` 全形／半形、注音 normalize | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2d-text-utils | feat/w2-common-text-utils | [#12](https://github.com/Bruce1986/BopomofoBruce/pull/12) | 2026-11-20 10:40 |
 | W2-D2 | W2 | emoji／kaomoji 鍵盤（簡繁轉換待裁決） | 🟣 In review | claude | ../../worktrees/BopomofoBruce-w2d2-emoji | feat/w2-emoji-keyboards | [#19](https://github.com/Bruce1986/BopomofoBruce/pull/19) | 2026-12-25 18:00 |
-| W3-1 | W3 | `:app` wiring（手動 DI、Manifest 補完、整合） | 🔵 Backlog | — | — | — | — | — |
+| W3-1 | W3 | `:app` wiring（手動 DI、Manifest 補完、整合） | 🟣 In review | claude | ../../worktrees/BopomofoBruce-w3-wiring | feat/w3-app-wiring | [#33](https://github.com/Bruce1986/BopomofoBruce/pull/33)（draft，等 [#23](https://github.com/Bruce1986/BopomofoBruce/pull/23)、[#28](https://github.com/Bruce1986/BopomofoBruce/pull/28)、[#31](https://github.com/Bruce1986/BopomofoBruce/pull/31)、[#32](https://github.com/Bruce1986/BopomofoBruce/pull/32)） | 2026-12-26 01:25 |
 | W3-2 | W3 | Beta 5 人試打 + P0 修 | 🔵 Backlog | — | — | — | — | — |
 | W4-A | W4 | Privacy policy、README 上線版、Play 截圖／資料安全表 | 🔵 Backlog | — | — | — | — | — |
 | W4-B | W4 | 無障礙最低限度（TalkBack） | 🔵 Backlog | — | — | — | — | — |
