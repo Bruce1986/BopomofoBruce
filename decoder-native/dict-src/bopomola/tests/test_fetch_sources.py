@@ -103,7 +103,8 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(4, len(self.site.requests))
         log = (self.root / "requests.log").read_text(encoding="utf-8").splitlines()
         self.assertEqual(4, len(log))
-        self.assertTrue(all(line.endswith("\t200") for line in log), log)
+        expected = [f"2027-01-15T16:00:00+08:00\t{self.site.url}/c1/{path}\t200" for path in BODIES]
+        self.assertEqual(expected, log)
 
     def test_only_the_damaged_file_is_fetched_again(self):
         self.fetcher().run()
@@ -127,6 +128,11 @@ class FetchTest(unittest.TestCase):
                     self.assertFalse(failed.exists())
                     log = (self.root / "requests.log").read_text(encoding="utf-8").splitlines()
                     self.assertEqual(position, len(log))
+                    named = {"drop": "網路錯誤 RemoteDisconnected", "truncate": "200 SHA-256 不符",
+                             "wrong": "200 SHA-256 不符"}
+                    outcome = named[fault] if isinstance(fault, str) else str(fault[0])
+                    self.assertEqual(["200"] * (position - 1) + [outcome],
+                                     [line.split("\t")[2] for line in log])
 
     def test_default_cooldown_is_a_day_and_says_how_to_lift_it(self):
         self.block()
@@ -137,6 +143,7 @@ class FetchTest(unittest.TestCase):
 
     def test_retry_after_is_followed(self):
         cases = {"7200": 7200, "Fri, 15 Jan 2027 09:00:00 GMT": 3600, "0": 60, "nonsense": DAY,
+                 "Fri Jan 15 09:00:00 2027": 3600, "Fri, 15 Jan 2027 09:00:00 -0000": 3600,
                  "9" * 400: 366 * DAY, "Fri, 31 Dec 9999 23:59:59 GMT": 366 * DAY}
         for value, expected in cases.items():
             with self.subTest(value=value):
@@ -155,8 +162,61 @@ class FetchTest(unittest.TestCase):
 
     def test_an_unreadable_cooldown_file_sends_nothing(self):
         self.root.mkdir(parents=True)
-        (self.root / "cooldown.json").write_text("{", encoding="utf-8")
+        for content in ("{", "[]", "{}", '{"written_at": 1}', '{"written_at": null, "until": 2}'):
+            with self.subTest(content=content):
+                (self.root / "cooldown.json").write_text(content, encoding="utf-8")
+                self.assert_stops(0)
+
+    def test_a_block_is_remembered_even_if_the_log_cannot_be_written(self):
+        self.root.mkdir(parents=True)
+        (self.root / "requests.log").mkdir()
+        self.site.faults = {1: (429, {})}
+        self.assert_stops(1)
+        self.assertEqual(START + DAY, self.cooldown()["until"])
         self.assert_stops(0)
+
+    def test_a_cooldown_that_cannot_be_written_still_stops_cleanly(self):
+        self.root.mkdir(parents=True)
+        (self.root / "cooldown.json.part").mkdir()
+        self.site.faults = {1: (429, {})}
+        with self.assertRaisesRegex(FetchStopped, "冷卻檔寫不出來"):
+            self.fetcher().run()
+        self.assertEqual(1, len(self.site.requests))
+
+    def test_a_malformed_redirect_stops_like_any_other_failure(self):
+        self.site.faults = {1: (302, {"Location": "//["})}
+        self.assert_stops(1)
+
+    def test_a_failed_probe_follows_a_longer_retry_after_and_the_limits(self):
+        # 試探失敗：加倍與 Retry-After 取較長的；前一次太短也至少當 60 秒；總長有上限。
+        for written, until, header, expected in ((0, DAY, str(5 * DAY), 5 * DAY),
+                                                 (0, DAY, "60", 2 * DAY),
+                                                 (0, 0, None, 120),
+                                                 (0, 300 * DAY, None, 366 * DAY)):
+            with self.subTest(until=until, header=header):
+                self.site.requests.clear()
+                self.time = START
+                self.root = self.root.with_name(f"cache-limits-{until}-{header}")
+                self.root.mkdir(parents=True)
+                (self.root / "cooldown.json").write_text(
+                    json.dumps({"written_at": written, "until": until}), encoding="utf-8")
+                self.site.faults = {1: (429, {"Retry-After": header} if header else {})}
+                self.assert_stops(1)
+                self.assertEqual(START + expected, self.cooldown()["until"])
+
+    def test_the_cooldown_stays_until_the_probe_has_succeeded(self):
+        self.block()
+        self.time += DAY
+        fetcher = self.fetcher()
+        seen = []
+        fetch = fetcher._fetch
+
+        def watching(path, previous):
+            seen.append(self.cooldown() is not None)
+            fetch(path, previous)
+        fetcher._fetch = watching
+        self.assertEqual(4, fetcher.run())
+        self.assertEqual([True, False, False, False], seen)
 
     def test_after_the_cooldown_a_failed_probe_doubles_it(self):
         for fault in ((429, {}), (500, {}), "drop", "wrong"):
@@ -211,6 +271,11 @@ class FetchTest(unittest.TestCase):
 
     def test_the_cache_is_shared_by_all_worktrees(self):
         self.assertTrue(fetch_sources.cache_root().is_absolute())
+        with mock.patch.dict("os.environ", XDG_CACHE_HOME="relative/cache"):
+            self.assertTrue(fetch_sources.cache_root().is_absolute())
+        with mock.patch.dict("os.environ", XDG_CACHE_HOME="/somewhere"):
+            self.assertEqual(pathlib.Path("/somewhere/bopomofobruce/bopomola"),
+                             fetch_sources.cache_root())
         repository = pathlib.Path(__file__).resolve().parents[4]
         self.assertNotIn(repository, fetch_sources.cache_root().parents)
 

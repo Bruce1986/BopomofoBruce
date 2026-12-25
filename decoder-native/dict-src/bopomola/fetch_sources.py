@@ -2,8 +2,8 @@
 """下載善解（BopoMola）釘選版本的來源檔到使用者快取。只在開發者手動重建時跑。
 
 規則見 docs/IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md §2：依序下載；任何一個
-非 200 或雜湊不符就停，不重試；429／403 寫冷卻檔，冷卻期間一個請求都不送。沒有
-跳過冷卻的參數。原檔不進版控（含 CC BY-ND 的列與使用者回報的句子）。
+非 200 或雜湊不符就停，不重試；429／403 寫冷卻檔，冷卻期間一個請求都不送。期滿後
+只送一個試探，試探不論怎麼失敗都把冷卻加倍。沒有跳過冷卻的參數。原檔不進版控（含 CC BY-ND 的列與使用者回報的句子）。
 
 用法：python3 fetch_sources.py
 """
@@ -63,7 +63,10 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def cache_root():
-    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    # 相對路徑不採用：快取會跟著目前目錄走，換個目錄執行就看不到冷卻檔。
+    base = os.environ.get("XDG_CACHE_HOME", "")
+    if not os.path.isabs(base):
+        base = os.path.join(os.path.expanduser("~"), ".cache")
     return pathlib.Path(base) / "bopomofobruce" / "bopomola"
 
 
@@ -160,17 +163,27 @@ class Fetcher:
             seconds = int(value)
         except ValueError:
             try:
-                seconds = email.utils.parsedate_to_datetime(value).timestamp() - self.now()
+                moment = email.utils.parsedate_to_datetime(value)
+                if moment.tzinfo is None:
+                    # HTTP 日期一律是 UTC；沒帶時區的寫法不可以當成本機時間。
+                    moment = moment.replace(tzinfo=datetime.timezone.utc)
+                seconds = moment.timestamp() - self.now()
             except (TypeError, ValueError, OverflowError):
                 return None
         return min(max(seconds, MIN_COOLDOWN_SECONDS), MAX_COOLDOWN_SECONDS)
 
     def _stop(self, url, reason, previous, blocked=False, headers=None):
+        seconds = None
         if previous is not None:
-            seconds = max(2 * previous, self._retry_after(headers) or 0)
-            self._write_cooldown(url, reason, min(seconds, MAX_COOLDOWN_SECONDS))
+            seconds = min(max(2 * previous, self._retry_after(headers) or 0), MAX_COOLDOWN_SECONDS)
         elif blocked:
-            self._write_cooldown(url, reason, self._retry_after(headers) or DEFAULT_COOLDOWN_SECONDS)
+            seconds = self._retry_after(headers) or DEFAULT_COOLDOWN_SECONDS
+        if seconds is not None:
+            try:
+                self._write_cooldown(url, reason, seconds)
+            except OSError as error:
+                raise FetchStopped(f"{reason}：{url}；冷卻檔寫不出來（{error}），"
+                                   f"排除後請自行等到 {_format_time(self.now() + seconds)} 再重跑") from error
         raise FetchStopped(f"{reason}：{url}")
 
     def _log(self, url, outcome):
@@ -195,16 +208,22 @@ class Fetcher:
         except urllib.error.HTTPError as error:
             outcome, headers = str(error.code), error.headers
             error.close()
-        except (OSError, http.client.HTTPException) as error:
+        except (OSError, http.client.HTTPException, ValueError) as error:
+            # ValueError：轉址的 Location 格式壞掉時 urllib 丟的。
             outcome = f"網路錯誤 {type(error).__name__}"
-        finally:
-            self._log(url, outcome)
+        blocked = outcome in map(str, BLOCKED_STATUSES)
+        reason = None
         if outcome != "200":
-            blocked = outcome in map(str, BLOCKED_STATUSES)
-            self._stop(url, f"HTTP {outcome}" if outcome.isdigit() else outcome, previous,
-                       blocked, headers)
-        if sha256_of(partial) != self.sources[path]:
-            self._stop(url, "SHA-256 不符", previous)
+            reason = f"HTTP {outcome}" if outcome.isdigit() else outcome
+        elif sha256_of(partial) != self.sources[path]:
+            reason = "SHA-256 不符"
+            outcome = "200 SHA-256 不符"
+        try:
+            self._log(url, outcome)
+        finally:
+            # 紀錄寫不進去也要先留下冷卻檔，否則下一次執行會照樣送請求。
+            if reason is not None:
+                self._stop(url, reason, previous, blocked, headers)
         partial.replace(target)
 
 
@@ -216,6 +235,10 @@ def main(arguments=None):
         count = fetcher.run()
     except FetchStopped as error:
         print(f"停止：{error}", file=sys.stderr)
+        return 1
+    except OSError as error:
+        # 快取目錄、紀錄檔或冷卻檔寫不進去：不留 traceback，也不當成下載成功。
+        print(f"停止：本機檔案錯誤（{error}）", file=sys.stderr)
         return 1
     print(f"來源檔齊全：{fetcher.root / fetcher.commit}（這次送出 {count} 個請求）")
     return 0
