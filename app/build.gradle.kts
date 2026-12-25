@@ -7,6 +7,9 @@ plugins {
 android {
     namespace = "com.bopomofobruce"
     compileSdk = 35
+    // 剝除偵錯符號用。不寫的話 AGP 在這一層找不到工具，未剝除的 libbpmf.so 會原樣打包（ADR-0006 K7）。
+    // 要和 :decoder、:decoder-native 同一版。
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.bopomofobruce"
