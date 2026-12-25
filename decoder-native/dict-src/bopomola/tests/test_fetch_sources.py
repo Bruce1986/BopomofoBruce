@@ -196,6 +196,24 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(1, len(self.site.requests))
         self.assertEqual(BODIES["dir/file0.txt"], (self.root / "c1/dir/file0.txt").read_bytes())
 
+    def test_a_good_probe_lifts_the_cooldown_even_if_the_log_cannot_be_written(self):
+        self.block()
+        self.time += DAY
+        fetcher = self.fetcher()
+        fetcher._log = mock.Mock(side_effect=OSError("磁碟滿了"))
+        with self.assertRaisesRegex(OSError, "磁碟滿了"):
+            fetcher.run()
+        self.assertEqual(2, len(self.site.requests))
+        self.assertIsNone(self.cooldown())
+
+    def test_an_interruption_after_the_response_is_logged_as_one(self):
+        with mock.patch.object(fetch_sources, "sha256_of", side_effect=KeyboardInterrupt), \
+                self.assertRaises(KeyboardInterrupt):
+            self.fetcher().run()
+        log = (self.root / "requests.log").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(["200 中斷"], [line.split("\t")[2] for line in log])
+        self.assertFalse((self.root / "c1/dir/file0.txt").exists())
+
     def test_an_interrupted_request_is_logged(self):
         fetcher = self.fetcher()
         fetcher.opener = mock.Mock()

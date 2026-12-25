@@ -120,10 +120,12 @@ class Fetcher:
                 if index > 0:
                     self.sleep(REQUEST_INTERVAL_SECONDS)
                 # 冷卻期滿後的第一個請求是試探，成功才解除冷卻、繼續後面的。
-                self._fetch(path, previous)
+                log_error = self._fetch(path, previous)
                 if previous is not None:
                     self.cooldown_path.unlink()
                     previous = None
+                if log_error is not None:
+                    raise log_error
             return len(missing)
 
     def _target(self, path):
@@ -224,7 +226,7 @@ class Fetcher:
                 outcome = "200 SHA-256 不符"
         except BaseException:
             # 被打斷（例如 Ctrl-C）時請求多半已經送出，一樣要留下一行。
-            self._log(url, outcome)
+            self._log(url, "中斷" if outcome == "中斷" else f"{outcome} 中斷")
             raise
         log_error = None
         try:
@@ -237,8 +239,8 @@ class Fetcher:
                 reason += f"（這個請求沒記到紀錄檔：{log_error}）"
             self._stop(url, reason, previous, blocked, headers)
         partial.replace(target)
-        if log_error is not None:
-            raise log_error
+        # 檔案已經到手；紀錄寫入的錯誤交給 run()，等它解除冷卻後再往上丟。
+        return log_error
 
 
 def main(arguments=None):
