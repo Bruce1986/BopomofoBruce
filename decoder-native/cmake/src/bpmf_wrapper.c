@@ -175,9 +175,8 @@ typedef struct {
  * file's control). Returns 0 (not readable, or OOM building the path — fails
  * closed) or 1.
  */
-static int file_is_readable(const char* dir, const char* filename) {
+static int file_is_readable(const char* dir, const char* filename, size_t name_len) {
     size_t dir_len = strlen(dir);
-    size_t name_len = strlen(filename);
     /* dir + '/' + filename + '\0' */
     char* path = (char*)malloc(dir_len + 1 + name_len + 1);
     if (path == NULL) {
@@ -185,19 +184,34 @@ static int file_is_readable(const char* dir, const char* filename) {
     }
     memcpy(path, dir, dir_len);
     path[dir_len] = '/';
-    memcpy(path + dir_len + 1, filename, name_len + 1);
+    memcpy(path + dir_len + 1, filename, name_len);
+    path[dir_len + 1 + name_len] = '\0';
     int ok = (access(path, R_OK) == 0);
     free(path);
     return ok;
 }
 
-void* bpmf_init(const char* data_path) {
-    if (data_path == NULL) {
+/* Every name in the comma-separated `list` is non-empty and readable under `dir`. */
+static int all_readable(const char* dir, const char* list) {
+    for (;;) {
+        size_t name_len = strcspn(list, ",");
+        if (name_len == 0 || !file_is_readable(dir, list, name_len)) {
+            return 0;
+        }
+        if (list[name_len] == '\0') {
+            return 1;
+        }
+        list += name_len + 1;
+    }
+}
+
+void* bpmf_init(const char* data_path, const char* dictionaries) {
+    if (data_path == NULL || dictionaries == NULL) {
         return NULL;
     }
     /*
-     * Self-check (see bpmf.h "Returns NULL on failure: ... `word.dat`/`tsi.dat`
-     * not both present and readable"): chewing_new3() itself NEVER returns NULL for that
+     * Self-check (see bpmf.h "Returns NULL on failure: ... a listed file not
+     * present and readable"): chewing_new3() itself NEVER returns NULL for that
      * case — verified against the vendored capi/src/io.rs, whose only return
      * statement is Box::into_raw(context), and against editor/mod.rs's
      * Editor::chewing(), which returns a plain Editor (not a Result) and, if
@@ -223,15 +237,14 @@ void* bpmf_init(const char* data_path) {
      * gap is real but data-version-dependent (varies from +2 to +12 across
      * several probe syllables measured on-device), so any fixed threshold
      * would be fragile against future word.dat/tsi.dat updates. A direct,
-     * deterministic file-existence check on the two files `bpmf.h` already
-     * documents `data_path` as requiring (word.dat, tsi.dat) has none of
+     * deterministic file-existence check on the files the caller listed has none of
      * these problems. This only detects "missing", not "present but
      * corrupt" — see the known-gap note in the devlog; chewing_new3() falls
      * back to the mini dictionary only if neither file loads (one unparsable
      * file just leaves the other one in use, and a corrupt-but-parsable file
      * loads normally), and this check distinguishes none of those cases.
      */
-    if (!file_is_readable(data_path, "word.dat") || !file_is_readable(data_path, "tsi.dat")) {
+    if (!all_readable(data_path, dictionaries)) {
         return NULL;
     }
     /*
@@ -252,7 +265,7 @@ void* bpmf_init(const char* data_path) {
      * libchewing's built-in user dictionary; personal-phrase learning is
      * W2-A's responsibility (Room-backed, per DEVPLAN). See bpmf.h.
      */
-    ChewingContext* ctx = chewing_new3(data_path, NULL, "word.dat,tsi.dat", NULL, NULL);
+    ChewingContext* ctx = chewing_new3(data_path, NULL, dictionaries, NULL, NULL);
     if (ctx == NULL) {
         return NULL;
     }

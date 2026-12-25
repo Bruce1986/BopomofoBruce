@@ -93,7 +93,7 @@ jobs:
       - name: Verify packaged libbpmf.so ABIs
         run: |
           python3 - <<'EOF'
-          import glob, hashlib, re, struct, sys, zipfile
+          import glob, hashlib, json, re, struct, sys, zipfile
 
           # ELF e_machine values (ELF spec): 0x28 = ARM (32-bit), 0xB7 = AArch64.
           MACHINES = {0x28: "ARM", 0xB7: "AArch64"}
@@ -157,6 +157,21 @@ jobs:
                   if got_sha != pinned.group(1):
                       print(f"::error::{entry} sha256 {got_sha} != pinned {pinned.group(1)}")
                       failed = True
+              # 善解補充字典只在 debug APK：內容要等於 manifest 記的那一份，授權聲明也要一起打包。
+              supplement = "decoder-native/dict-src/bopomola"
+              with open(f"{supplement}/manifest.json", encoding="utf-8") as f:
+                  want_sha = json.load(f)["dat_sha256"]
+              with open(f"{supplement}/NOTICE", "rb") as f:
+                  want_notice = f.read()
+              if "assets/chewing/bopomola.dat" not in names:
+                  print(f"::error::bopomola.dat is not packaged in {apk}")
+                  failed = True
+              elif hashlib.sha256(z.read("assets/chewing/bopomola.dat")).hexdigest() != want_sha:
+                  print("::error::packaged bopomola.dat differs from manifest.json")
+                  failed = True
+              if "assets/licenses/bopomola-NOTICE.md" not in names or z.read("assets/licenses/bopomola-NOTICE.md") != want_notice:
+                  print("::error::the NOTICE of bopomola.dat is not packaged")
+                  failed = True
           sys.exit(1 if failed else 0)
           EOF
 

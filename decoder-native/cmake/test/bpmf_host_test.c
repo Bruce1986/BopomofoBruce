@@ -15,6 +15,8 @@
 #include <string.h>
 #include <unistd.h>
 
+#define DICTIONARIES "word.dat,tsi.dat"
+
 static int failures = 0;
 
 #define CHECK(condition, ...)                          \
@@ -147,7 +149,7 @@ static void test_every_symbol(void* handle) {
 }
 
 /* Copies only `present` from `data_dir` into a fresh directory; bpmf_init() must refuse it. */
-static void test_init_needs_both_files(const char* data_dir, const char* present) {
+static void test_init_needs_every_listed_file(const char* data_dir, const char* present) {
     char dir[] = "/tmp/bpmf-host-test-XXXXXX";
     char from[PATH_MAX];
     char to[PATH_MAX];
@@ -157,11 +159,27 @@ static void test_init_needs_both_files(const char* data_dir, const char* present
     char* absolute = realpath(from, NULL);
     CHECK(absolute != NULL && symlink(absolute, to) == 0, "cannot link %s", from);
     free(absolute);
-    void* handle = bpmf_init(dir);
+    void* handle = bpmf_init(dir, DICTIONARIES);
     CHECK(handle == NULL, "bpmf_init() accepted a directory with only %s", present);
+    bpmf_free(handle);
+    handle = bpmf_init(dir, present);
+    CHECK(handle != NULL, "bpmf_init() refused %s although nothing else was listed", present);
     bpmf_free(handle);
     unlink(to);
     rmdir(dir);
+}
+
+static void test_init_rejects_malformed_lists(const char* data_dir) {
+    const char* const lists[] = {
+        NULL, "", ",", "word.dat,", ",word.dat", "word.dat,,tsi.dat", "word.dat,tsi.dat,none.dat",
+        "word.da", "word.datx",
+    };
+    for (size_t i = 0; i < sizeof(lists) / sizeof(lists[0]); i++) {
+        void* handle = bpmf_init(data_dir, lists[i]);
+        CHECK(handle == NULL, "bpmf_init() accepted the list \"%s\"", lists[i] ? lists[i] : "NULL");
+        bpmf_free(handle);
+    }
+    CHECK(bpmf_init(NULL, DICTIONARIES) == NULL, "NULL data_path");
 }
 
 /* `repeats` times ㄋㄧˇ; the sentence must cover min(repeats, 39) syllables. */
@@ -225,9 +243,10 @@ int main(int argc, char** argv) {
         fprintf(stderr, "usage: %s <directory with word.dat and tsi.dat>\n", argv[0]);
         return 2;
     }
-    test_init_needs_both_files(argv[1], "word.dat");
-    test_init_needs_both_files(argv[1], "tsi.dat");
-    void* handle = bpmf_init(argv[1]);
+    test_init_needs_every_listed_file(argv[1], "word.dat");
+    test_init_needs_every_listed_file(argv[1], "tsi.dat");
+    test_init_rejects_malformed_lists(argv[1]);
+    void* handle = bpmf_init(argv[1], DICTIONARIES);
     if (handle == NULL) {
         fprintf(stderr, "bpmf_init(\"%s\") failed\n", argv[1]);
         return 2;

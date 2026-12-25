@@ -81,7 +81,7 @@ PR 之前請開 issue 討論，避免做白工。注音 IME 的小眾性使得�
 Apache-2.0 © Bruce Jhang
 
 第三方元件：
-- 善解補充字典資料 `decoder-native/dict-src/bopomola/bopomola.*`、`manifest.json`、`interfering.tsv`、`removed.tsv`（CC BY-SA 4.0，衍生自[善解輸入法](https://github.com/Nanako0129/BopoMola)，署名見同目錄 `NOTICE`；目前還沒有打包進 App）
+- 善解補充字典資料 `decoder-native/dict-src/bopomola/bopomola.*`、`manifest.json`、`interfering.tsv`、`removed.tsv`（CC BY-SA 4.0，衍生自[善解輸入法](https://github.com/Nanako0129/BopoMola)，署名見同目錄 `NOTICE`；目前只打包進 debug 版）
 - [libchewing](https://github.com/chewing/libchewing)（LGPL-2.1，動態連結）
 - Jetpack Compose、emoji2 等 AndroidX 元件（Apache-2.0）
 

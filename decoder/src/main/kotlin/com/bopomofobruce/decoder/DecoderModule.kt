@@ -1,6 +1,7 @@
 package com.bopomofobruce.decoder
 
 import android.content.Context
+import com.bopomofobruce.decoder.nativ.CHEWING_DICTIONARIES
 import com.bopomofobruce.decoder.nativ.getDataPath
 
 /**
@@ -15,11 +16,15 @@ object DecoderModule {
      * cacheDir（[getDataPath]）。
      *
      * @throws java.io.IOException 取不到 cacheDir、字典從 assets 解到 cacheDir 失敗（讀 asset、寫檔或 rename
-     *   失敗），或解完後 `word.dat`／`tsi.dat` 不是一般檔案（通常是 APK 沒打包）。
+     *   失敗），或解完後 [CHEWING_DICTIONARIES] 有檔案不存在或不是一般檔案（通常是 APK 沒打包）。
      * @throws IllegalStateException 字典目錄建立失敗，或 `bpmf_init()` 失敗。
      * @throws LinkageError `libbpmf.so`／`libbpmf_jni.so` 載入失敗或缺符號：第一次是 [UnsatisfiedLinkError]，同一
      *   process 內之後再呼叫是 [NoClassDefFoundError]（類別已初始化失敗，不會重試載入）。
      */
     fun create(context: Context): ChewingZhuyinDecoder =
-        ChewingZhuyinDecoder(JniBpmfNative, getDataPath(context.applicationContext))
+        ChewingZhuyinDecoder(
+            JniBpmfNative,
+            getDataPath(context.applicationContext),
+            CHEWING_DICTIONARIES,
+        )
 }

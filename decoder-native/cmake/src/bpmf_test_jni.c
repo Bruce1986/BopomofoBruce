@@ -60,7 +60,7 @@ Java_com_bopomofobruce_decoder_nativ_testbridge_BpmfTestBridge_nativeTestInit(
         /* OOM converting the jstring; GetStringUTFChars already threw OutOfMemoryError. */
         return 0;
     }
-    void* handle = bpmf_init(path);
+    void* handle = bpmf_init(path, "word.dat,tsi.dat");
     (*env)->ReleaseStringUTFChars(env, data_path, path);
     return (jlong)(intptr_t)handle;
 }
