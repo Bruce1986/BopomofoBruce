@@ -1,0 +1,52 @@
+package com.bopomofobruce.ime
+
+import com.bopomofobruce.common.ImeInputType.DATE_TIME
+import com.bopomofobruce.common.ImeInputType.EMAIL
+import com.bopomofobruce.common.ImeInputType.NUMBER
+import com.bopomofobruce.common.ImeInputType.PASSWORD
+import com.bopomofobruce.common.ImeInputType.PHONE
+import com.bopomofobruce.common.ImeInputType.TEXT
+import com.bopomofobruce.common.ImeInputType.URL
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+/** 輸入值寫死 Android 文件上的數字，不用常數：常數用錯時，兩邊一起錯會看不出來。 */
+class FieldInfoTest {
+    @Test
+    fun `input types`() {
+        val expected =
+            mapOf(
+                0x1 to TEXT,
+                0x2C001 to TEXT, // 多行、自動校正
+                0x0 to TEXT,
+                0x81 to PASSWORD,
+                0x91 to PASSWORD,
+                0xE1 to PASSWORD,
+                0x11 to URL,
+                0x21 to EMAIL,
+                0xD1 to EMAIL,
+                0x2 to NUMBER,
+                0x3002 to NUMBER, // 小數、正負號
+                0x12 to NUMBER, // PIN
+                0x3 to PHONE,
+                0x4 to DATE_TIME,
+                0x24 to DATE_TIME,
+            )
+        assertEquals(expected, expected.mapValues { imeInputType(it.key) })
+    }
+
+    @Test
+    fun `enter does the action the field asks for, unless it says enter is a newline`() {
+        val expected =
+            mapOf(
+                0x0 to null, // 沒說
+                0x1 to null, // NONE
+                0x2 to 2, // GO
+                0x3 to 3, // SEARCH
+                0x6 to 6, // DONE
+                0x3 or 0x2000000 to 3, // 帶其他旗標
+                0x3 or 0x40000000 to null, // NO_ENTER_ACTION
+            )
+        assertEquals(expected, expected.mapValues { enterAction(it.key) })
+    }
+}
