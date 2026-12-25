@@ -149,6 +149,9 @@ class InputController(
         } catch (e: Exception) {
             onError(e)
             false
+        } catch (e: LinkageError) { // native 函式第一次被呼叫時才發現缺符號
+            onError(e)
+            false
         }
 
     private fun resetDecoder() = usableDecoder().reset()
