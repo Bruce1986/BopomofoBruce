@@ -270,7 +270,7 @@ def read_lines(path):
 
 
 def scope_line(kept):
-    """名單檔的第一列：算名單時的收詞範圍。"""
+    """名單檔的第一列：算名單時的收詞範圍（移出名單是移出前的範圍）。"""
     text = "".join(f"{word}\t{' '.join(reading)}\n" for word, reading in sorted(kept))
     return f"# scope {hashlib.sha256(text.encode()).hexdigest()}"
 
@@ -286,11 +286,11 @@ def parse_keys(lines, name):
     return keys
 
 
-def read_interfering(path, kept):
+def read_list(path, kept):
     """第一列是 scope_line()，之後每列 `詞<tab>讀音`。收詞範圍變了就停，要重算名單。"""
     scope, *lines = read_lines(path)
     if scope != scope_line(kept):
-        raise BuildError(f"{path.name} 是用別的收詞範圍算的，先跑 calibrate_bopomola.py interfering")
+        raise BuildError(f"{path.name} 是用別的收詞範圍算的，先用 calibrate_bopomola.py 重算")
     return parse_keys(lines, path.name)
 
 
@@ -314,7 +314,7 @@ def load(libchewing, removed=REMOVED):
 
     kept, dropped = select(rows_by_file, offensive, tsi)
     if removed is not None:
-        kept, dropped = remove(kept, dropped, parse_keys(read_lines(removed), removed.name))
+        kept, dropped = remove(kept, dropped, read_list(removed, kept))
     scores = pack_scores(rows_by_file)
     return Inputs(tsi, kept, dropped, scores)
 
@@ -323,7 +323,7 @@ def build(libchewing, output):
     commit = check_libchewing(libchewing)
     tsi, kept, dropped, scores = load(libchewing)
     levels = check_levels(scores, CALIBRATION)
-    interfering = read_interfering(INTERFERING, kept)
+    interfering = read_list(INTERFERING, kept)
     result, adjusted = frequencies(kept, scores, tsi, CALIBRATION, interfering)
 
     with tempfile.TemporaryDirectory() as work:

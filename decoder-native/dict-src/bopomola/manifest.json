@@ -11,7 +11,7 @@
   "tsi_csv_sha256": "c889a1ac3ae1901b3f8f62748bc41b958f010bf995f7f88dbaf9e3494f341428",
   "libchewing_data_commit": "c44e81aef24b06f1509f19e1be54c99812d0c43f",
   "libchewing_commit": "05ae6bcb9309c466a1b32d69c146bc583be04747",
-  "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+  "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26) (Homebrew)",
   "calibration": {
     "version": "1",
     "note": "格點搜尋時受影響句數並列，取通過自檢的最低 CAP；是預設，不是評測選出來的",
@@ -53,20 +53,20 @@
     "含非漢字": 0,
     "同詞同讀音重複": 0,
     "碰撞過濾（2 音節）": 540,
-    "門檻 2 移出": 147
+    "門檻 2 移出": 148
   },
-  "words": 10959,
+  "words": 10958,
   "adjusted": {
     "與內建詞同讀音": 92,
     "壓低到內建詞的詞頻": 42,
-    "干擾常用詞串，設為 1": 915,
+    "干擾常用詞串，設為 1": 914,
     "同讀音排序，減 1": 35,
     "同讀音，已是 1 減不下去": 2
   },
-  "interfering_sha256": "4b0c3caf53f182729725ec1989feb54c05ebc66fef41baf812b83cdabb02cd5e",
-  "removed_sha256": "d0d81dd5bff9f8e70e95860e2775f7aa72c8da45cc41fa8ee57f5fe510302849",
-  "csv_sha256": "c9682231b47ef0a397814ce817882b9d9333c82addd1de2836f861522ea8ceea",
-  "dat_sha256": "1b3426266fb93114b396352125409d85e8713d896e3a96e6b58de962e0ecd6a8",
+  "interfering_sha256": "df0a1414509f849d21b2404ef78028c1fb543522517f655478d4c0a5e0e61cc9",
+  "removed_sha256": "758badfe6dd7311710df582ca417a901a03a3eac8b587b35ec4b061a83171eb2",
+  "csv_sha256": "b3cbf1301b8c6218ac611fd24c66bd6c2b5c7ff436f484bf9f68dbeb704b8e75",
+  "dat_sha256": "283218af78c59962124159ac9764e049771abda466aa4e92b9cc67f2f145e329",
   "entry_fields": [
     "詞",
     "讀音",
@@ -2185,7 +2185,6 @@
     ["台郡科技", "ㄊㄞˊ ㄐㄩㄣˋ ㄎㄜ ㄐㄧˋ", "names"],
     ["台汽電", "ㄊㄞˊ ㄑㄧˋ ㄉㄧㄢˋ", "names"],
     ["臺企銀", "ㄊㄞˊ ㄑㄧˋ ㄧㄣˊ", "names"],
-    ["臺慶科", "ㄊㄞˊ ㄑㄧㄥˋ ㄎㄜ", "names"],
     ["台全電機", "ㄊㄞˊ ㄑㄩㄢˊ ㄉㄧㄢˋ ㄐㄧ", "names"],
     ["台新國際商業銀行", "ㄊㄞˊ ㄒㄧㄣ ㄍㄨㄛˊ ㄐㄧˋ ㄕㄤ ㄧㄝˋ ㄧㄣˊ ㄏㄤˊ", "names"],
     ["台新新光金", "ㄊㄞˊ ㄒㄧㄣ ㄒㄧㄣ ㄍㄨㄤ ㄐㄧㄣ", "names"],

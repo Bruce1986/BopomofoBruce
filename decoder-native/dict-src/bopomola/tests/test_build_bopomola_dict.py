@@ -6,6 +6,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 DIRECTORY = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DIRECTORY))
@@ -118,6 +119,21 @@ class SelectTest(unittest.TestCase):
         with self.assertRaises(BuildError):
             build.remove(kept, {}, {("甲", ("ㄐㄧㄚˇ",)), ("乙", ("ㄧˇ",))})
 
+    def test_load_applies_the_removed_list(self):
+        first, second = ("甲", ("ㄐㄧㄚˇ",)), ("乙", ("ㄧˇ",))
+        kept = {first: [], second: []}
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory, "removed.tsv")
+            path.write_text(f"{build.scope_line(kept)}\n甲\tㄐㄧㄚˇ\n", encoding="utf-8")
+            with mock.patch.multiple(
+                    build, read_lines=lambda p: path.read_text().splitlines() if p == path else [],
+                    parse_tsi=mock.DEFAULT, parse_rows=mock.DEFAULT, parse_offensive=mock.DEFAULT,
+                    pack_scores=mock.DEFAULT, select=lambda *_: (kept, {"門檻 2 移出": 0})), \
+                    mock.patch.object(fetch_sources.Fetcher, "missing", return_value=[]):
+                self.assertEqual(kept, build.load(pathlib.Path("x"), None).kept)
+                self.assertEqual({second: []}, build.load(pathlib.Path("x"), path).kept)
+        self.assertEqual((build.REMOVED,), build.load.__defaults__)
+
     def test_rules_that_drop_nothing_are_reported_too(self):
         _, dropped = build.select({NAMES: []}, set(), TSI)
         self.assertEqual({0}, set(dropped.values()))
@@ -186,12 +202,12 @@ class FrequencyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = pathlib.Path(directory, "interfering.tsv")
             path.write_text(f"{build.scope_line(kept)}\n甲乙\tㄐㄧㄚˇ ㄧˇ\n", encoding="utf-8")
-            self.assertEqual({first}, build.read_interfering(path, dict(reversed(kept.items()))))
+            self.assertEqual({first}, build.read_list(path, dict(reversed(kept.items()))))
             # 多收、少收、換讀音都算變了，就算名單裡的詞還在。
             for changed in ({**kept, ("丁", ("ㄉㄧㄥ",)): []}, {first: []},
                             {first: [], ("丙", ("ㄅㄧㄥˋ",)): []}):
                 with self.assertRaises(BuildError):
-                    build.read_interfering(path, changed)
+                    build.read_list(path, changed)
 
     def test_a_malformed_list_stops_the_build(self):
         self.assertEqual({("甲", ("ㄐㄧㄚˇ",))}, build.parse_keys(["甲\tㄐㄧㄚˇ"], "f"))
@@ -265,17 +281,20 @@ class CommittedFilesTest(unittest.TestCase):
                 in (line.split(",") for line in self.csv if not line.startswith("#"))}
         kept = {(word, tuple(reading.split())) for word, reading in rows}
         words = [(word, " ".join(reading))
-                 for word, reading in build.read_interfering(build.INTERFERING, kept)]
+                 for word, reading in build.read_list(build.INTERFERING, kept)]
         self.assertGreater(len(words), 100)
         self.assertEqual({1}, {rows[word] for word in words})
 
     def test_removed_words_are_not_in_the_dictionary(self):
         self.assertEqual(self.manifest["removed_sha256"], fetch_sources.sha256_of(build.REMOVED))
-        removed = build.parse_keys(build.read_lines(build.REMOVED), "removed.tsv")
+        removed = build.parse_keys(build.read_lines(build.REMOVED)[1:], "removed.tsv")
         self.assertEqual(self.manifest["dropped"]["門檻 2 移出"], len(removed))
         entries = {(word, tuple(reading.split()))
                    for word, reading, *_ in self.manifest["entries"]}
         self.assertEqual(set(), removed & entries)
+        # 兩者合起來就是移出前的範圍；檔頭對得上，代表名單沒有過期。
+        scope = build.scope_line(dict.fromkeys(removed | entries))
+        self.assertEqual(scope, build.read_lines(build.REMOVED)[0])
         self.assertIn(("臺中車站", ("ㄊㄞˊ", "ㄓㄨㄥ", "ㄔㄜ", "ㄓㄢˋ")), removed)
 
     def test_offensive_words_were_dropped(self):
