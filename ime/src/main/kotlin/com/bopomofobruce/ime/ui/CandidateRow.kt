@@ -54,7 +54,9 @@ internal fun CandidateRow(
             )
         }
         val scroll = rememberLazyListState()
-        LaunchedEffect(input.candidates, input.cursorIndex) { scroll.scrollToItem(input.cursorIndex) }
+        LaunchedEffect(input.candidates, input.cursorIndex) {
+            scroll.scrollToItem(input.cursorIndex)
+        }
         LazyRow(Modifier.weight(1f).fillMaxHeight(), scroll) {
             itemsIndexed(input.candidates) { index, candidate ->
                 val isHighlighted = index == input.cursorIndex
