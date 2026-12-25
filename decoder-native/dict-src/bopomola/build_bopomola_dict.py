@@ -10,6 +10,7 @@ fetch_sources.py；這支不連網（cargo 缺套件時除外，版本由 libche
 
 import argparse
 import collections
+import hashlib
 import json
 import os
 import pathlib
@@ -169,10 +170,11 @@ def check_levels(scores, calibration):
     return levels
 
 
-def frequencies(kept, scores, tsi, calibration, interfering=frozenset()):
+def frequencies(kept, scores, tsi, calibration, interfering=frozenset(), is_ordered=True):
     """回傳（{(詞, 讀音): 詞頻}, 各項調整的數量）。
 
-    `interfering` 是「干擾常用詞串」名單，詞頻一律 1（§4）。
+    `interfering` 是「干擾常用詞串」名單，詞頻一律 1（§4）。`is_ordered=False` 不做同讀音
+    排序，只給對照組用。
     """
     result, by_reading = {}, collections.defaultdict(list)
     counts = dict.fromkeys(ADJUSTMENTS, 0)
@@ -193,7 +195,7 @@ def frequencies(kept, scores, tsi, calibration, interfering=frozenset()):
         by_reading[reading].append(key)
     # 補充詞之間同讀音、同詞頻時，libchewing 依 UTF-8 反序選；善解分數低的減 1，
     # 讓它依善解的偏好選（§9，owner 2026-12-25 裁決）。
-    for keys in by_reading.values():
+    for keys in by_reading.values() if is_ordered else ():
         keys.sort(key=lambda key: (-result[key], -kept[key][0].score))
         for better, key in zip(keys, keys[1:]):
             if result[key] >= result[better]:
@@ -264,13 +266,19 @@ def read_lines(path):
     return path.read_text(encoding="utf-8").removesuffix("\n").split("\n")
 
 
+def scope_line(kept):
+    """名單檔的第一列：算名單時的收詞範圍。"""
+    text = "".join(f"{word}\t{' '.join(reading)}\n" for word, reading in sorted(kept))
+    return f"# scope {hashlib.sha256(text.encode()).hexdigest()}"
+
+
 def read_interfering(path, kept):
-    """每列 `詞<tab>讀音`。對不上目前收的詞就停：名單是用舊的收詞範圍算的。"""
-    keys = {(word, tuple(reading.split()))
-            for word, reading in (line.split("\t") for line in read_lines(path))}
-    if not keys <= kept.keys():
-        raise BuildError(f"{path.name} 有 {len(keys - kept.keys())} 個詞不在收詞範圍，要重算名單")
-    return keys
+    """第一列是 scope_line()，之後每列 `詞<tab>讀音`。收詞範圍變了就停，要重算名單。"""
+    scope, *lines = read_lines(path)
+    if scope != scope_line(kept):
+        raise BuildError(f"{path.name} 是用別的收詞範圍算的，先跑 calibrate_bopomola.py interfering")
+    return {(word, tuple(reading.split()))
+            for word, reading in (line.split("\t") for line in lines)}
 
 
 def load(libchewing):

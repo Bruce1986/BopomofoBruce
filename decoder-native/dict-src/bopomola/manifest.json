@@ -62,7 +62,7 @@
     "同讀音排序，減 1": 41,
     "同讀音，已是 1 減不下去": 2
   },
-  "interfering_sha256": "df4b1973ba877ff72c1476e1dff2f4f1ad66cefb454df04bf409381d31a47dd3",
+  "interfering_sha256": "3960480c50de018cdc3ae660cdee9f9fec07c1abafde81bb6c71af85285153e4",
   "csv_sha256": "7d89afc7ad7b66b59081ae9ad2c4a51e8b9b8ea44bca640804b44c9805b8fddf",
   "dat_sha256": "da65f90a37cc30997101a44baa1d04dd315e68203703abbe33f3b274862fbb07",
   "entry_fields": [

@@ -174,14 +174,34 @@ class FrequencyTest(unittest.TestCase):
                          self.convert(rows, ["梅心聞", "眉心聞"]))
 
     def test_a_stale_interfering_list_stops_the_build(self):
-        kept = {("甲乙", ("ㄐㄧㄚˇ", "ㄧˇ")): []}
+        first, second = ("甲乙", ("ㄐㄧㄚˇ", "ㄧˇ")), ("丙", ("ㄅㄧㄥˇ",))
+        kept = {first: [], second: []}
         with tempfile.TemporaryDirectory() as directory:
             path = pathlib.Path(directory, "interfering.tsv")
-            path.write_text("甲乙\tㄐㄧㄚˇ ㄧˇ\n", encoding="utf-8")
-            self.assertEqual(set(kept), build.read_interfering(path, kept))
-            path.write_text("甲乙\tㄐㄧㄚˇ ㄧˋ\n", encoding="utf-8")
-            with self.assertRaises(BuildError):
-                build.read_interfering(path, kept)
+            path.write_text(f"{build.scope_line(kept)}\n甲乙\tㄐㄧㄚˇ ㄧˇ\n", encoding="utf-8")
+            self.assertEqual({first}, build.read_interfering(path, dict(reversed(kept.items()))))
+            # 多收、少收、換讀音都算變了，就算名單裡的詞還在。
+            for changed in ({**kept, ("丁", ("ㄉㄧㄥ",)): []}, {first: []},
+                            {first: [], ("丙", ("ㄅㄧㄥˋ",)): []}):
+                with self.assertRaises(BuildError):
+                    build.read_interfering(path, changed)
+
+    def test_a_higher_frequency_is_not_lowered_by_a_better_score(self):
+        # 不同詞包的分數不能互比：只有詞頻相同才看分數。
+        reading = "ㄑㄧㄠˊ ㄕˋ"
+        rows = {OVERLAY: [row("喬事", reading, "slang", -6.0)], IT: [row("橋式", reading, "it", -4.0)]}
+        kept, _ = build.select(rows, set(), TSI)
+        for is_ordered in (True, False):
+            result, _ = build.frequencies(kept, {"slang": {-6.0}, "it": {-4.0}}, TSI,
+                                          {"slang": (200, 1), "it": (4, 1)}, is_ordered=is_ordered)
+            self.assertEqual([200, 4], list(result.values()))
+
+    def test_the_order_can_be_left_out(self):
+        rows = [row("甲乙丙", "ㄐㄧㄚˇ ㄧˇ ㄅㄧㄥˇ"), row("假以丙", "ㄐㄧㄚˇ ㄧˇ ㄅㄧㄥˇ", score=-4.000001)]
+        kept, _ = build.select({NAMES: rows}, set(), TSI)
+        result, _ = build.frequencies(kept, {"names": {-4.0}}, TSI, {"names": (100, 1)},
+                                      is_ordered=False)
+        self.assertEqual([100, 100], list(result.values()))
 
 
 class LibchewingTest(unittest.TestCase):
@@ -230,7 +250,9 @@ class CommittedFilesTest(unittest.TestCase):
                          fetch_sources.sha256_of(build.INTERFERING))
         rows = {(word, reading): int(frequency) for word, frequency, reading
                 in (line.split(",") for line in self.csv if not line.startswith("#"))}
-        words = [tuple(line.split("\t")) for line in build.read_lines(build.INTERFERING)]
+        kept = {(word, tuple(reading.split())) for word, reading in rows}
+        words = [(word, " ".join(reading))
+                 for word, reading in build.read_interfering(build.INTERFERING, kept)]
         self.assertGreater(len(words), 100)
         self.assertEqual({1}, {rows[word] for word in words})
 
