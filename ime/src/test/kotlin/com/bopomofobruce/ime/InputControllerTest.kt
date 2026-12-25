@@ -376,9 +376,9 @@ class InputControllerTest {
             val field = broken.start()
             broken.press(KeyAction.Zhuyin("ㄇ"))
             assertTrue(broken.state.value.isZhuyinUnavailable)
-            assertEquals(emptyList<Candidate>(), broken.state.value.input.candidates)
+            assertEquals(InputState.EMPTY, broken.state.value.input)
             broken.press(KeyAction.Backspace, KeyAction.LanguageToggle, KeyAction.Character('a'))
-            assertEquals(listOf("a"), field.log)
+            assertEquals(listOf("key 67", "a"), field.log) // 退格刪的是欄位裡的字，不是看不見的注音
             broken.start()
             assertTrue(broken.state.value.isZhuyinUnavailable)
             assertEquals(listOf<Throwable>(cause), errors)
