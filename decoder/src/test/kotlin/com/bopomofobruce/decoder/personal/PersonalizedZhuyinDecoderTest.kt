@@ -94,6 +94,7 @@ class PersonalizedZhuyinDecoderTest {
         choose("ㄋㄧˇㄏㄠˇ", "郝")
         assertEquals(listOf("好", "郝"), textsFor("ㄋㄧˇㄏㄠˇ"))
         assertEquals(listOf("郝"), primary.committed.map { it.text })
+        assertEquals(0, dictionary.size)
     }
 
     @Test
@@ -197,7 +198,7 @@ class PersonalizedZhuyinDecoderTest {
         }
         val whole = ZhuyinReading.parse("ㄇㄟˊㄕ")!!
 
-        // 用 Enter 送出或退格刪掉剩下的 ㄕ，再重新打一次一樣的：decoder 只看得到又一次 "ㄕ"。
+        // 用 Enter 送出或退格刪掉剩下的 ㄕ，再重新打一次一樣的。處理鏈這時會先 reset；這裡驗的是沒有 reset 也不接：只看得到又一次 "ㄕ"。
         chooseFirstPiece()
         choose("ㄕ", "師")
         assertEquals(emptyList<String>(), dictionary.find(whole))
@@ -217,7 +218,7 @@ class PersonalizedZhuyinDecoderTest {
     fun `a lookup that failed does not keep an abandoned piece waiting`() {
         choose("ㄇㄟˊㄕ", "沒")
         decoder.input("ㄕ")
-        // 用 Enter 送出 ㄕ 之後重新打：第一次查詢失敗，接著打成 ㄕˋ。
+        // 用 Enter 送出 ㄕ 之後重新打（呼叫端沒有 reset 的情況）：第一次查詢失敗，接著打成 ㄕˋ。
         primary.failure = IllegalStateException("primary")
         assertThrows(IllegalStateException::class.java) { decoder.input("ㄕ") }
         primary.failure = null

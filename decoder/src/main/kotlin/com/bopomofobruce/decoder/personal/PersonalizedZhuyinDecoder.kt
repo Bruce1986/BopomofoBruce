@@ -166,7 +166,8 @@ class PersonalizedZhuyinDecoder(
         /**
          * [buffer] 還是同一段 composing 時回更新過的自己，否則回 null。
          *
-         * 使用者用 Enter 送出或用退格刪掉剩下的注音時，decoder 收不到通知；看得出來的只有下一個 buffer 不再接著上一個變長。所以中途退格過的，也當作不是同一段。
+         * 處理鏈在 Enter 送出、退格刪光、插字時會呼叫 [reset]，但這裡不靠它：沒有 [reset] 時，看得出來的只有下一個 buffer
+         * 不再接著上一個變長。所以中途退格過的（只刪掉一部分時處理鏈不會 [reset]），也當作不是同一段。
          */
         fun continuedBy(buffer: String, bufferReading: ZhuyinReading?): ChosenSoFar? {
             val isContinued =
