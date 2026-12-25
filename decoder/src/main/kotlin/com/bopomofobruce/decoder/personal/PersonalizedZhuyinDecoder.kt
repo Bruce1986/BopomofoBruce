@@ -11,6 +11,7 @@ import com.bopomofobruce.common.ZhuyinDecoder
  * 1. 整段 composing 的個人詞，最近選過的在前。所以改字一次之後，同一個讀音的第一候選就是改過的結果。
  * 2. [primary] 給整段 composing 的候選（整句）。
  * 3. 只涵蓋前幾個音節的候選，由長到短；同樣長度時個人詞在前。
+ * 4. [primary] 給的音節數和這裡解析出來的對不上的候選。
  *
  * 重複的只留第一個。分數依合併後的名次重給 `1 / (名次 + 1)`，因為 `:ime` 會依分數重排，而兩邊的原始分數不能互比。
  *
@@ -45,6 +46,9 @@ class PersonalizedZhuyinDecoder(
     private var chosenSoFar: ChosenSoFar? = null
 
     override fun input(buffer: String): List<Candidate> {
+        // 先拿走、查完才放回：primary 拋例外時不要留著，否則下一段會被當成接著選。
+        val pending = chosenSoFar
+        chosenSoFar = null
         val fromPrimary = primary.input(buffer)
         val reading = ZhuyinReading.parse(buffer)
         val total = reading?.syllableCount
@@ -80,11 +84,13 @@ class PersonalizedZhuyinDecoder(
                     byCount[count]?.forEach(::addPrimary)
                 }
             }
+            // 音節數對不上解析結果的（兩邊切法不同）排最後，不要無聲丟掉。
+            fromPrimary.forEach(::addPrimary)
         }
 
         lastReading = reading
         lastOffers = offers
-        chosenSoFar = chosenSoFar?.continuedBy(buffer, reading)
+        chosenSoFar = pending?.continuedBy(buffer, reading)
         return offers.entries.mapIndexed { index, (text, offer) ->
             Candidate(text, 1f / (index + 1), offer.source, offer.syllableCount)
         }
