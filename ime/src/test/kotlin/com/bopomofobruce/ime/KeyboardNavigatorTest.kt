@@ -100,6 +100,23 @@ class KeyboardNavigatorTest {
     }
 
     @Test
+    fun `each page shows its own keyboard`() {
+        val expected =
+            mapOf(
+                ZHUYIN to ("zhuyin-4x10-portrait" to "zhuyin-4x10-landscape"),
+                KeyboardPage.ENGLISH to ("qwerty-standard-portrait" to "qwerty-standard-landscape"),
+                KeyboardPage.SYMBOL to ("symbol-standard-page1" to "symbol-standard-page1"),
+                KeyboardPage.PASSWORD to ("password-qwerty" to "password-qwerty"),
+                KeyboardPage.URL to ("url-qwerty" to "url-qwerty"),
+                KeyboardPage.NUMBER to ("numeric-standard" to "numeric-standard"),
+                KeyboardPage.PHONE to ("phone-dialpad" to "phone-dialpad"),
+                KeyboardPage.DATE_TIME to ("datetime-standard" to "datetime-standard"),
+            )
+        val shown = KeyboardPage.entries.associateWith { it.layout(false).id to it.layout(true).id }
+        assertEquals(expected, shown)
+    }
+
+    @Test
     fun `every page-switch id is handled and every catalog keyboard has a page`() {
         for (id in Keyboards.PAGE_SWITCH_CUSTOM_IDS) assertTrue(
             KeyboardNavigator().handle(Custom(id))

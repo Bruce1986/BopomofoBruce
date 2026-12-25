@@ -135,7 +135,8 @@ object Keyboards {
      *
      * **控制列三顆切換鍵**：
      * - 「ABC」掛 [com.bopomofobruce.common.KeyAction.LanguageToggle]——字面語意「切換到英文/數字鍵盤」， 跟標籤一致；目的地是
-     *   [qwertyStandardPortrait] / [qwertyStandardLandscape]，依當時 orientation 擇一。
+     *   [qwertyStandardPortrait] / [qwertyStandardLandscape]，依當時 orientation 擇一；密碼與網址欄位由 `:ime` 帶回
+     *   [passwordQwerty] / [urlQwerty]。
      * - 「注音」掛 [com.bopomofobruce.common.KeyAction.Custom]（id `"switch_to_zhuyin"`）——`KeyAction`
      *   sealed 型別裡沒有任何內建變體字面上代表「切回注音鍵盤」（`symbol_toggle`/`language_toggle` 只覆蓋 「去符號」「去英數」兩個方向），改用
      *   `Custom` 這個 escape hatch（見 [com.bopomofobruce.common.KeyAction] KDoc：「不需要為每個新功能擴 sealed
@@ -145,10 +146,10 @@ object Keyboards {
      *   審查新增）——**通用**的「回到剛剛送我來這裡的那份鍵盤」，不綁定特定目的地。
      *
      * **為什麼「注音」不夠、需要另外一顆「返回」（M1 落地說明）**： [com.bopomofobruce.common.KeyAction.SymbolToggle]
-     * 唯一的目的地就是這頁，但**來源**有四份鍵盤——
+     * 唯一的目的地就是這頁，但**來源**當時有四份鍵盤（之後又多了通用英文鍵盤兩份）——
      * [zhuyin4x10Portrait]、[zhuyin4x10Landscape]、[passwordQwerty]、[urlQwerty]——而「注音」這顆鍵的目的地
      * 寫死是注音鍵盤，只服務前兩個來源。從 [passwordQwerty] / [urlQwerty] 按「全形」進來的使用者，原本兩個
-     * 出口（「注音」把注音鍵盤丟進密碼欄位、「ABC」目的地不存在）都到不了自己原本在打的密碼/URL 鍵盤——
+     * 出口（「注音」把注音鍵盤丟進密碼欄位、「ABC」目的地當時不存在）都到不了自己原本在打的密碼/URL 鍵盤——
      * 資料層完全沒有「回到來源」的表達方式，這是死路，不是「半形符號頁還沒做」（那是另一條已登記的落差， 見下方 F1 段落）。「返回」補上這個通用逃生口：`:ime` 必須維護「使用者按下
      * `symbol_toggle` 之前正在哪份 鍵盤」這個來源狀態（至少一層，不需要完整堆疊——本模組沒有巢狀切頁），按下「返回」時切回那份鍵盤。
      * [ReturnPathCoverageTest] 釘住「[Keyboards.all] 裡每一顆切頁鍵的目的地都有路可回」這個性質，涵蓋這個 案例。
@@ -203,7 +204,7 @@ object Keyboards {
      *
      * **M1 已修（round-13 tracer 審查，回程）**：F1 只講了「全形」按下去之後的內容不對，沒講「按下去之後回不回得去」—— 而 round-11（J1）把
      * [symbolStandard] 的「注音」鍵改成固定切回注音鍵盤之後，[symbolStandard] 的控制列已經沒有 任何一顆鍵能帶使用者「回到密碼/URL
-     * 鍵盤」：「注音」把注音鍵盤丟進密碼欄位（錯誤目的地），「ABC」的目的地 （通用英文鍵盤）根本不存在——**兩個出口都到不了使用者原本在打的這份鍵盤**，是死路，不是內容不對。
+     * 鍵盤」：「注音」把注音鍵盤丟進密碼欄位（錯誤目的地），「ABC」的目的地 （通用英文鍵盤）當時根本不存在——**兩個出口都到不了使用者原本在打的這份鍵盤**，是死路，不是內容不對。
      * [symbolStandard] 現已新增通用的「返回」鍵（`Custom("switch_back")`）解掉這條死路，細節見 [symbolStandard]
      * KDoc；[ReturnPathCoverageTest] 釘住「[Keyboards.all] 裡每一顆切頁鍵的目的地都有路可回」，防止未來的切頁鍵 改動再次靜默斷開回程。
      *
