@@ -2,7 +2,7 @@
 
 - 日期：2026-12-07 05:44（UTC+8）
 - 對應決策：[ADR-0007](adr/0007-bopomola-supplementary-dictionary.md)（Accepted，2026-12-10）
-- 狀態：草稿。本文件只寫流程與門檻，**還沒有任何程式碼或字典檔**。
+- 狀態：執行中。本文件寫流程與門檻；§7 第 1、2 步的程式碼與第一版字典檔（未校準、未接上 App）在 `decoder-native/dict-src/bopomola/`，進度見 `docs/devlog/bopomola-dict-step*.md`。
 
 ## 目錄
 

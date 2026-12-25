@@ -4,6 +4,7 @@ import json
 import pathlib
 import re
 import sys
+import tempfile
 import unittest
 
 DIRECTORY = pathlib.Path(__file__).resolve().parents[1]
@@ -62,9 +63,8 @@ class SelectTest(unittest.TestCase):
         kept, dropped = build.select({OVERLAY: rows}, set(), TSI)
         self.assertEqual([["slang"]], [[r.label for r in rows] for rows in kept.values()])
         self.assertEqual(1, dropped["標籤不收：萌典補詞"])
-        self.assertEqual(1, dropped["標籤不收：wikt"])
-        # 標籤要對得上檔案，不是任何檔案都收。
-        self.assertEqual(1, dropped["標籤不收：names"])
+        # wikt 之外，names 也不收：標籤要對得上檔案。
+        self.assertEqual(2, dropped["標籤不收：其他"])
 
     def test_readings_libchewing_cannot_parse(self):
         for bad in ("", "ˊ", "a", "ㄚㄅ", "ㄅㄅ", "ㄅㄚˊˇ", "ㄪㄚ", "ㄅㄚˉ"):
@@ -114,7 +114,7 @@ class SelectTest(unittest.TestCase):
     def test_rules_that_drop_nothing_are_reported_too(self):
         _, dropped = build.select({NAMES: []}, set(), TSI)
         self.assertEqual({0}, set(dropped.values()))
-        self.assertEqual({*build.RULES, "標籤不收：萌典補詞"}, set(dropped))
+        self.assertEqual(set(build.RULES), set(dropped))
 
 
 class FrequencyTest(unittest.TestCase):
@@ -138,10 +138,19 @@ class FrequencyTest(unittest.TestCase):
     def test_builtin_words_with_the_same_reading_win(self):
         rows = [row("協程", "ㄒㄧㄝˊ ㄔㄥˊ"), row("紹見", "ㄕㄠˇ ㄐㄧㄢˋ"), row("甲乙", "ㄐㄧㄚˇ ㄧˇ")]
         kept, _ = build.select({NAMES: rows}, set(), TSI)
-        result, shared = build.frequencies(kept, {"names": {-4.0}}, TSI, {"names": (9000, 1)})
+        result, shared, lowered = build.frequencies(kept, {"names": {-4.0}}, TSI, {"names": (9000, 1)})
         self.assertEqual({"協程": 1, "紹見": 7616, "甲乙": 9000},
                          {word: frequency for (word, _), frequency in result.items()})
-        self.assertEqual(2, shared)
+        self.assertEqual((2, 2), (shared, lowered))
+        _, shared, lowered = build.frequencies(kept, {"names": {-4.0}}, TSI, {"names": (7616, 1)})
+        self.assertEqual((2, 1), (shared, lowered))
+
+
+class LibchewingTest(unittest.TestCase):
+    def test_an_uninitialized_submodule_is_named(self):
+        with tempfile.TemporaryDirectory() as empty:
+            with self.assertRaisesRegex(BuildError, "submodule update --init"):
+                build.check_libchewing(pathlib.Path(empty))
 
 
 class CommittedFilesTest(unittest.TestCase):
@@ -169,6 +178,17 @@ class CommittedFilesTest(unittest.TestCase):
         for name, checksum in self.manifest["sources"].items():
             self.assertEqual(fetch_sources.SOURCES[name], checksum)
         self.assertEqual(build.TSI_SHA256, self.manifest["tsi_csv_sha256"])
+
+    def test_it_was_built_with_the_current_settings(self):
+        packs = {pack: (values["cap"], values["gamma"])
+                 for pack, values in self.manifest["calibration"]["packs"].items()}
+        self.assertEqual(build.CALIBRATION, packs)
+        self.assertEqual(build.CALIBRATION_VERSION, self.manifest["calibration"]["version"])
+        header = build.csv_text({}).splitlines()
+        self.assertEqual(header, self.csv[:len(header)])
+
+    def test_offensive_words_were_dropped(self):
+        self.assertGreater(self.manifest["dropped"]["迷因標為 offensive"], 0)
 
     def test_no_derivatives_data_is_left_out(self):
         self.assertGreater(self.manifest["dropped"]["標籤不收：萌典補詞"], 0)

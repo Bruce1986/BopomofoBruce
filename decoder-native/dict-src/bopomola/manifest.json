@@ -44,23 +44,19 @@
     }
   },
   "dropped": {
+    "標籤不收：萌典補詞": 19607,
+    "標籤不收：其他": 362036,
     "讀音無法解析": 0,
     "音節數不等於字數": 0,
     "迷因標為 offensive": 29,
     "tsi.csv 已有的詞": 37,
     "含非漢字": 0,
     "同詞同讀音重複": 0,
-    "碰撞過濾（2 音節）": 540,
-    "標籤不收：萌典補詞": 19607,
-    "標籤不收：school-list": 1,
-    "標籤不收：wikt": 262663,
-    "標籤不收：zhwiki": 71264,
-    "標籤不收：補詞": 27974,
-    "標籤不收：colloq": 3,
-    "標籤不收：manual": 131
+    "碰撞過濾（2 音節）": 540
   },
   "words": 11105,
-  "capped_by_builtin_reading": 92,
+  "same_reading_as_builtin": 92,
+  "lowered_to_builtin_frequency": 45,
   "csv_sha256": "3433a8400c2c0b7dcf53f7af6b742e6240395336f75f9c4202a9c708b79fe1c2",
   "dat_sha256": "ed9593f407f836b98dc3fbb6b4ef4777cdb0dab8e48c631806d4b9a086fda31b",
   "entry_fields": [

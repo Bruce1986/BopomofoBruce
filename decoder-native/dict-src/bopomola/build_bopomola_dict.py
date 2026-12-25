@@ -47,8 +47,8 @@ CALIBRATION = {"names": (321, 1), "it": (321, 1), "beauty": (321, 1), "meme": (3
 COMMON_FREQUENCY = 7617  # tsi.csv 詞頻的第 99 百分位
 
 # 沒擋到任何列的規則也要出現在 manifest（寫 0）。
-RULES = ("讀音無法解析", "音節數不等於字數", "迷因標為 offensive", "tsi.csv 已有的詞", "含非漢字",
-         "同詞同讀音重複", "碰撞過濾（2 音節）")
+RULES = (f"標籤不收：{FORBIDDEN_LABEL}", "標籤不收：其他", "讀音無法解析", "音節數不等於字數", "迷因標為 offensive",
+         "tsi.csv 已有的詞", "含非漢字", "同詞同讀音重複", "碰撞過濾（2 音節）")
 
 SYLLABLE = re.compile("(?=[ㄅ-ㄩ])[ㄅ-ㄙ]?[ㄧㄨㄩ]?[ㄚ-ㄦ]?[ˊˇˋ˙]?")
 
@@ -107,13 +107,13 @@ def collides(reading, tsi):
 def select(rows_by_file, offensive, tsi):
     """依 §3 的順序過濾。回傳（{(詞, 讀音): [Row, 分數高的在前]}, 各規則擋下的列數）。"""
     dropped = dict.fromkeys(RULES, 0)
-    dropped |= {f"標籤不收：{FORBIDDEN_LABEL}": 0}
     kept = collections.defaultdict(list)
     for name, rows in rows_by_file.items():
         for row in rows:
             if row.label not in ALLOWED_LABELS[name]:
-                key = f"標籤不收：{row.label}"
-                dropped[key] = dropped.get(key, 0) + 1
+                # 不把來源檔的標籤文字原樣寫進 manifest。
+                label = FORBIDDEN_LABEL if row.label == FORBIDDEN_LABEL else "其他"
+                dropped[f"標籤不收：{label}"] += 1
             elif not all(SYLLABLE.fullmatch(s) for s in row.reading):
                 dropped["讀音無法解析"] += 1
             elif len(row.reading) != len(row.word):
@@ -163,17 +163,19 @@ def check_levels(scores, calibration):
 
 
 def frequencies(kept, scores, tsi, calibration):
-    """回傳（{(詞, 讀音): 詞頻}, 因同讀音內建詞而套用上限的數量）。"""
-    result, shared = {}, 0
+    """回傳（{(詞, 讀音): 詞頻}, 與內建詞同讀音的數量, 其中詞頻被壓低的數量）。"""
+    result, shared, lowered = {}, 0, 0
     for (word, reading), rows in kept.items():
         pack = PACK_OF_LABEL[rows[0].label]
         frequency = scale(rows[0].score, max(scores[pack]), *calibration[pack])
         if reading in tsi.best_by_reading:
             # 不搶既有詞；libchewing 把詞頻 0 當成 1。
             shared += 1
-            frequency = min(frequency, max(tsi.best_by_reading[reading], 1))
+            limit = max(tsi.best_by_reading[reading], 1)
+            lowered += frequency > limit
+            frequency = min(frequency, limit)
         result[word, reading] = frequency
-    return result, shared
+    return result, shared, lowered
 
 
 def csv_text(result):
@@ -204,6 +206,10 @@ def output_of(*command, **options):
 
 def check_libchewing(directory):
     """建 .dat 的工具必須來自 App 用的那個 libchewing commit，而且沒被改過。"""
+    if not (directory / TSI_CSV).is_file():
+        # 要先擋：子模組沒 init 時，下面的 git 會往上找到本 repo。
+        raise BuildError(f"找不到 {directory / TSI_CSV}，"
+                         "先跑 git submodule update --init --recursive")
     expected = output_of("git", "ls-tree", "--object-only", "HEAD",
                          "decoder-native/cmake/libchewing", cwd=REPOSITORY)
     actual = output_of("git", "rev-parse", "HEAD", cwd=directory)
@@ -245,7 +251,7 @@ def build(libchewing, output):
     kept, dropped = select(rows_by_file, offensive, tsi)
     scores = pack_scores(rows_by_file)
     levels = check_levels(scores, CALIBRATION)
-    result, shared = frequencies(kept, scores, tsi, CALIBRATION)
+    result, shared, lowered = frequencies(kept, scores, tsi, CALIBRATION)
 
     with tempfile.TemporaryDirectory() as work:
         work = pathlib.Path(work)
@@ -272,7 +278,8 @@ def build(libchewing, output):
             },
             "dropped": dropped,
             "words": len({word for word, _ in result}),
-            "capped_by_builtin_reading": shared,
+            "same_reading_as_builtin": shared,
+            "lowered_to_builtin_frequency": lowered,
             "csv_sha256": fetch_sources.sha256_of(csv_path),
             "dat_sha256": fetch_sources.sha256_of(dat_path),
             "entry_fields": ["詞", "讀音", "來源標籤，第一個是採用分數的那個"],
@@ -297,7 +304,8 @@ def main(arguments=None):
         print(f"停止：{error}", file=sys.stderr)
         return 1
     print(json.dumps({key: manifest[key] for key in ("dropped", "words", "calibration",
-                                                     "capped_by_builtin_reading")},
+                                                     "same_reading_as_builtin",
+                                                     "lowered_to_builtin_frequency")},
                      ensure_ascii=False, indent=2))
     print(f"（詞、讀音）{count} 個")
     return 0
