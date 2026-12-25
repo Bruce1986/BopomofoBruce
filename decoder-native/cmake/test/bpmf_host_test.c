@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #define DICTIONARIES "word.dat,tsi.dat"
+#define WITH_SUPPLEMENT DICTIONARIES ",bopomola.dat"
 
 static int failures = 0;
 
@@ -238,14 +239,33 @@ static void test_commit_does_not_change_later_results(void* handle) {
     free(before);
 }
 
+/* The wrapper only checks that a listed file is readable; libchewing skips one it cannot parse. */
+static void test_the_supplement_is_really_used(const char* directory) {
+    const char* zhuyin = "ㄅㄚˊㄌㄧㄣˊㄔㄜ ㄓㄢˋ";
+    const char* lists[] = {DICTIONARIES, WITH_SUPPLEMENT};
+    for (int with_supplement = 0; with_supplement < 2; with_supplement++) {
+        void* handle = bpmf_init(directory, lists[with_supplement]);
+        CHECK(handle != NULL, "bpmf_init(\"%s\") failed", lists[with_supplement]);
+        if (handle == NULL) {
+            continue;
+        }
+        char* list = NULL;
+        bpmf_input(handle, zhuyin, &list);
+        CHECK((index_in(list, "拔林車站") == 0) == with_supplement, "with \"%s\": list begins %.60s",
+              lists[with_supplement], list);
+        bpmf_free(handle);
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc != 2) {
-        fprintf(stderr, "usage: %s <directory with word.dat and tsi.dat>\n", argv[0]);
+        fprintf(stderr, "usage: %s <directory with word.dat, tsi.dat and bopomola.dat>\n", argv[0]);
         return 2;
     }
     test_init_needs_every_listed_file(argv[1], "word.dat");
     test_init_needs_every_listed_file(argv[1], "tsi.dat");
     test_init_rejects_malformed_lists(argv[1]);
+    test_the_supplement_is_really_used(argv[1]);
     void* handle = bpmf_init(argv[1], DICTIONARIES);
     if (handle == NULL) {
         fprintf(stderr, "bpmf_init(\"%s\") failed\n", argv[1]);

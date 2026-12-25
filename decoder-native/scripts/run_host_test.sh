@@ -3,7 +3,8 @@
 # cmake/test/bpmf_host_test.c against the pinned dictionary.
 #
 # Needs: the libchewing submodule, a Rust toolchain, a C compiler (`CC`,
-# default `cc`), and the dictionary from fetch_chewing_data.sh.
+# default `cc`), and the dictionary from fetch_chewing_data.sh. The supplement
+# dictionary comes from dict-src/bopomola.
 # Usage: run_host_test.sh [extra compiler flags, e.g. -fsanitize=address,undefined]
 set -euo pipefail
 
@@ -12,7 +13,9 @@ CHEWING_DIR="${CHEWING_DIR:-${MODULE_DIR}/cmake/libchewing}"
 DATA_DIR="${DATA_DIR:-${MODULE_DIR}/src/main/assets/chewing}"
 OUT_DIR="${MODULE_DIR}/build/host-test"
 
-mkdir -p "${OUT_DIR}/home"
+mkdir -p "${OUT_DIR}/home" "${OUT_DIR}/dictionaries"
+cp "${DATA_DIR}/word.dat" "${DATA_DIR}/tsi.dat" "${MODULE_DIR}/dict-src/bopomola/bopomola.dat" \
+    "${OUT_DIR}/dictionaries/"
 cargo build --locked --release --manifest-path "${CHEWING_DIR}/Cargo.toml" -p chewing_capi \
     --target-dir "${OUT_DIR}/cargo"
 
@@ -27,4 +30,4 @@ fi
 
 # libchewing opens a user dictionary under the home directory; keep it away from
 # the one a desktop libchewing on this machine may be using.
-HOME="${OUT_DIR}/home" XDG_DATA_HOME="${OUT_DIR}/home" "${OUT_DIR}/bpmf_host_test" "${DATA_DIR}"
+HOME="${OUT_DIR}/home" XDG_DATA_HOME="${OUT_DIR}/home" "${OUT_DIR}/bpmf_host_test" "${OUT_DIR}/dictionaries"
