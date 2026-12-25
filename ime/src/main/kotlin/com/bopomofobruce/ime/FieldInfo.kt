@@ -19,7 +19,10 @@ data class FieldInfo(
 ) {
     /** 確定不是同一欄時回 false。不比 [enterAction]：同一欄的 Enter 動作會隨內容改變。 */
     fun mayBeSameAs(other: FieldInfo): Boolean =
-        type == other.type && mayLearn == other.mayLearn && id == other.id
+        type == other.type &&
+            mayLearn == other.mayLearn &&
+            isAsciiOnly == other.isAsciiOnly &&
+            id == other.id
 }
 
 /** [mayLearn] 由呼叫端用 `EditorInfo.allowsPersonalizedLearning()` 算好傳進來。 */

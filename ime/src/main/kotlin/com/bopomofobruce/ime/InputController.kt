@@ -75,11 +75,14 @@ class InputController(
         val now = clock()
         worker.execute {
             val old = session?.takeIf { isRestart && it.info.mayBeSameAs(field) }
-            learningGate.isAllowed = field.mayLearn
-            if (old != null && now - old.lastCommitAt <= KEEP_COMPOSING_MS) {
+            // 下限是 0：上屏比這次重新連線還晚的（當時還在排隊），不是 App 對它的反應。
+            if (old != null && now - old.lastCommitAt in 0..KEEP_COMPOSING_MS) {
+                learningGate.isAllowed = field.mayLearn
                 old.info = field
                 old.connection = connection
             } else {
+                // 舊欄位的東西清掉之後才開放學習。
+                learningGate.isAllowed = false
                 val navigator = old?.navigator ?: KeyboardNavigator(field.type, field.isAsciiOnly)
                 // 先換頁再碰 decoder：第一次載入字典要一段時間，這期間不可以在密碼欄顯示注音鍵盤。
                 session = null
@@ -87,6 +90,7 @@ class InputController(
                     ImeUiState(navigator.current, isZhuyinUnavailable = isZhuyinUnavailable)
                 session = Session(field, connection, navigator)
                 recover { resetDecoder() }
+                learningGate.isAllowed = field.mayLearn
             }
             publish()
         }
@@ -106,8 +110,11 @@ class InputController(
     fun repeat(key: KeyData) {
         if (!isRepeatPending.compareAndSet(false, true)) return
         worker.execute {
-            isRepeatPending.set(false)
-            session?.let { handle(it) { press(it, key) } }
+            try {
+                session?.let { handle(it) { press(it, key) } }
+            } finally {
+                isRepeatPending.set(false)
+            }
         }
     }
 

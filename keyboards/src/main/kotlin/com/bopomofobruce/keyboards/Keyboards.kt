@@ -135,7 +135,8 @@ object Keyboards {
      *
      * **控制列三顆切換鍵**：
      * - 「ABC」掛 [com.bopomofobruce.common.KeyAction.LanguageToggle]——字面語意「切換到英文/數字鍵盤」， 跟標籤一致；目的地是
-     *   [qwertyStandardPortrait] / [qwertyStandardLandscape]，依當時 orientation 擇一。
+     *   [qwertyStandardPortrait] / [qwertyStandardLandscape]，依當時 orientation 擇一；密碼與網址欄位由 `:ime` 帶回
+     *   [passwordQwerty] / [urlQwerty]。
      * - 「注音」掛 [com.bopomofobruce.common.KeyAction.Custom]（id `"switch_to_zhuyin"`）——`KeyAction`
      *   sealed 型別裡沒有任何內建變體字面上代表「切回注音鍵盤」（`symbol_toggle`/`language_toggle` 只覆蓋 「去符號」「去英數」兩個方向），改用
      *   `Custom` 這個 escape hatch（見 [com.bopomofobruce.common.KeyAction] KDoc：「不需要為每個新功能擴 sealed

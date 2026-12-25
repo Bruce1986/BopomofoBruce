@@ -131,6 +131,31 @@ class InputControllerTest {
     }
 
     @Test
+    fun `a reconnection asked for before the text went out is not a reaction to it`() {
+        val first = controller.start()
+        controller.type("ㄇㄟˊㄒ")
+        isPaused = true
+        controller.select(1, state.input.candidates[1]) // 梅，還在排隊
+        val second = controller.start(isRestart = true)
+        time += 100 // 輪到上屏時，重新連線早就要求過了
+        isPaused = false
+        queue.forEach { it.run() }
+        assertEquals(InputState.EMPTY, state.input)
+        controller.press(KeyAction.Space)
+        assertEquals(listOf("梅"), first.log)
+        assertEquals(listOf(" "), second.log)
+    }
+
+    @Test
+    fun `the old field is cleared before learning is allowed again`() {
+        controller.start(text.copy(mayLearn = false))
+        controller.type("ㄇㄟˊ")
+        controller.start()
+        assertTrue(gate.isAllowed)
+        assertEquals(emptyList<Boolean>(), decoder.resetsWithLearning)
+    }
+
+    @Test
     fun `what was typed where learning is not allowed is never learned elsewhere`() {
         val hidden = text.copy(mayLearn = false)
         controller.start(hidden)
@@ -182,6 +207,22 @@ class InputControllerTest {
         isPaused = false
         queue.forEach { it.run() }
         assertEquals(listOf("key 67"), field.log)
+        controller.repeat(delete)
+        assertEquals(listOf("key 67", "key 67"), field.log)
+    }
+
+    @Test
+    fun `a held key is not queued again while the previous one is still being handled`() {
+        val field = controller.start()
+        val delete = KeyData("⌫", KeyAction.Backspace)
+        field.onSendKey = {
+            field.onSendKey = null
+            isPaused = true
+            controller.repeat(delete)
+            isPaused = false
+        }
+        controller.repeat(delete)
+        assertEquals(0, queue.size)
         controller.repeat(delete)
         assertEquals(listOf("key 67", "key 67"), field.log)
     }
@@ -317,6 +358,7 @@ class InputControllerTest {
 
     private class RecordingConnection : FieldConnection {
         val log = mutableListOf<String>()
+        var onSendKey: (() -> Unit)? = null
 
         override fun commitText(text: String) {
             log += text
@@ -326,6 +368,7 @@ class InputControllerTest {
 
         override fun sendKey(keyCode: Int) {
             log += "key $keyCode"
+            onSendKey?.invoke()
         }
 
         override fun performEnterAction(action: Int) {
@@ -339,6 +382,9 @@ class InputControllerTest {
         var failure: Throwable? = null
         var isResetBroken = false
         var resets = 0
+
+        /** reset 當下可以學習的那幾次。 */
+        val resetsWithLearning = mutableListOf<Boolean>()
 
         override fun input(buffer: String): List<Candidate> {
             failure?.let { throw it }
@@ -356,6 +402,7 @@ class InputControllerTest {
 
         override fun reset() {
             resets++
+            if (gate.isAllowed) resetsWithLearning += true
             if (isResetBroken) throw IllegalStateException("reset")
         }
     }
