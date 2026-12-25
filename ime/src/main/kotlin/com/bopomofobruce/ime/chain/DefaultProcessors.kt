@@ -9,6 +9,7 @@ import com.bopomofobruce.common.InputState
 import com.bopomofobruce.common.KeyAction
 import com.bopomofobruce.common.ProcessResult
 import com.bopomofobruce.common.ZhuyinDecoder
+import com.bopomofobruce.keyboards.Keyboards
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,17 +17,18 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * 預設的 processor chain，順序即優先序。每種 [KeyAction] 在 composing 空／非空時的行為：
  *
- * |輸入                                      |composing 空                  |composing 非空                        |
- * |----------------------------------------|-----------------------------|------------------------------------|
- * |`Zhuyin(s)`                             |buffer=`s`，查候選               |buffer 尾端接 `s`，用**完整** buffer 重查候選  |
- * |`Space`                                 |上屏 `" "`                     |見下方「空白鍵」                            |
- * |`CandidateSelected(i)`                  |無候選，忽略                       |上屏第 i 個候選；i 越界則忽略（不 fall through）   |
- * |`Backspace`                             |`sendKey(KEYCODE_DEL)`       |只刪 buffer 最後一個 code point、不碰 context|
- * |`Enter`                                 |`sendKey(KEYCODE_ENTER)`     |上屏 composing 原文（不查候選）               |
- * |`Shift`                                 |切換一次性大寫鎖                     |同左（只影響之後的 `Character`）              |
- * |`Character(c)`                          |上屏 `c`（Shift 時轉大寫）           |上屏「整段 composing 的轉換結果 + c」          |
- * |`Reset` 事件                              |放開 Shift、`decoder.reset()`、清空|同左，composing **丟棄不上屏**              |
- * |`SymbolToggle`／`LanguageToggle`／`Custom`|`Unhandled`，交給上層             |同左，composing 保留                     |
+ * |輸入                                          |composing 空                  |composing 非空                        |
+ * |--------------------------------------------|-----------------------------|------------------------------------|
+ * |`Zhuyin(s)`                                 |buffer=`s`，查候選               |buffer 尾端接 `s`，用**完整** buffer 重查候選  |
+ * |`Space`                                     |上屏 `" "`                     |見下方「空白鍵」                            |
+ * |`CandidateSelected(i)`                      |無候選，忽略                       |上屏第 i 個候選；i 越界則忽略（不 fall through）   |
+ * |`Backspace`                                 |`sendKey(KEYCODE_DEL)`       |只刪 buffer 最後一個 code point、不碰 context|
+ * |`Enter`                                     |`sendKey(KEYCODE_ENTER)`     |上屏 composing 原文（不查候選）               |
+ * |`Shift`                                     |切換一次性大寫鎖                     |同左（只影響之後的 `Character`）              |
+ * |`Character(c)`                              |上屏 `c`（Shift 時轉大寫）           |上屏「整段 composing 的轉換結果 + c」          |
+ * |`Reset` 事件                                  |放開 Shift、`decoder.reset()`、清空|同左，composing **丟棄不上屏**              |
+ * |插字的 `Custom`（`.com`、`AM`、`PM`）              |上屏那段文字                       |上屏「composing 原文 + 那段文字」             |
+ * |`SymbolToggle`／`LanguageToggle`／切頁的 `Custom`|`Unhandled`，交給上層             |同左，composing 保留                     |
  *
  * **空白鍵**（組字中）：最後一個音節還沒標聲調時當一聲，結束那個音節、不上屏；已經有聲調時才上屏 highlight 候選。沒有候選時什麼都不做：
  * 一個打錯的音節就會讓整串沒有候選，這時上屏原文等於把整串注音倒進輸入欄。要送原文用 Enter。
@@ -37,19 +39,20 @@ import kotlinx.coroutines.flow.asStateFlow
  * 只選一部分時，[ZhuyinDecoder.commit] 之後還要為剩下的音節呼叫 [ZhuyinDecoder.input]。它若拋例外，文字不會上屏、state 不變，但 decoder
  * 已經被告知過這次選字；不先查再告知，是因為 decoder 只認得最近一次 `input` 給的候選。
  *
- * 選中候選時會先呼叫 [ZhuyinDecoder.commit]；送出原文（Enter／無候選的 Space、Character）不呼叫，因為那不是 decoder 給的候選。 所有上屏都經由
- * [ProcessorChain] 的 `TextCommit` 處理，再由它餵 [InputEvent.TextCommitted] 回 chain。
+ * 選中候選時會先呼叫 [ZhuyinDecoder.commit]；送出原文（Enter、插字鍵、沒有候選時的 `Character`）或退格到空時改呼叫
+ * [ZhuyinDecoder.reset]，因為那不是 decoder 給的候選，要讓它知道這段組字結束了。所有上屏都經由 [ProcessorChain] 的 `TextCommit`
+ * 處理，再由它餵 [InputEvent.TextCommitted] 回 chain。
  *
  * **長按**：processor 一律只看 `KeyPressed.key.action`。UI 層送長按時必須把 `KeyData.longPress.action` 包成新的
  * `KeyData` 再送，不能送原鍵。
  *
- * **service 的責任**：換輸入欄／結束輸入時送 [InputEvent.Reset]；處理回 `Unhandled` 的切換鍵與 `Custom`；單行欄位的 Enter
+ * **service 的責任**：換輸入欄／結束輸入時送 [InputEvent.Reset]；處理回 `Unhandled` 的切換鍵與切頁的 `Custom`；單行欄位的 Enter
  * 動作（`performEditorAction`）要在進 chain 前自行攔下。退格與 Enter 的 `sendKey` 在 `process` 內同步執行、落在 dispatch
  * 的不可重入範圍內：context 實作不得在其中同步回呼 `dispatch`，要排到 service 的序列化 dispatcher。
  *
- * TODO(owner 裁決)：`decoder.reset()` 拋例外時 Reset 只做了一半——Shift 已放開，但 [ProcessorChain] 不更新
- *   state，composing 與候選都還在（之後的 Space／Enter／字元會把舊 composing 或舊候選上屏到新欄位）。裁決前 service 收到 Reset
- *   的例外要自行重建 chain；替代方案是這裡吞掉例外、照樣清空。
+ * **例外**：decoder 拋的例外原樣拋給 service，由它送 [InputEvent.Reset] 回乾淨狀態（owner 2026-12-25
+ * 裁決）。`decoder.reset()` 自己拋例外時 Reset 只做了一半——Shift 已放開，但 [ProcessorChain] 不更新 state，composing
+ * 與候選都還在（之後的 Space／Enter／字元會把舊 composing 或舊候選上屏到新欄位）——所以 service 收到 Reset 的例外要重建 chain。
  */
 fun defaultProcessors(
     decoder: ZhuyinDecoder,
@@ -61,8 +64,9 @@ fun defaultProcessors(
         ZhuyinProcessor(decoder),
         CandidateSelectionProcessor(decoder),
         BackspaceProcessor(decoder, context),
-        EnterProcessor(context),
+        EnterProcessor(decoder, context),
         ShiftProcessor(shift),
+        InsertTextProcessor(decoder),
         DirectInputProcessor(decoder, shift),
     )
 
@@ -116,6 +120,7 @@ private fun convertAll(state: InputState, decoder: ZhuyinDecoder): String = buil
         val candidate = remaining.candidates.getOrNull(remaining.cursorIndex)
         if (candidate == null) {
             append(rawText(remaining.composing))
+            decoder.reset()
             break
         }
         append(candidate.text)
@@ -180,17 +185,22 @@ internal class BackspaceProcessor(
             return ProcessResult.StateChanged(state)
         }
         val shorter = buffer.substring(0, buffer.offsetByCodePoints(buffer.length, -1))
+        if (shorter.isEmpty()) decoder.reset()
         return ProcessResult.StateChanged(composingState(shorter, decoder))
     }
 }
 
-internal class EnterProcessor(private val context: ImeContextProvider) : InputProcessor {
+internal class EnterProcessor(
+    private val decoder: ZhuyinDecoder,
+    private val context: ImeContextProvider,
+) : InputProcessor {
     override fun process(event: InputEvent, state: InputState): ProcessResult {
         if (event.keyAction() != KeyAction.Enter) return ProcessResult.Unhandled
         if (state.composing.isNotEmpty()) {
+            decoder.reset()
             return ProcessResult.TextCommit(rawText(state.composing), InputState.EMPTY)
         }
-        // TODO(owner 裁決)：單行欄位的 IME action（搜尋／前往）需要 performEditorAction，:common 契約沒有；留給 W2-B2。
+        // 單行欄位的 IME action（搜尋／前往）由 service 在進 chain 前攔下，不會走到這裡。
         context.sendKey(KeyEvent.KEYCODE_ENTER)
         return ProcessResult.StateChanged(state)
     }
@@ -204,13 +214,29 @@ internal class ShiftProcessor(private val shift: ShiftLatch) : InputProcessor {
     }
 }
 
+/** 插入固定文字的 [KeyAction.Custom] id → 文字。切頁的 id 不在這裡，由 service 處理。 */
+internal val INSERTED_TEXT: Map<String, String> =
+    mapOf(
+        Keyboards.URL_INSERT_DOT_COM_CUSTOM_ID to ".com",
+        Keyboards.INSERT_AM_CUSTOM_ID to "AM",
+        Keyboards.INSERT_PM_CUSTOM_ID to "PM",
+    )
+
+/** composing 用原文送出，不替使用者選候選（owner 2026-12-25 裁決）；和 [KeyAction.Character] 不同。 */
+internal class InsertTextProcessor(private val decoder: ZhuyinDecoder) : InputProcessor {
+    override fun process(event: InputEvent, state: InputState): ProcessResult {
+        val id = (event.keyAction() as? KeyAction.Custom)?.id
+        val text = INSERTED_TEXT[id] ?: return ProcessResult.Unhandled
+        if (state.composing.isNotEmpty()) decoder.reset()
+        return ProcessResult.TextCommit(rawText(state.composing) + text, InputState.EMPTY)
+    }
+}
+
 /**
  * 鏈尾。對 [KeyAction] 窮舉（不寫 `else`），新增變體時這個**實際會執行**的 processor 編譯失敗，強迫決定歸屬。
  *
- * TODO(owner 裁決)：`SymbolToggle`／`LanguageToggle` 的目的地鍵盤（`language_toggle` 目前沒有通用英數鍵盤可去）、`Custom` 的
- *   id 契約（`switch_to_zhuyin`／`switch_back`／`url_insert_dot_com` 見
- *   `docs/HANDOVER-W1-fixloop-20260811.md` §7； `insert_am`／`insert_pm` 見 `:keyboards` 的
- *   `datetime_standard.json`）。裁決前本包不定義任何目的地，一律回 `Unhandled` 交給上層。
+ * `SymbolToggle`／`LanguageToggle` 與其餘的 `Custom`（切頁或未知的 id）要換鍵盤，chain 做不到，一律回 `Unhandled` 交給
+ * service。
  */
 internal class DirectInputProcessor(
     private val decoder: ZhuyinDecoder,
@@ -224,7 +250,7 @@ internal class DirectInputProcessor(
                 KeyAction.Space -> " " // composing 非空的 Space 已由 CandidateSelectionProcessor 吃掉
                 KeyAction.SymbolToggle,
                 KeyAction.LanguageToggle,
-                is KeyAction.Custom -> return ProcessResult.Unhandled // 交給上層，見 KDoc TODO
+                is KeyAction.Custom -> return ProcessResult.Unhandled // 交給 service，見 KDoc
                 is KeyAction.Zhuyin,
                 KeyAction.Backspace,
                 KeyAction.Enter,
