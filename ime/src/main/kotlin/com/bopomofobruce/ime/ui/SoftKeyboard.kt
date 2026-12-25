@@ -24,7 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -32,7 +34,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,6 +46,7 @@ import com.bopomofobruce.common.KeyAction
 import com.bopomofobruce.common.KeyData
 import com.bopomofobruce.common.KeyboardDef
 import com.bopomofobruce.common.KeyboardTheme
+import com.bopomofobruce.keyboards.emoji.EmojiKeyboards
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -85,6 +90,7 @@ internal fun SoftKeyboard(
                         Key(
                             data,
                             isShifted,
+                            EmojiKeyboards.isTabOf(data, keyboard.id),
                             theme,
                             textScale,
                             onKey,
@@ -115,13 +121,22 @@ internal fun sideGaps(rows: List<List<KeyData>>): List<Float> {
 internal fun shownLabel(key: KeyData, isShifted: Boolean): String =
     if (isShifted && key.action is KeyAction.Character) key.label.uppercase() else key.label
 
-/** 超過這麼多個字的鍵面（長的顏文字）要縮小，才不會被切掉。 */
-private const val FULL_SIZE_LABEL_LENGTH = 9
+/** 寬 [contentWidth] 的字要縮到幾倍，才放得進 [availableWidth]；放得下就不縮。 */
+internal fun fitScale(contentWidth: Int, availableWidth: Int): Float =
+    if (contentWidth <= availableWidth) 1f else availableWidth.toFloat() / contentWidth
 
-/** 鍵面的字要縮到多小；emoji 由好幾個 code unit 組成，但不佔那麼寬，所以不算進長度。 */
-internal fun labelScale(label: String): Float {
-    val length = label.count { !it.isSurrogate() }
-    return if (length <= FULL_SIZE_LABEL_LENGTH) 1f else FULL_SIZE_LABEL_LENGTH.toFloat() / length
+/** 字太寬時等比縮小到放得下。依實際量到的寬度，不看字數：窄螢幕、系統字級調大時，三個字也可能放不下。 */
+private fun Modifier.shrinkToFitWidth(): Modifier = layout { measurable, constraints ->
+    // 不限寬度量：限了寬度，放不下的字會換到第二行，然後整個不見。
+    val content = measurable.measure(Constraints())
+    val scale = fitScale(content.width, constraints.maxWidth)
+    layout((content.width * scale).toInt(), (content.height * scale).toInt()) {
+        content.placeWithLayer(0, 0) {
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(0f, 0f)
+        }
+    }
 }
 
 /** 給螢幕閱讀器念的名字；圖形符號念出來沒有意義。 */
@@ -130,7 +145,7 @@ internal fun spokenLabel(key: KeyData, isShifted: Boolean): String =
         KeyAction.Backspace -> "退格"
         KeyAction.Enter -> "Enter"
         KeyAction.Shift -> if (isShifted) "大寫，已開啟" else "大寫"
-        else -> shownLabel(key, isShifted)
+        else -> EmojiKeyboards.tabName(key) ?: shownLabel(key, isShifted)
     }
 
 /** 長按時送出的鍵；處理鏈只看 `action`，所以要包成新的 [KeyData]。 */
@@ -141,6 +156,7 @@ internal fun longPressed(key: KeyData): KeyData? =
 private fun Key(
     data: KeyData,
     isShifted: Boolean,
+    isCurrentTab: Boolean,
     theme: KeyboardTheme,
     textScale: Float,
     onKey: (KeyData) -> Unit,
@@ -151,7 +167,7 @@ private fun Key(
     val currentOnRepeat by rememberUpdatedState(onRepeat)
     val lifecycle = LocalView.current.findViewTreeLifecycleOwner()?.lifecycle
     var isPressed by remember { mutableStateOf(false) }
-    val isAccented = isPressed || (isShifted && data.action == KeyAction.Shift)
+    val isAccented = isPressed || isCurrentTab || (isShifted && data.action == KeyAction.Shift)
     val longPress = longPressed(data)
     val spoken = spokenLabel(data, isShifted)
     val textColor = theme.colors.keyText.toColor()
@@ -203,6 +219,7 @@ private fun Key(
             .clearAndSetSemantics {
                 role = Role.Button
                 contentDescription = spoken
+                if (isCurrentTab) selected = true
                 onClick {
                     currentOnKey(data)
                     true
@@ -218,7 +235,8 @@ private fun Key(
     ) {
         BasicText(
             shownLabel(data, isShifted),
-            style = TextStyle(textColor, (LABEL_SP * textScale * labelScale(data.label)).sp),
+            Modifier.padding(horizontal = 1.dp).shrinkToFitWidth(),
+            style = TextStyle(textColor, (LABEL_SP * textScale).sp),
             maxLines = 1,
         )
         if (longPress != null) {

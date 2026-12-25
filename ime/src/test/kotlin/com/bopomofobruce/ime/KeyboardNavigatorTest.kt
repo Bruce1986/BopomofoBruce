@@ -118,6 +118,14 @@ class KeyboardNavigatorTest {
             ),
             seen,
         )
+        // 在 emoji 上面再疊一頁時，不可以還說自己是 emoji 頁；回來時還是剛才那一頁。
+        val covered = KeyboardNavigator()
+        val shown =
+            listOf(food, SymbolToggle, back).map {
+                covered.handle(it)
+                covered.emoji?.id
+            }
+        assertEquals(listOf("emoji-food-1", null, "emoji-food-1"), shown)
         assertFalse(navigator.handle(Custom("show_keyboard:nowhere")))
         assertEquals(ENGLISH, navigator.current)
     }

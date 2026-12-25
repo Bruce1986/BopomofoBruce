@@ -39,6 +39,20 @@ class EmojiKeyboardsTest {
     }
 
     @Test
+    fun `every page marks exactly the tab of its own category`() {
+        fun marked(id: String) =
+            EmojiKeyboards.byId(id)!!
+                .rows
+                .flatten()
+                .filter { EmojiKeyboards.isTabOf(it, id) }
+                .map { EmojiKeyboards.tabName(it) }
+        for (page in allPages) assertEquals(1, marked(page.id).size, page.id)
+        assertEquals(listOf("食物分類"), marked("emoji-food-1"))
+        assertEquals(listOf("食物分類"), marked("emoji-food-2"))
+        assertEquals(listOf("不悅分類"), marked("kaomoji-angry"))
+    }
+
+    @Test
     fun `content keys show exactly what they insert`() {
         for (key in allPages.flatMap { it.rows.flatten() }) {
             EmojiActions.insertedText(key.action)?.let { assertEquals(it, key.label) }

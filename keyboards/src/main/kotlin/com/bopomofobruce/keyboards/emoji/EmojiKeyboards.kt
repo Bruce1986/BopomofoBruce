@@ -38,6 +38,26 @@ object EmojiKeyboards {
     /** 查 [EmojiActions.targetKeyboardId] 給的 id；不認得時回 null。 */
     fun byId(id: String): KeyboardDef? = pagesById[id]
 
+    /** 分類頁籤給螢幕閱讀器念的名稱；不是頁籤時回 null。頁籤的圖案和會上屏的 emoji 長得一樣，不能照著念。 */
+    fun tabName(key: KeyData): String? =
+        emojiTab(key)?.let { "${it.spokenName}分類" } ?: kaomojiTab(key)?.let { "${it.tabLabel}分類" }
+
+    /** [key] 是不是 [keyboardId] 那一頁所屬分類的頁籤。 */
+    fun isTabOf(key: KeyData, keyboardId: String): Boolean =
+        emojiTab(key)?.let { keyboardId.startsWith("emoji-${it.id}-") }
+            ?: kaomojiTab(key)?.let { keyboardId == kaomojiPageId(it) }
+            ?: false
+
+    private fun emojiTab(key: KeyData): EmojiCategory? =
+        EmojiCategory.entries.find {
+            it.tabEmoji == key.label && key.action == EmojiActions.showKeyboard(emojiPageId(it, 0))
+        }
+
+    private fun kaomojiTab(key: KeyData): KaomojiCategory? =
+        KaomojiCategory.entries.find {
+            it.tabLabel == key.label && key.action == EmojiActions.showKeyboard(kaomojiPageId(it))
+        }
+
     private fun emojiPageId(category: EmojiCategory, page: Int) = "emoji-${category.id}-${page + 1}"
 
     private fun kaomojiPageId(category: KaomojiCategory) = "kaomoji-${category.id}"

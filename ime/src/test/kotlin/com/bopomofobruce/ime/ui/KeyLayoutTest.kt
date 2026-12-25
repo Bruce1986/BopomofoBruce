@@ -5,6 +5,7 @@ import com.bopomofobruce.common.KeyData
 import com.bopomofobruce.common.KeyboardDimens
 import com.bopomofobruce.common.LongPressData
 import com.bopomofobruce.keyboards.Keyboards
+import com.bopomofobruce.keyboards.emoji.EmojiKeyboards
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -53,13 +54,19 @@ class KeyLayoutTest {
     }
 
     @Test
-    fun `only long text is shrunk, not emoji made of many code units`() {
-        for (label in listOf("ㄅ", "空白", "👨‍👩‍👧‍👦", "☀️", "(*^▽^*)")) assertEquals(
-            1f,
-            labelScale(label),
-            label,
-        )
-        assertEquals(9f / 12, labelScale("(╯°□°)╯︵ ┻━┻"))
+    fun `text is shrunk only when it is wider than the key`() {
+        assertEquals(1f, fitScale(contentWidth = 60, availableWidth = 60))
+        assertEquals(0.5f, fitScale(contentWidth = 60, availableWidth = 30))
+    }
+
+    @Test
+    fun `a screen reader can tell apart keys that do different things on the same emoji page`() {
+        for (page in EmojiKeyboards.emojiPages + EmojiKeyboards.kaomojiPages) {
+            val byName = page.rows.flatten().groupBy { spokenLabel(it, isShifted = false) }
+            for ((name, keys) in byName) {
+                assertEquals(1, keys.map { it.action }.distinct().size, "${page.id}: $name")
+            }
+        }
     }
 
     @Test

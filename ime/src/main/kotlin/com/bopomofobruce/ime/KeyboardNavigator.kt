@@ -59,6 +59,7 @@ class KeyboardNavigator(type: ImeInputType = ImeInputType.TEXT, isAsciiOnly: Boo
 
     /** 正在看的 emoji 或顏文字頁；不在 [KeyboardPage.EMOJI] 時是 null。 */
     var emoji: KeyboardDef? = null
+        get() = field.takeIf { current == KeyboardPage.EMOJI }
         private set
 
     /** 處理切頁鍵。不是切頁鍵（或不認得的 `Custom` id）時回 false、不做事。 */
@@ -88,7 +89,6 @@ class KeyboardNavigator(type: ImeInputType = ImeInputType.TEXT, isAsciiOnly: Boo
     }
 
     private fun switchTo(page: KeyboardPage) {
-        emoji = null
         pages.clear()
         pages.addLast(page)
     }
@@ -96,6 +96,5 @@ class KeyboardNavigator(type: ImeInputType = ImeInputType.TEXT, isAsciiOnly: Boo
     /** 只剩一層時不動：沒有來源可回。 */
     private fun goBack() {
         if (pages.size > 1) pages.removeLast()
-        if (current != KeyboardPage.EMOJI) emoji = null
     }
 }
