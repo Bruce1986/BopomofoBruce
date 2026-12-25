@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bopomofobruce.common.KeyAction
@@ -47,14 +48,18 @@ private const val REPEAT_INTERVAL_MS = 50L
 
 // 圓角與字級暫時寫死；W2 前置 §3 裁決放進 KeyboardTheme，等 #9 合併後改讀主題。
 private val KEY_SHAPE = RoundedCornerShape(6.dp)
-private val LABEL_SIZE = 20.sp
-private val HINT_SIZE = 11.sp
+private const val LABEL_SP = 20f
+private const val HINT_SP = 11f
+
+/** 字級是 [LABEL_SP] 時，按鍵至少要這麼高才不會切到字；更矮就等比縮小。 */
+private const val FULL_LABEL_KEY_HEIGHT_DP = 40f
 
 @Composable
 internal fun SoftKeyboard(
     keyboard: KeyboardDef,
     isShifted: Boolean,
     theme: KeyboardTheme,
+    keyHeight: Dp,
     onKey: (KeyData) -> Unit,
 ) {
     Column(
@@ -62,9 +67,10 @@ internal fun SoftKeyboard(
         Arrangement.spacedBy(theme.dimens.rowGapDp.dp),
     ) {
         val gaps = sideGaps(keyboard.rows)
+        val textScale = (keyHeight.value / FULL_LABEL_KEY_HEIGHT_DP).coerceAtMost(1f)
         keyboard.rows.forEachIndexed { rowIndex, row ->
             Row(
-                Modifier.fillMaxWidth().height(theme.dimens.keyHeightDp.dp),
+                Modifier.fillMaxWidth().height(keyHeight),
                 Arrangement.spacedBy(theme.dimens.keyGapDp.dp),
             ) {
                 val gap = gaps[rowIndex]
@@ -72,7 +78,7 @@ internal fun SoftKeyboard(
                 row.forEachIndexed { index, data ->
                     // 換頁後同一個位置是別的鍵，按住的狀態不可以留下來。
                     key(keyboard.id, index) {
-                        Key(data, isShifted, theme, onKey, Modifier.weight(data.weight))
+                        Key(data, isShifted, theme, textScale, onKey, Modifier.weight(data.weight))
                     }
                 }
                 if (gap > 0f) Spacer(Modifier.weight(gap))
@@ -115,6 +121,7 @@ private fun Key(
     data: KeyData,
     isShifted: Boolean,
     theme: KeyboardTheme,
+    textScale: Float,
     onKey: (KeyData) -> Unit,
     modifier: Modifier,
 ) {
@@ -186,7 +193,7 @@ private fun Key(
     ) {
         BasicText(
             shownLabel(data, isShifted),
-            style = TextStyle(textColor, LABEL_SIZE),
+            style = TextStyle(textColor, (LABEL_SP * textScale).sp),
             maxLines = 1,
         )
         if (longPress != null) {
@@ -194,7 +201,7 @@ private fun Key(
             BasicText(
                 longPress.label,
                 Modifier.align(Alignment.TopEnd).padding(horizontal = 3.dp),
-                style = TextStyle(textColor.copy(alpha = 0.7f), HINT_SIZE),
+                style = TextStyle(textColor.copy(alpha = 0.7f), (HINT_SP * textScale).sp),
                 maxLines = 1,
             )
         }

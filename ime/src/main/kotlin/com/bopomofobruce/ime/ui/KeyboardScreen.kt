@@ -9,8 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
 import com.bopomofobruce.common.Candidate
 import com.bopomofobruce.common.KeyData
+import com.bopomofobruce.common.KeyboardDimens
 import com.bopomofobruce.common.KeyboardTheme
 import com.bopomofobruce.ime.ImeUiState
 import com.bopomofobruce.ime.KeyboardPage
@@ -24,7 +26,9 @@ fun KeyboardScreen(
     onCandidate: (Int, Candidate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val keyboard = state.page.layout(isLandscape)
     Column(
         modifier
             .fillMaxWidth()
@@ -40,8 +44,20 @@ fun KeyboardScreen(
             theme = theme,
             onCandidate = onCandidate,
         )
-        SoftKeyboard(state.page.layout(isLandscape), state.isShifted, theme, onKey)
+        val keyHeight = keyHeightDp(theme.dimens, keyboard.rowCount, configuration.screenHeightDp)
+        SoftKeyboard(keyboard, state.isShifted, theme, keyHeight.dp, onKey)
     }
+}
+
+/** 整個輸入法最多佔螢幕高度的比例；再高就看不到正在打字的欄位。 */
+private const val MAX_SCREEN_FRACTION = 0.6f
+
+/** 主題要的鍵高；橫向放不下時縮小，讓鍵盤加候選列不超過 [MAX_SCREEN_FRACTION]。 */
+internal fun keyHeightDp(dimens: KeyboardDimens, rowCount: Int, screenHeightDp: Int): Float {
+    // SoftKeyboard 上下各留一個 keyGap，列與列之間是 rowGap。
+    val gaps = dimens.rowGapDp * (rowCount - 1) + dimens.keyGapDp * 2
+    val available = screenHeightDp * MAX_SCREEN_FRACTION - dimens.candidateRowHeightDp - gaps
+    return minOf(dimens.keyHeightDp, available / rowCount).coerceAtLeast(0f)
 }
 
 /** 主題的顏色是 ARGB 的 UInt（見 `KeyboardColors`）。 */
