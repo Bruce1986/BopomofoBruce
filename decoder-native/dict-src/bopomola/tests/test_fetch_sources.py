@@ -200,8 +200,13 @@ class FetchTest(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()), \
                 contextlib.redirect_stderr(io.StringIO()):
             self.site.faults = {1: (500, {})}
-            self.assertEqual(1, fetch_sources.main())
-            self.assertEqual(0, fetch_sources.main())
+            for arguments, status in ((["--help"], 0), (["--dry-run"], 2), (["x"], 2)):
+                with self.subTest(arguments), self.assertRaises(SystemExit) as stopped:
+                    fetch_sources.main(arguments)
+                self.assertEqual(status, stopped.exception.code)
+            self.assertEqual([], self.site.requests)
+            self.assertEqual(1, fetch_sources.main([]))
+            self.assertEqual(0, fetch_sources.main([]))
         self.assertTrue(all(path.startswith("/c1/") for path in self.site.requests))
 
     def test_the_cache_is_shared_by_all_worktrees(self):

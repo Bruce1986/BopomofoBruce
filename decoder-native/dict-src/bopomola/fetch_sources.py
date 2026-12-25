@@ -8,6 +8,7 @@
 用法：python3 fetch_sources.py
 """
 
+import argparse
 import datetime
 import email.utils
 import fcntl
@@ -207,7 +208,9 @@ class Fetcher:
         partial.replace(target)
 
 
-def main():
+def main(arguments=None):
+    # 先解析參數：--help 或打錯的參數都不可以開始下載。
+    argparse.ArgumentParser(description="下載善解釘選版本的來源檔到使用者快取（不收任何參數）").parse_args(arguments)
     fetcher = Fetcher(cache_root())
     try:
         count = fetcher.run()
