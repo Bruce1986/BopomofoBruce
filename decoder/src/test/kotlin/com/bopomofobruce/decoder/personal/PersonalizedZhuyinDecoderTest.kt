@@ -253,6 +253,12 @@ class PersonalizedZhuyinDecoderTest {
     }
 
     @Test
+    fun `a primary candidate that does not say how long it is counts as the whole buffer`() {
+        dictionary.record(ZhuyinReading.parse("ㄋㄧˇ")!!, "妳")
+        assertEquals(listOf("好", "郝", "妳"), textsFor("ㄋㄧˇㄏㄠˇ"))
+    }
+
+    @Test
     fun `readings too long to have been stored are not looked up`() {
         decoder.input("ㄧˊ".repeat(13))
         assertEquals((11 downTo 1).toList(), dictionary.lookups.map { it.syllableCount })
