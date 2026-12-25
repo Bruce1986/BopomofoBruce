@@ -42,6 +42,18 @@ class ParseTest(unittest.TestCase):
         with tempfile.NamedTemporaryFile() as file, self.assertRaises(EvaluationError):
             ev.check_sha256(file.name, ev.TSI_CSV_SHA256)
 
+    def test_frequencies_keep_the_highest_of_a_repeated_entry(self):
+        content = "# 詞,詞頻,讀音\n天天,3,ㄊㄧㄢ ㄊㄧㄢ\n天天,9,ㄊㄧㄢ ㄊㄧㄢ\n天天,5,ㄊㄧㄢ ㄊㄧㄢ\n添,2,ㄊㄧㄢ\n"
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "tsi.csv"
+            path.write_text(content, encoding="utf-8")
+            with self.assertRaises(EvaluationError):
+                ev.load_frequencies(path)
+            digest = hashlib.sha256(content.encode()).hexdigest()
+            with mock.patch.object(ev, "TSI_CSV_SHA256", digest):
+                self.assertEqual({("天天", "ㄊㄧㄢ ㄊㄧㄢ"): 9, ("添", "ㄊㄧㄢ"): 2},
+                                 ev.load_frequencies(path))
+
     def test_dictionary_hashes_match_the_download_script(self):
         script = (MODULE.parents[1] / "scripts/fetch_chewing_data.sh").read_text(encoding="utf-8")
         for name, variable in (("word.dat", "WORD"), ("tsi.dat", "TSI")):
@@ -107,6 +119,13 @@ class CollisionTest(unittest.TestCase):
         word = Sentence("務己耕", "ㄨˋ ㄐㄧˇ ㄍㄥ")
         self.assertEqual("interfering", self.classify(word, Conversion("物幾耕", (1, 2, 3))))
 
+    def test_longer_words_are_judged_by_the_baseline_segments_only(self):
+        # 四個音節：兩段的詞頻都剛好在門檻上，算干擾。
+        word = Sentence("抬北車棧", "ㄊㄞˊ ㄅㄟˇ ㄔㄜ ㄓㄢˋ")
+        self.assertEqual("interfering", self.classify(word, Conversion("台北車站", (2, 4))))
+        # 讀音拆得成兩個常用詞，但基準沒有這樣分段；拆讀音的規則只用在三個音節。
+        self.assertEqual("accepted", self.classify(word, Conversion("抬杯車站", (1, 2, 4))))
+
     def test_no_output_is_accepted(self):
         self.assertEqual("accepted", self.classify(Sentence("某某", "ㄇㄡˇ ㄇㄡˇ"), Conversion("", ())))
 
@@ -162,8 +181,11 @@ if "extra.dat" in dictionaries.split(","):
     extra = (pathlib.Path(directory) / "extra.dat").read_text(encoding="utf-8")
     table.update(line.split("=") for line in extra.splitlines() if "=" in line)
 fault = os.environ.get("FAKE_FAULT")
+if fault == "exit":
+    sys.exit(1)
 previous = ""
-for line in sys.stdin:
+lines = sys.stdin.readlines()
+for line in lines[1:] if fault == "short" else lines:
     text = table.get(line.strip(), "")
     if fault == "leak" and mode == "shared":
         text, previous = previous + text, text
@@ -245,13 +267,18 @@ class EvaluateTest(unittest.TestCase):
         self.assertEqual(2, status, text)
         with self.assertRaises(SystemExit):
             self.run_main("--extra-dict", str(path))
+        status, text = self.run_main("--extra-dict", str(path), "--probe", "")
+        self.assertEqual(2, status, text)
+        self.assertIn("評測作廢：--probe:1 不是三欄", text)
 
     def test_broken_inputs_void_the_evaluation(self):
         for fault, message in (("leak", "句序對照"), ("fresh", "新建 context 對照"),
-                               ("garbage", "引擎輸出讀不懂")):
-            status, text = self.run_main(fault=fault)
-            self.assertEqual(2, status, text)
-            self.assertIn("評測作廢：" + message, text)
+                               ("garbage", "引擎輸出讀不懂"), ("short", "送出 3 句，只收到 2 句"),
+                               ("exit", "Command")):
+            with self.subTest(fault=fault):
+                status, text = self.run_main(fault=fault)
+                self.assertEqual(2, status, text)
+                self.assertIn("評測作廢：" + message, text)
         for name in ("data/word.dat", "data/tsi.dat",
                      f"cache/{ev.fetch_sources.COMMIT}/eval/dev/user-typing.txt"):
             with self.subTest(name=name):
