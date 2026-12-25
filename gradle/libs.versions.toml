@@ -1,6 +1,8 @@
 [versions]
 # Build tools
 agp = "8.7.3"
+# :app、:decoder、:decoder-native 共用
+ndk = "27.2.12479018"
 kotlin = "2.0.21"
 ksp = "2.0.21-1.0.27"
 ktfmt = "0.20.1"
