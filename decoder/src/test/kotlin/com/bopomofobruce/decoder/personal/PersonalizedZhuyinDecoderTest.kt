@@ -13,7 +13,8 @@ class PersonalizedZhuyinDecoderTest {
     private val primary = RecordingDecoder()
     private val dictionary = InMemoryDictionary()
     private val errors = mutableListOf<Exception>()
-    private val decoder = PersonalizedZhuyinDecoder(primary, dictionary, errors::add)
+    private var mayLearn = true
+    private val decoder = PersonalizedZhuyinDecoder(primary, dictionary, { mayLearn }, errors::add)
 
     private fun textsFor(buffer: String) = decoder.input(buffer).map { it.text }
 
@@ -40,6 +41,29 @@ class PersonalizedZhuyinDecoderTest {
         repeat(5) { choose("ㄊㄚ", "她") }
         choose("ㄊㄚ", "它")
         assertEquals(listOf("它", "她", "他"), textsFor("ㄊㄚ"))
+    }
+
+    @Test
+    fun `nothing is learned where learning is not allowed`() {
+        choose("ㄊㄚ", "她")
+        mayLearn = false
+        choose("ㄊㄚ", "它")
+        assertEquals(listOf("她", "他", "它"), textsFor("ㄊㄚ")) // 學過的照樣列出來
+        assertEquals(listOf("她", "它"), primary.committed.map { it.text })
+        mayLearn = true
+        choose("ㄊㄚ", "它")
+        assertEquals(listOf("它", "她", "他"), textsFor("ㄊㄚ"))
+    }
+
+    @Test
+    fun `pieces chosen where learning is not allowed never join a learned word`() {
+        for (isFirstAllowed in listOf(true, false)) {
+            mayLearn = isFirstAllowed
+            choose(NO_NEWS, "沒")
+            mayLearn = !isFirstAllowed
+            choose("ㄒㄧㄣ ㄨㄣˊ", "新聞")
+            assertEquals(emptyList<String>(), dictionary.find(ZhuyinReading.parse(NO_NEWS)!!))
+        }
     }
 
     @Test
@@ -134,7 +158,8 @@ class PersonalizedZhuyinDecoderTest {
     @Test
     fun `a failing dictionary is reported and typing goes on`() {
         val broken = IllegalStateException("disk full")
-        val failing = PersonalizedZhuyinDecoder(primary, ThrowingDictionary(broken), errors::add)
+        val failing =
+            PersonalizedZhuyinDecoder(primary, ThrowingDictionary(broken), { true }, errors::add)
         val result = failing.input("ㄊㄚ")
         assertEquals(listOf("他", "她", "它"), result.map { it.text })
         failing.commit(result[1])
@@ -279,7 +304,8 @@ class PersonalizedZhuyinDecoderTest {
     @Test
     fun `a broken dictionary is reported once per lookup, however long the buffer is`() {
         val broken = IllegalStateException("corrupt")
-        val failing = PersonalizedZhuyinDecoder(primary, ThrowingDictionary(broken), errors::add)
+        val failing =
+            PersonalizedZhuyinDecoder(primary, ThrowingDictionary(broken), { true }, errors::add)
         assertEquals("眉心聞", failing.input(NO_NEWS).first().text)
         assertEquals(listOf<Exception>(broken), errors)
     }

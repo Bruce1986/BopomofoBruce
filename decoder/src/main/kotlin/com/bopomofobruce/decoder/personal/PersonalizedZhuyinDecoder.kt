@@ -21,14 +21,15 @@ import com.bopomofobruce.common.ZhuyinDecoder
  *
  * [onDictionaryError]：字典讀寫失敗（例如磁碟滿）時呼叫，然後當作沒有個人字典繼續。不往外拋，因為 `:ime` 是先 [commit] 再上屏，拋出去使用者就打不了字。
  *
- * 學習時會寫進磁碟，目前沒有「這一欄不要學習」的開關。`:ime` 接上之前要補：密碼欄位與帶 `IME_FLAG_NO_PERSONALIZED_LEARNING`
- * 的欄位（例如瀏覽器無痕模式）不可以留下紀錄。
+ * [mayLearn]：目前的輸入欄位可不可以留下紀錄，每次 [commit] 都會問；`:ime` 用 `EditorInfo.allowsPersonalizedLearning()`
+ * 回答。回 false 時什麼都不寫（連已學過的詞也不更新次數），但學過的詞照樣列在候選裡。刻意不給預設值：忘了接會編譯不過，而不是默默把密碼存進磁碟。
  *
  * 執行緒規則同 [ZhuyinDecoder]。不負責關閉 [primary]。
  */
 class PersonalizedZhuyinDecoder(
     private val primary: ZhuyinDecoder,
     private val dictionary: PersonalDictionary,
+    private val mayLearn: () -> Boolean,
     private val onDictionaryError: (Exception) -> Unit,
 ) : ZhuyinDecoder {
 
@@ -93,7 +94,7 @@ class PersonalizedZhuyinDecoder(
     /**
      * 轉告 [primary] 並學習。文字不在最近一次 [input] 回傳的候選裡時不做事；文字相同就當作選了最近那一次的同字候選，所以呼叫端不要交回舊清單的候選。
      *
-     * 只轉告、不學習的情況：buffer 解析不出讀音；候選的字數和它用掉的音節數不同；超過 [MAX_LEARNED_SYLLABLES] 個音節。
+     * 只轉告、不學習的情況：buffer 解析不出讀音；候選的字數和它用掉的音節數不同；超過 [MAX_LEARNED_SYLLABLES] 個音節；[mayLearn] 回 false。
      */
     override fun commit(candidate: Candidate) {
         val offer = lastOffers[candidate.text] ?: return
@@ -101,6 +102,8 @@ class PersonalizedZhuyinDecoder(
         // 選了一段之後還沒查過剩下的注音，就又選一次：上一次沒有上屏成功，不是接著選。
         val soFar = chosenSoFar?.takeIf { it.lastBuffer != null }
         chosenSoFar = null
+        // 分段選到一半也不留：否則換到可以學習的欄位後，會把這裡選過的字一起存下來。
+        if (!mayLearn()) return
 
         val reading = lastReading ?: return
         val text = candidate.text
