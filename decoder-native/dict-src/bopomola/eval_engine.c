@@ -13,7 +13,10 @@
  * Reads one reading per line (syllables separated by spaces, first tone
  * unmarked) and prints one line each: "<sentence>\t<end of segment>,...".
  * A reading that has an unmapped character, or a syllable libchewing drops,
- * prints an empty sentence. `app` prints no segments.
+ * prints an empty sentence. So does a reading of more than MAX_CHI_SYMBOL_LEN
+ * syllables, where `app` shows only the first MAX_CHI_SYMBOL_LEN characters
+ * (bpmf_input() stops sending keys once the buffer is full).
+ * `app` prints no segments.
  *
  * The wrapper is included rather than linked so that the key table and the
  * space handling are the app's own.

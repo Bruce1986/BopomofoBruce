@@ -2,8 +2,8 @@
 """下載善解（BopoMola）釘選版本的來源檔到使用者快取。只在開發者手動重建時跑。
 
 規則見 docs/IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md §2：依序下載；任何一個
-非 200 或雜湊不符就停，不重試；429／403 寫冷卻檔，冷卻期間一個請求都不送。沒有
-跳過冷卻的參數。原檔不進版控（含 CC BY-ND 的列與使用者回報的句子）。
+非 200 或雜湊不符就停，不重試；429／403 寫冷卻檔，冷卻期間一個請求都不送。期滿後
+只送一個試探，試探收到非 200、網路錯誤或雜湊不符都把冷卻加倍。沒有跳過冷卻的參數。原檔不進版控（含 CC BY-ND 的列與使用者回報的句子）。
 
 用法：python3 fetch_sources.py
 """
@@ -15,6 +15,7 @@ import fcntl
 import hashlib
 import http.client
 import json
+import math
 import os
 import pathlib
 import sys
@@ -63,7 +64,10 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def cache_root():
-    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    # 相對路徑不採用：快取會跟著目前目錄走，換個目錄執行就看不到冷卻檔。
+    base = os.environ.get("XDG_CACHE_HOME", "")
+    if not os.path.isabs(base):
+        base = os.path.join(os.path.expanduser("~"), ".cache")
     return pathlib.Path(base) / "bopomofobruce" / "bopomola"
 
 
@@ -108,16 +112,21 @@ class Fetcher:
             except BlockingIOError:
                 raise FetchStopped("另一個取檔程序正在執行") from None
             previous = self._read_cooldown()
+            # 紀錄檔打不開就一個請求都不送（OSError 往上丟）：送了卻記不下來，等於沒算到。
+            with open(self.log_path, "a", encoding="utf-8"):
+                pass
             # 拿到鎖才算數：等鎖之前看到的清單，可能已被剛結束的另一個程序補齊。
             missing = self.missing()
             for index, path in enumerate(missing):
                 if index > 0:
                     self.sleep(REQUEST_INTERVAL_SECONDS)
                 # 冷卻期滿後的第一個請求是試探，成功才解除冷卻、繼續後面的。
-                self._fetch(path, previous)
+                log_error = self._fetch(path, previous)
                 if previous is not None:
                     self.cooldown_path.unlink()
                     previous = None
+                if log_error is not None:
+                    raise log_error
             return len(missing)
 
     def _target(self, path):
@@ -130,10 +139,14 @@ class Fetcher:
         try:
             data = json.loads(self.cooldown_path.read_text(encoding="utf-8"))
             written, until = float(data["written_at"]), float(data["until"])
-        except (ValueError, KeyError, TypeError) as error:
+            # NaN 與任何時刻比較都是假，會被當成期滿；無限大或太大的值印不成日期。
+            if not (math.isfinite(written) and math.isfinite(until)):
+                raise ValueError("不是有限的數字")
+            until_text = _format_time(until)
+        except (ValueError, KeyError, TypeError, OverflowError, OSError) as error:
             raise FetchStopped(f"冷卻檔讀不懂，請人工檢查：{self.cooldown_path}") from error
         if self.now() < until:
-            raise FetchStopped(f"冷卻到 {_format_time(until)}，不送請求（{self.cooldown_path}）")
+            raise FetchStopped(f"冷卻到 {until_text}，不送請求（{self.cooldown_path}）")
         return max(until - written, MIN_COOLDOWN_SECONDS)
 
     def _write_cooldown(self, url, reason, seconds):
@@ -160,17 +173,27 @@ class Fetcher:
             seconds = int(value)
         except ValueError:
             try:
-                seconds = email.utils.parsedate_to_datetime(value).timestamp() - self.now()
+                moment = email.utils.parsedate_to_datetime(value)
+                if moment.tzinfo is None:
+                    # HTTP 日期一律是 UTC；沒帶時區的寫法不可以當成本機時間。
+                    moment = moment.replace(tzinfo=datetime.timezone.utc)
+                seconds = moment.timestamp() - self.now()
             except (TypeError, ValueError, OverflowError):
                 return None
         return min(max(seconds, MIN_COOLDOWN_SECONDS), MAX_COOLDOWN_SECONDS)
 
     def _stop(self, url, reason, previous, blocked=False, headers=None):
+        seconds = None
         if previous is not None:
-            seconds = max(2 * previous, self._retry_after(headers) or 0)
-            self._write_cooldown(url, reason, min(seconds, MAX_COOLDOWN_SECONDS))
+            seconds = min(max(2 * previous, self._retry_after(headers) or 0), MAX_COOLDOWN_SECONDS)
         elif blocked:
-            self._write_cooldown(url, reason, self._retry_after(headers) or DEFAULT_COOLDOWN_SECONDS)
+            seconds = self._retry_after(headers) or DEFAULT_COOLDOWN_SECONDS
+        if seconds is not None:
+            try:
+                self._write_cooldown(url, reason, seconds)
+            except OSError as error:
+                raise FetchStopped(f"{reason}：{url}；冷卻檔寫不出來（{error}），"
+                                   f"排除後請自行等到 {_format_time(self.now() + seconds)} 再重跑") from error
         raise FetchStopped(f"{reason}：{url}")
 
     def _log(self, url, outcome):
@@ -185,27 +208,44 @@ class Fetcher:
         request = urllib.request.Request(url, headers={"User-Agent": "Python-urllib"})
         outcome = "中斷"
         headers = None
+        reason = None
         try:
-            with self.opener.open(request, timeout=TIMEOUT_SECONDS) as response:
-                outcome = str(response.status)
-                if response.status == 200:
-                    with open(partial, "wb") as stream:
-                        for block in iter(lambda: response.read(1 << 20), b""):
-                            stream.write(block)
-        except urllib.error.HTTPError as error:
-            outcome, headers = str(error.code), error.headers
-            error.close()
-        except (OSError, http.client.HTTPException) as error:
-            outcome = f"網路錯誤 {type(error).__name__}"
-        finally:
-            self._log(url, outcome)
-        if outcome != "200":
+            try:
+                with self.opener.open(request, timeout=TIMEOUT_SECONDS) as response:
+                    outcome = str(response.status)
+                    if response.status == 200:
+                        with open(partial, "wb") as stream:
+                            for block in iter(lambda: response.read(1 << 20), b""):
+                                stream.write(block)
+            except urllib.error.HTTPError as error:
+                outcome, headers = str(error.code), error.headers
+                error.close()
+            except (OSError, http.client.HTTPException, ValueError) as error:
+                # ValueError：轉址的 Location 格式壞掉時 urllib 丟的。
+                outcome = f"網路錯誤 {type(error).__name__}"
             blocked = outcome in map(str, BLOCKED_STATUSES)
-            self._stop(url, f"HTTP {outcome}" if outcome.isdigit() else outcome, previous,
-                       blocked, headers)
-        if sha256_of(partial) != self.sources[path]:
-            self._stop(url, "SHA-256 不符", previous)
+            if outcome != "200":
+                reason = f"HTTP {outcome}" if outcome.isdigit() else outcome
+            elif sha256_of(partial) != self.sources[path]:
+                reason = "SHA-256 不符"
+                outcome = "200 SHA-256 不符"
+        except BaseException:
+            # 被打斷（例如 Ctrl-C）時請求多半已經送出，一樣要留下一行。
+            self._log(url, "中斷" if outcome == "中斷" else f"{outcome} 中斷")
+            raise
+        log_error = None
+        try:
+            self._log(url, outcome)
+        except OSError as error:
+            log_error = error
+        # 紀錄寫不進去也要先留下冷卻檔，否則下一次執行會照樣送請求。
+        if reason is not None:
+            if log_error is not None:
+                reason += f"（這個請求沒記到紀錄檔：{log_error}）"
+            self._stop(url, reason, previous, blocked, headers)
         partial.replace(target)
+        # 檔案已經到手；紀錄寫入的錯誤交給 run()，等它解除冷卻後再往上丟。
+        return log_error
 
 
 def main(arguments=None):
@@ -216,6 +256,10 @@ def main(arguments=None):
         count = fetcher.run()
     except FetchStopped as error:
         print(f"停止：{error}", file=sys.stderr)
+        return 1
+    except OSError as error:
+        # 快取目錄、紀錄檔或冷卻檔寫不進去：不留 traceback，也不當成下載成功。
+        print(f"停止：本機檔案錯誤（{error}）", file=sys.stderr)
         return 1
     print(f"來源檔齊全：{fetcher.root / fetcher.commit}（這次送出 {count} 個請求）")
     return 0

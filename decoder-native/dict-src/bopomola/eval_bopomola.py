@@ -292,9 +292,12 @@ def main(argv=None):
         parser.error("--extra-dict 與 --probe 要一起給")
     cache = fetch_sources.cache_root() / fetch_sources.COMMIT
     try:
-        probe = arguments.probe and parse_sentences([f"|{arguments.probe}"], "--probe")[0]
+        # 用 is None 判斷：空字串（例如沒設值的 shell 變數）要當成格式不對，不是沒給。
+        probe = (None if arguments.probe is None
+                 else parse_sentences([f"|{arguments.probe}"], "--probe")[0])
         passed = evaluate(arguments.engine, arguments.data_dir, cache, arguments.extra_dict, probe)
-    except (EvaluationError, OSError, subprocess.SubprocessError) as error:
+    # UnicodeError：終端機編碼印不出中文，或讀音不是合法文字；沒接住會以 1 結束，和門檻不通過混在一起。
+    except (EvaluationError, OSError, subprocess.SubprocessError, UnicodeError) as error:
         print(f"評測作廢：{error}", file=sys.stderr)
         return 2
     return 0 if passed else 1
