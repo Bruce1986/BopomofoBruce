@@ -190,7 +190,11 @@ class InputController(
         _state.value =
             if (current == null) {
                 // 留著原本那一頁：鍵盤收起的動畫還在播，不要先跳成別頁。
-                _state.value.copy(input = InputState.EMPTY, isShifted = false)
+                _state.value.copy(
+                    input = InputState.EMPTY,
+                    isShifted = false,
+                    isZhuyinUnavailable = isZhuyinUnavailable,
+                )
             } else {
                 ImeUiState(
                     current.navigator.current,

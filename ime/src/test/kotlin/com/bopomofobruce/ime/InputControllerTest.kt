@@ -192,6 +192,14 @@ class InputControllerTest {
     }
 
     @Test
+    fun `a reconnection in a field where nothing has gone out yet drops the composing`() {
+        controller.start()
+        controller.type("ㄇㄟˊ")
+        controller.start(isRestart = true)
+        assertEquals(InputState.EMPTY, state.input)
+    }
+
+    @Test
     fun `what was typed where learning is not allowed is never learned elsewhere`() {
         val hidden = text.copy(mayLearn = false)
         controller.start(hidden)
@@ -365,6 +373,13 @@ class InputControllerTest {
             assertEquals(listOf<Throwable>(cause), errors)
             assertEquals(1, loads)
         }
+    }
+
+    @Test
+    fun `a decoder that fails to load while no field is active is still reported as unavailable`() {
+        val broken = controllerWith { throw IllegalStateException("no data") }
+        broken.finishInput()
+        assertTrue(broken.state.value.isZhuyinUnavailable)
     }
 
     @Test

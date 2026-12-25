@@ -47,6 +47,13 @@ class QwertyStandardContentTest {
     }
 
     @Test
+    fun `holding the top letter row types the extra symbols in landscape`() {
+        val letterRow = Keyboards.qwertyStandardLandscape.rows[1]
+        val held = letterRow.mapNotNull { (it.longPress?.action as? KeyAction.Character)?.char }
+        assertEquals("~^+[]{}<>|", held.joinToString(""))
+    }
+
+    @Test
     fun `no character is offered twice`() {
         for (keyboard in both) {
             val all = shortChars(keyboard) + longChars(keyboard)
