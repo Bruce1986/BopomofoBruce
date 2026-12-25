@@ -53,6 +53,12 @@ class KeyLayoutTest {
     }
 
     @Test
+    fun `text is shrunk only when it does not fit`() {
+        assertEquals(1f, fitScale(content = 60, available = 60))
+        assertEquals(0.5f, fitScale(content = 60, available = 30))
+    }
+
+    @Test
     fun `labels follow shift`() {
         assertEquals("A", shownLabel(a, isShifted = true))
         assertEquals("a", shownLabel(a, isShifted = false))
