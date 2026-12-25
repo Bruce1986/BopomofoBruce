@@ -76,6 +76,10 @@ class FetchTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = pathlib.Path(temporary.name) / "cache"
         self.time = START
+        # 本機設了 http_proxy 時，連假伺服器的請求不可以被送去代理。
+        proxy = mock.patch.dict(os.environ, no_proxy="127.0.0.1", NO_PROXY="127.0.0.1")
+        proxy.start()
+        self.addCleanup(proxy.stop)
 
     def fetcher(self, commit="c1"):
         return Fetcher(self.root, commit, SOURCES, self.site.url, lambda: self.time, lambda _: None)
@@ -167,7 +171,9 @@ class FetchTest(unittest.TestCase):
 
     def test_an_unreadable_cooldown_file_sends_nothing(self):
         self.root.mkdir(parents=True)
-        for content in ("{", "[]", "{}", '{"written_at": 1}', '{"written_at": null, "until": 2}'):
+        for content in ("{", "[]", "{}", '{"written_at": 1}', '{"written_at": null, "until": 2}',
+                        '{"written_at": 0, "until": NaN}', '{"written_at": NaN, "until": 0}',
+                        '{"written_at": 0, "until": Infinity}', '{"written_at": 0, "until": 1e30}'):
             with self.subTest(content=content):
                 (self.root / "cooldown.json").write_text(content, encoding="utf-8")
                 self.assert_stops(0)
@@ -292,6 +298,21 @@ class FetchTest(unittest.TestCase):
         first = self.fetcher()
         first.sleep = lambda _: self.assert_stops(0)
         self.assertEqual(4, first.run())
+
+    def test_files_another_process_just_fetched_are_not_fetched_again(self):
+        first = self.fetcher()
+        missing = first.missing
+        calls = []
+
+        def missing_then_someone_else_finishes():
+            result = missing()
+            if not calls:
+                calls.append(1)
+                self.assertEqual(4, self.fetcher().run())
+            return result
+        first.missing = missing_then_someone_else_finishes
+        self.assertEqual(0, first.run())
+        self.assertEqual(4, len(self.site.requests))
 
     def test_requests_are_spaced_out(self):
         waits = []

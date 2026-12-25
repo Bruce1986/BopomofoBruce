@@ -176,7 +176,8 @@ class ControlTest(unittest.TestCase):
 FAKE_ENGINE = """#!{python}
 import os, pathlib, sys
 directory, dictionaries, mode = sys.argv[1:]
-table = {{"a b": "甲乙", "c d": "丙丁", "e f": "錯字"}}
+# 「n w」是測試用的探針讀音：字典沒載入時，真的引擎會輸出別的詞，不是空字串。
+table = {{"a b": "甲乙", "c d": "丙丁", "e f": "錯字", "n w": "舊詞"}}
 if "extra.dat" in dictionaries.split(","):
     extra = (pathlib.Path(directory) / "extra.dat").read_text(encoding="utf-8")
     table.update(line.split("=") for line in extra.splitlines() if "=" in line)
@@ -187,7 +188,8 @@ previous = ""
 lines = sys.stdin.readlines()
 for line in lines[1:] if fault == "short" else lines:
     text = table.get(line.strip(), "")
-    if fault == "leak" and mode == "shared":
+    leaks = fault == "leak" or (fault == "leak-extra" and "extra.dat" in dictionaries.split(","))
+    if leaks and mode == "shared":
         text, previous = previous + text, text
     if fault == "garbage":
         print(text)
@@ -236,9 +238,9 @@ class EvaluateTest(unittest.TestCase):
                               *extra])
         return status, out.getvalue() + err.getvalue()
 
-    def with_dictionary(self, content):
+    def with_dictionary(self, content, fault=""):
         path = self.write("new.dat", content)
-        return self.run_main("--extra-dict", str(path), "--probe", "新詞|n w")
+        return self.run_main("--extra-dict", str(path), "--probe", "新詞|n w", fault=fault)
 
     def test_baseline_counts(self):
         status, text = self.run_main()
@@ -258,8 +260,26 @@ class EvaluateTest(unittest.TestCase):
     def test_a_dictionary_that_did_not_load_is_not_a_pass(self):
         status, text = self.with_dictionary("not a dictionary")
         self.assertEqual(2, status, text)
+        self.assertIn("得到 舊詞", text)
         self.assertIn("沒載入", text)
         self.assertNotIn("門檻 1", text)
+
+    def test_the_experiment_group_gets_the_same_controls(self):
+        status, text = self.with_dictionary("n w=新詞\n", fault="leak-extra")
+        self.assertEqual(2, status, text)
+        self.assertIn("評測作廢：句序對照", text)
+        self.assertIn("基準組答對 2 句", text)
+
+    def test_a_missing_source_file_voids_the_evaluation(self):
+        (self.root / f"cache/{ev.fetch_sources.COMMIT}/eval/dev/existing.txt").unlink()
+        status, text = self.run_main()
+        self.assertEqual(2, status, text)
+        self.assertIn("評測作廢：", text)
+
+    def test_text_that_cannot_be_encoded_voids_the_evaluation(self):
+        path = self.write("new.dat", "n w=新詞\n")
+        status, text = self.run_main("--extra-dict", str(path), "--probe", "新詞|n \udcff")
+        self.assertEqual(2, status, text)
 
     def test_the_probe_must_tell_the_groups_apart(self):
         path = self.write("new.dat", "n w=新詞\n")

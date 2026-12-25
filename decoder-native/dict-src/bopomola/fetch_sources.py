@@ -15,6 +15,7 @@ import fcntl
 import hashlib
 import http.client
 import json
+import math
 import os
 import pathlib
 import sys
@@ -138,10 +139,14 @@ class Fetcher:
         try:
             data = json.loads(self.cooldown_path.read_text(encoding="utf-8"))
             written, until = float(data["written_at"]), float(data["until"])
-        except (ValueError, KeyError, TypeError) as error:
+            # NaN 與任何時刻比較都是假，會被當成期滿；無限大或太大的值印不成日期。
+            if not (math.isfinite(written) and math.isfinite(until)):
+                raise ValueError("不是有限的數字")
+            until_text = _format_time(until)
+        except (ValueError, KeyError, TypeError, OverflowError, OSError) as error:
             raise FetchStopped(f"冷卻檔讀不懂，請人工檢查：{self.cooldown_path}") from error
         if self.now() < until:
-            raise FetchStopped(f"冷卻到 {_format_time(until)}，不送請求（{self.cooldown_path}）")
+            raise FetchStopped(f"冷卻到 {until_text}，不送請求（{self.cooldown_path}）")
         return max(until - written, MIN_COOLDOWN_SECONDS)
 
     def _write_cooldown(self, url, reason, seconds):
