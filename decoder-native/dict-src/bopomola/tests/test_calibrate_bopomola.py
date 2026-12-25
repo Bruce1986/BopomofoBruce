@@ -244,6 +244,84 @@ class FlowTest(unittest.TestCase):
             calibrate.write_interfering(bench, path)
             self.assertEqual({("乙", ("ㄧˇ",))}, build.read_interfering(path, kept))
 
+    def write_removed(self, outputs_of, kept):
+        """`outputs_of` 是 {讀音: (基準輸出, [由先到後會勝出的補充詞])}。"""
+        bench = calibrate.Bench.__new__(calibrate.Bench)
+        bench.inputs = build.Inputs(None, dict.fromkeys(kept), {}, {})
+        bench.store_list, bench.tsi_frequencies = set(), {}
+        bench.convert = lambda _, words: [Conversion(outputs_of[w.reading][0], ()) for w in words]
+        bench.frequencies = lambda calibration, _: self.assertIs(build.CALIBRATION, calibration)
+
+        def run(_):
+            texts = []
+            for word in bench.words:
+                old, winners = outputs_of[word.reading]
+                alive = [w for w in winners if (w, tuple(word.reading.split())) in bench.inputs.kept
+                         or w == "拼出來的"]
+                texts.append(alive[0] if alive else old)
+            return outputs(words=texts)
+        bench.run = run
+        with tempfile.TemporaryDirectory() as directory, \
+                contextlib.redirect_stdout(io.StringIO()):
+            path = pathlib.Path(directory, "removed.tsv")
+            calibrate.write_removed(bench, path)
+            return build.read_lines(path)
+
+    def test_words_that_change_a_correct_result_are_removed(self):
+        kept = [("台南紡織", ("ㄅ",)), ("臺南紡織", ("ㄅ",)), ("臺中車站", ("ㄆ",)), ("八方雲集", ("ㄇ",)),
+                ("台大", ("ㄈ",)), ("臺大", ("ㄈ",)), ("抬大", ("ㄈ",))]
+        self.assertEqual(["臺南紡織\tㄅ", "臺中車站\tㄆ", "抬大\tㄈ", "臺大\tㄈ"], self.write_removed({
+            "ㄅ": ("台南紡織", ["臺南紡織", "台南紡織"]),  # 只移出蓋過基準的那個寫法
+            "ㄆ": ("台中車站", ["臺中車站"]),
+            "ㄇ": ("八方云集", ["八方雲集"]),  # 基準本來就打不對，不移出
+            "ㄈ": ("台大", ["臺大", "抬大", "台大"]),  # 移出一個，換下一個勝出
+        }, kept))
+
+    def test_a_change_no_single_word_explains_stops(self):
+        with self.assertRaisesRegex(EvaluationError, "拼出來的"):
+            self.write_removed({"ㄅ": ("台大", ["拼出來的"])}, [("臺大", ("ㄅ",))])
+
+    def run_gates(self, *, sha="same", correct=1, broken=(), changed=(), size=1_000_000):
+        with tempfile.TemporaryDirectory() as directory, \
+                contextlib.redirect_stdout(io.StringIO()) as printed:
+            here, work = pathlib.Path(directory, "here"), pathlib.Path(directory, "work")
+            here.mkdir()
+            work.mkdir()
+            (here / "bopomola.dat").write_bytes(b"x" * size)
+            sha256 = calibrate.fetch_sources.sha256_of(here / "bopomola.dat")
+            (here / "manifest.json").write_text(
+                f'{{"dat_sha256": "{sha256 if sha == "same" else sha}"}}', encoding="utf-8")
+            (here / "removed.tsv").write_text("乙\tㄧˇ\n", encoding="utf-8")
+            stores = {Sentence("甲", "ㄐㄧㄚˇ"), Sentence("乙", "ㄧˇ"), Sentence("丙", "ㄅㄧㄥˇ")}
+
+            def convert(name, sentences):
+                if name == "final.dat":
+                    self.assertTrue((work / name).is_file())
+                good = {"甲", "乙"} if correct == 2 else {"甲"} if correct else set()
+                return [Conversion(s.text if s.text in good and name else "錯", ()) for s in sentences]
+            bench = SimpleNamespace(
+                work=work, sentences=[], words=[], store_list=stores, convert=convert,
+                inputs=SimpleNamespace(kept={("甲", ("ㄐㄧㄚˇ",)): []}),
+                check_context=lambda *_: 0, broken=lambda _: list(broken),
+                classify=lambda _: evaluation.Collisions([], list(changed), [], []))
+            with mock.patch.multiple(build, HERE=here, REMOVED=here / "removed.tsv"), \
+                    mock.patch.object(calibrate, "report_details"):
+                return calibrate.run_gates(bench, set()), printed.getvalue()
+
+    def test_every_gate_can_fail(self):
+        is_passed, text = self.run_gates()
+        self.assertTrue(is_passed)
+        # 移出的店名（乙）仍算在分母，收詞範圍外的（丙）不算。
+        self.assertIn("店名 1/2（基準組 0）", text)
+        for name, options in {"門檻 0：": {"sha": "other"}, "門檻 0": {"correct": 0},
+                              "門檻 1": {"broken": ["x"]}, "門檻 2": {"changed": ["x"]},
+                              "門檻 3": {"size": 1_000_001}}.items():
+            with self.subTest(name):
+                is_passed, text = self.run_gates(**options)
+                self.assertFalse(is_passed)
+                self.assertEqual(1, text.count("不通過"))
+                self.assertIn(f"不通過  {name}", text)
+
     def test_the_grid_tries_every_valid_point_of_one_pack_at_a_time(self):
         scores = {pack: {-3.0, -4.0} for pack in calibrate.START} | {"slang": {-3.0, -9.0, -9.2}}
         tried, reported = [], {}

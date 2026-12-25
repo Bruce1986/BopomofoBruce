@@ -111,6 +111,13 @@ class SelectTest(unittest.TestCase):
                 self.assertEqual([word] if is_kept else [], kept)
                 self.assertEqual({} if is_kept else {"碰撞過濾（2 音節）": 1}, dropped)
 
+    def test_removed_words(self):
+        kept = {("甲", ("ㄐㄧㄚˇ",)): ["x"], ("甲", ("ㄐㄧㄚˋ",)): ["y"]}
+        self.assertEqual(({("甲", ("ㄐㄧㄚˋ",)): ["y"]}, {"其他": 3, "門檻 2 移出": 1}),
+                         build.remove(kept, {"其他": 3, "門檻 2 移出": 0}, {("甲", ("ㄐㄧㄚˇ",))}))
+        with self.assertRaises(BuildError):
+            build.remove(kept, {}, {("甲", ("ㄐㄧㄚˇ",)), ("乙", ("ㄧˇ",))})
+
     def test_rules_that_drop_nothing_are_reported_too(self):
         _, dropped = build.select({NAMES: []}, set(), TSI)
         self.assertEqual({0}, set(dropped.values()))
@@ -261,6 +268,15 @@ class CommittedFilesTest(unittest.TestCase):
                  for word, reading in build.read_interfering(build.INTERFERING, kept)]
         self.assertGreater(len(words), 100)
         self.assertEqual({1}, {rows[word] for word in words})
+
+    def test_removed_words_are_not_in_the_dictionary(self):
+        self.assertEqual(self.manifest["removed_sha256"], fetch_sources.sha256_of(build.REMOVED))
+        removed = build.parse_keys(build.read_lines(build.REMOVED), "removed.tsv")
+        self.assertEqual(self.manifest["dropped"]["門檻 2 移出"], len(removed))
+        entries = {(word, tuple(reading.split()))
+                   for word, reading, *_ in self.manifest["entries"]}
+        self.assertEqual(set(), removed & entries)
+        self.assertIn(("臺中車站", ("ㄊㄞˊ", "ㄓㄨㄥ", "ㄔㄜ", "ㄓㄢˋ")), removed)
 
     def test_offensive_words_were_dropped(self):
         self.assertGreater(self.manifest["dropped"]["迷因標為 offensive"], 0)
