@@ -6,6 +6,7 @@ import com.bopomofobruce.common.KeyAction.Custom
 import com.bopomofobruce.common.KeyAction.LanguageToggle
 import com.bopomofobruce.common.KeyAction.SymbolToggle
 import com.bopomofobruce.ime.KeyboardPage.DATE_TIME
+import com.bopomofobruce.ime.KeyboardPage.EMOJI
 import com.bopomofobruce.ime.KeyboardPage.ENGLISH
 import com.bopomofobruce.ime.KeyboardPage.NUMBER
 import com.bopomofobruce.ime.KeyboardPage.PASSWORD
@@ -91,6 +92,45 @@ class KeyboardNavigatorTest {
     }
 
     @Test
+    fun `emoji pages are one level above the symbol page`() {
+        val toEmoji = Custom("switch_to_emoji")
+        val food = Custom("show_keyboard:emoji-food-1")
+        val laugh = Custom("show_keyboard:kaomoji-laugh")
+        assertEquals(
+            listOf(PASSWORD, SYMBOL, EMOJI, EMOJI, EMOJI, SYMBOL, PASSWORD),
+            walk(ImeInputType.PASSWORD, SymbolToggle, toEmoji, food, laugh, back, back),
+        )
+        val navigator = KeyboardNavigator()
+        val seen =
+            listOf(SymbolToggle, toEmoji, food, laugh, back, toEmoji, LanguageToggle).map {
+                navigator.handle(it)
+                navigator.emoji?.id
+            }
+        assertEquals(
+            listOf(
+                null,
+                "emoji-smileys-1",
+                "emoji-food-1",
+                "kaomoji-laugh",
+                null,
+                "emoji-smileys-1",
+                null,
+            ),
+            seen,
+        )
+        // 在 emoji 上面再疊一頁時，不可以還說自己是 emoji 頁；回來時還是剛才那一頁。
+        val covered = KeyboardNavigator()
+        val shown =
+            listOf(food, SymbolToggle, back).map {
+                covered.handle(it)
+                covered.emoji?.id
+            }
+        assertEquals(listOf("emoji-food-1", null, "emoji-food-1"), shown)
+        assertFalse(navigator.handle(Custom("show_keyboard:nowhere")))
+        assertEquals(ENGLISH, navigator.current)
+    }
+
+    @Test
     fun `other keys are not handled`() {
         val navigator = KeyboardNavigator()
         for (action in listOf(KeyAction.Enter, KeyAction.Shift, Custom("unknown"))) {
@@ -111,6 +151,7 @@ class KeyboardNavigatorTest {
                 KeyboardPage.NUMBER to ("numeric-standard" to "numeric-standard"),
                 KeyboardPage.PHONE to ("phone-dialpad" to "phone-dialpad"),
                 KeyboardPage.DATE_TIME to ("datetime-standard" to "datetime-standard"),
+                KeyboardPage.EMOJI to ("emoji-smileys-1" to "emoji-smileys-1"),
             )
         val shown = KeyboardPage.entries.associateWith { it.layout(false).id to it.layout(true).id }
         assertEquals(expected, shown)
@@ -122,7 +163,10 @@ class KeyboardNavigatorTest {
             KeyboardNavigator().handle(Custom(id))
         )
         val shown = KeyboardPage.entries.flatMap { listOf(it.layout(false), it.layout(true)) }
-        assertEquals(Keyboards.all.map { it.id }.toSet(), shown.map { it.id }.toSet())
+        assertEquals(
+            Keyboards.all.map { it.id }.toSet() + "emoji-smileys-1",
+            shown.map { it.id }.toSet(),
+        )
         for (page in KeyboardPage.entries) {
             val (portrait, landscape) = listOf(page.layout(false).id, page.layout(true).id)
             assertFalse("landscape" in portrait, portrait)

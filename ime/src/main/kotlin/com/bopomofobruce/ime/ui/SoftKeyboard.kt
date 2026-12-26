@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -45,6 +46,7 @@ import com.bopomofobruce.common.KeyAction
 import com.bopomofobruce.common.KeyData
 import com.bopomofobruce.common.KeyboardDef
 import com.bopomofobruce.common.KeyboardTheme
+import com.bopomofobruce.keyboards.emoji.EmojiKeyboards
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -88,6 +90,7 @@ internal fun SoftKeyboard(
                         Key(
                             data,
                             isShifted,
+                            EmojiKeyboards.isTabOf(data, keyboard.id),
                             theme,
                             textScale,
                             onKey,
@@ -146,7 +149,7 @@ internal fun spokenLabel(key: KeyData, isShifted: Boolean): String =
         KeyAction.Backspace -> "退格"
         KeyAction.Enter -> "Enter"
         KeyAction.Shift -> if (isShifted) "大寫，已開啟" else "大寫"
-        else -> shownLabel(key, isShifted)
+        else -> EmojiKeyboards.tabName(key) ?: shownLabel(key, isShifted)
     }
 
 /** 長按時送出的鍵；處理鏈只看 `action`，所以要包成新的 [KeyData]。 */
@@ -157,6 +160,7 @@ internal fun longPressed(key: KeyData): KeyData? =
 private fun Key(
     data: KeyData,
     isShifted: Boolean,
+    isCurrentTab: Boolean,
     theme: KeyboardTheme,
     textScale: Float,
     onKey: (KeyData) -> Unit,
@@ -167,7 +171,7 @@ private fun Key(
     val currentOnRepeat by rememberUpdatedState(onRepeat)
     val lifecycle = LocalView.current.findViewTreeLifecycleOwner()?.lifecycle
     var isPressed by remember { mutableStateOf(false) }
-    val isAccented = isPressed || (isShifted && data.action == KeyAction.Shift)
+    val isAccented = isPressed || isCurrentTab || (isShifted && data.action == KeyAction.Shift)
     val longPress = longPressed(data)
     val spoken = spokenLabel(data, isShifted)
     val textColor = theme.colors.keyText.toColor()
@@ -219,6 +223,7 @@ private fun Key(
             .clearAndSetSemantics {
                 role = Role.Button
                 contentDescription = spoken
+                if (isCurrentTab) selected = true
                 onClick {
                     currentOnKey(data)
                     true

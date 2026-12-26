@@ -249,11 +249,19 @@
         "weight": 1.2
       },
       {
+        "label": "表情",
+        "action": {
+          "type": "custom",
+          "id": "switch_to_emoji"
+        },
+        "weight": 1.2
+      },
+      {
         "label": "空白",
         "action": {
           "type": "space"
         },
-        "weight": 4.0
+        "weight": 2.8
       },
       {
         "label": "⌫",
