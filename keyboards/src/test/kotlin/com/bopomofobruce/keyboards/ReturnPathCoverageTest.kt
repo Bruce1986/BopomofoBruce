@@ -16,13 +16,14 @@ import org.junit.jupiter.api.Test
  * didn't check the navigation graph one hop further. `password_qwerty` / `url_qwerty`'s only
  * page-switch key ("全形" -> [KeyAction.SymbolToggle] -> `symbol_standard`) landed the user on
  * `symbol_standard` with no way back: "注音" there is hardcoded to zhuyin (the wrong destination for
- * a password field) and "ABC" targets a keyboard that doesn't exist in [Keyboards.all] at all.
- * Every existing test in this module checks *content* (is the right character/label/action present)
- * — none of them would have caught "this destination is a dead end", because every individual key
- * on every individual keyboard was, in isolation, perfectly valid. M1 added a keyboard-agnostic
- * `"switch_back"` key to `symbol_standard` to close that dead end (see [Keyboards.symbolStandard]
- * KDoc); this test pins the *shape* of the fix so a future page-switch key edit can't silently
- * reopen this class of bug without either wiring a real return path or registering the gap here.
+ * a password field) and "ABC" targeted a keyboard that did not exist in [Keyboards.all] at the
+ * time. Every existing test in this module checks *content* (is the right character/label/action
+ * present) — none of them would have caught "this destination is a dead end", because every
+ * individual key on every individual keyboard was, in isolation, perfectly valid. M1 added a
+ * keyboard-agnostic `"switch_back"` key to `symbol_standard` to close that dead end (see
+ * [Keyboards.symbolStandard] KDoc); this test pins the *shape* of the fix so a future page-switch
+ * key edit can't silently reopen this class of bug without either wiring a real return path or
+ * registering the gap here.
  */
 class ReturnPathCoverageTest {
 

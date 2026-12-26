@@ -5,6 +5,7 @@
 //   Compose preview，不必啟動 emulator
 // - 純 JVM 跳過 AGP（Manifest 合併、資源處理、R/BuildConfig 生成），編譯更快
 plugins {
+    `java-library`
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
 }
@@ -15,7 +16,8 @@ java {
 }
 
 dependencies {
-    // W0-2 凍結的介面目前沒有 Flow / suspend 型別；等真正 API 出現再加 coroutines-core。
+    // BpmfDependencyProvider 的介面上有 StateFlow，所以是 api。
+    api(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit.jupiter.api)
