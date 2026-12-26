@@ -138,6 +138,8 @@ class Fetcher:
             return None
         try:
             data = json.loads(self.cooldown_path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("不是物件")
             written, until = float(data["written_at"]), float(data["until"])
             # NaN 與任何時刻比較都是假，會被當成期滿；無限大或太大的值印不成日期。
             if not (math.isfinite(written) and math.isfinite(until)):

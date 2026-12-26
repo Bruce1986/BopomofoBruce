@@ -54,6 +54,16 @@ class ParseTest(unittest.TestCase):
                 self.assertEqual({("天天", "ㄊㄧㄢ ㄊㄧㄢ"): 9, ("添", "ㄊㄧㄢ"): 2},
                                  ev.load_frequencies(path))
 
+    def test_malformed_frequency_lines_are_refused(self):
+        for line in ("", "詞,1", "詞,1,ㄘˊ,多", "詞,很多,ㄘˊ"):
+            with self.subTest(line=line), tempfile.TemporaryDirectory() as directory:
+                path = pathlib.Path(directory) / "tsi.csv"
+                path.write_text(f"# 註解\n{line}\n", encoding="utf-8")
+                digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                with mock.patch.object(ev, "TSI_CSV_SHA256", digest):
+                    with self.assertRaisesRegex(ev.EvaluationError, "tsi.csv:2 "):
+                        ev.load_frequencies(path)
+
     def test_dictionary_hashes_match_the_download_script(self):
         script = (MODULE.parents[1] / "scripts/fetch_chewing_data.sh").read_text(encoding="utf-8")
         for name, variable in (("word.dat", "WORD"), ("tsi.dat", "TSI")):
