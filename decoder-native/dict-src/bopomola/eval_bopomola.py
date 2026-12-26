@@ -118,13 +118,15 @@ class Engine:
         self.dictionaries = dictionaries
 
     def convert(self, readings, mode="shared"):
-        # libchewing 會在家目錄開使用者字典檔，給它一個空的，別碰到本機的。
+        # libchewing 會開使用者字典檔，給它一個空目錄，別碰到本機的。CHEWING_USER_PATH 優先於
+        # /Library/ChewingOSX 與家目錄，只換 HOME 擋不住前兩者。
         with tempfile.TemporaryDirectory() as home:
             result = subprocess.run(
                 [self.program, str(self.directory), ",".join(self.dictionaries), mode],
                 input="".join(reading + "\n" for reading in readings),
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8",
-                env={**os.environ, "HOME": home, "XDG_DATA_HOME": home},
+                env={**os.environ, "HOME": home, "XDG_DATA_HOME": home,
+                     "CHEWING_USER_PATH": home},
                 timeout=ENGINE_TIMEOUT_SECONDS, check=True)
         lines = result.stdout.splitlines()
         if len(lines) != len(readings):
@@ -294,8 +296,8 @@ def main(argv=None):
     arguments = parser.parse_args(argv)
     if (arguments.extra_dict is None) != (arguments.probe is None):
         parser.error("--extra-dict 與 --probe 要一起給")
-    cache = fetch_sources.cache_root() / fetch_sources.COMMIT
     try:
+        cache = fetch_sources.cache_root() / fetch_sources.COMMIT
         # 用 is None 判斷：空字串（例如沒設值的 shell 變數）要當成格式不對，不是沒給。
         probe = (None if arguments.probe is None
                  else parse_sentences([f"|{arguments.probe}"], "--probe")[0])
