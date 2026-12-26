@@ -34,16 +34,21 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_bopomofobruce_decoder_JniBpmfNative_init(JNIEnv* env, jobject thiz, jstring data_path) {
+Java_com_bopomofobruce_decoder_JniBpmfNative_init(
+    JNIEnv* env, jobject thiz, jstring data_path, jstring dictionaries) {
     (void)thiz;
-    if (data_path == NULL) {
+    if (data_path == NULL || dictionaries == NULL) {
         return 0;
     }
     const char* path = (*env)->GetStringUTFChars(env, data_path, NULL);
     if (path == NULL) {
         return 0; /* OutOfMemoryError pending：不再呼叫其他 JNI 函式。 */
     }
-    void* handle = p_init(path);
+    const char* names = (*env)->GetStringUTFChars(env, dictionaries, NULL);
+    void* handle = names != NULL ? p_init(path, names) : NULL;
+    if (names != NULL) {
+        (*env)->ReleaseStringUTFChars(env, dictionaries, names);
+    }
     (*env)->ReleaseStringUTFChars(env, data_path, path);
     return (jlong)(intptr_t)handle;
 }

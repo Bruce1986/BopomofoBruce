@@ -15,7 +15,8 @@ class ChewingZhuyinDecoderTest {
     ) : BpmfNative {
         val calls = mutableListOf<String>()
 
-        override fun init(dataPath: String) = initHandle.also { calls += "init($dataPath)" }
+        override fun init(dataPath: String, dictionaries: String) =
+            initHandle.also { calls += "init($dataPath,$dictionaries)" }
 
         override fun input(handle: Long, zhuyin: String): ByteArray {
             calls += "input($handle,$zhuyin)"
@@ -34,26 +35,31 @@ class ChewingZhuyinDecoderTest {
     @Test
     fun `init returning 0 throws and never frees`() {
         val native = FakeNative(initHandle = 0L)
-        assertThrows<IllegalStateException> { ChewingZhuyinDecoder(native, "/data") }
-        assertEquals(listOf("init(/data)"), native.calls)
+        assertThrows<IllegalStateException> {
+            ChewingZhuyinDecoder(native, "/data", listOf("a.dat", "b.dat"))
+        }
+        assertEquals(listOf("init(/data,a.dat,b.dat)"), native.calls)
     }
 
     @Test
     fun `input keeps native order with strictly descending scores in range`() {
         val native = FakeNative()
-        val result = ChewingZhuyinDecoder(native, "/data").input("ㄋㄧˇ")
+        val result = ChewingZhuyinDecoder(native, "/data", listOf("a.dat", "b.dat")).input("ㄋㄧˇ")
 
         assertEquals(listOf("你", "妳", "擬"), result.map { it.text })
         assertEquals(listOf(1f, 0.5f, 1f / 3), result.map { it.score })
         assertTrue(result.all { it.source == CandidateSource.PRIMARY && it.syllableCount == 1 })
         assertEquals("input(42,ㄋㄧˇ)", native.calls.last())
-        assertEquals(emptyList<Candidate>(), ChewingZhuyinDecoder(native, "/d").input("ㄏ"))
+        assertEquals(
+            emptyList<Candidate>(),
+            ChewingZhuyinDecoder(native, "/d", listOf("a.dat", "b.dat")).input("ㄏ"),
+        )
     }
 
     @Test
     fun `syllableCount is the number of characters, not of UTF-16 units`() {
         val native = FakeNative(outputs = mapOf("ㄋㄧˇㄏㄠˇ" to "你好\n𠀀好\n你"))
-        val result = ChewingZhuyinDecoder(native, "/data").input("ㄋㄧˇㄏㄠˇ")
+        val result = ChewingZhuyinDecoder(native, "/data", listOf("a.dat", "b.dat")).input("ㄋㄧˇㄏㄠˇ")
         assertEquals(listOf(2, 2, 1), result.map { it.syllableCount })
     }
 
@@ -68,7 +74,7 @@ class ChewingZhuyinDecoderTest {
     @Test
     fun `empty segments are skipped but commit keeps the native index`() {
         val native = FakeNative(outputs = mapOf("ㄋㄧˇ" to "你\n\n妳"))
-        val decoder = ChewingZhuyinDecoder(native, "/data")
+        val decoder = ChewingZhuyinDecoder(native, "/data", listOf("a.dat", "b.dat"))
         val result = decoder.input("ㄋㄧˇ")
 
         assertEquals(listOf("你", "妳"), result.map { it.text })
@@ -80,7 +86,7 @@ class ChewingZhuyinDecoderTest {
     @Test
     fun `commit forwards the index of the chosen candidate`() {
         val native = FakeNative()
-        val decoder = ChewingZhuyinDecoder(native, "/data")
+        val decoder = ChewingZhuyinDecoder(native, "/data", listOf("a.dat", "b.dat"))
         decoder.commit(decoder.input("ㄋㄧˇ")[1])
         assertEquals("commit(42,1)", native.calls.last())
     }
@@ -88,7 +94,7 @@ class ChewingZhuyinDecoderTest {
     @Test
     fun `commit of a candidate not from the latest input is a no-op`() {
         val native = FakeNative()
-        val decoder = ChewingZhuyinDecoder(native, "/data")
+        val decoder = ChewingZhuyinDecoder(native, "/data", listOf("a.dat", "b.dat"))
         val stale = decoder.input("ㄋㄧˇ")[1]
         decoder.input("ㄏㄠˇ")
 
@@ -103,7 +109,7 @@ class ChewingZhuyinDecoderTest {
     @Test
     fun `reset clears native composition and forgets candidates`() {
         val native = FakeNative()
-        val decoder = ChewingZhuyinDecoder(native, "/data")
+        val decoder = ChewingZhuyinDecoder(native, "/data", listOf("a.dat", "b.dat"))
         val first = decoder.input("ㄋㄧˇ")[0]
 
         decoder.reset()
@@ -114,7 +120,7 @@ class ChewingZhuyinDecoderTest {
     @Test
     fun `close frees exactly once and later calls never reach native`() {
         val native = FakeNative()
-        val decoder = ChewingZhuyinDecoder(native, "/data")
+        val decoder = ChewingZhuyinDecoder(native, "/data", listOf("a.dat", "b.dat"))
         val first = decoder.input("ㄋㄧˇ")[0]
 
         decoder.close()
@@ -122,6 +128,6 @@ class ChewingZhuyinDecoderTest {
         assertEquals(emptyList<Candidate>(), decoder.input("ㄋㄧˇ"))
         decoder.commit(first)
         decoder.reset()
-        assertEquals(listOf("init(/data)", "input(42,ㄋㄧˇ)", "free(42)"), native.calls)
+        assertEquals(listOf("init(/data,a.dat,b.dat)", "input(42,ㄋㄧˇ)", "free(42)"), native.calls)
     }
 }

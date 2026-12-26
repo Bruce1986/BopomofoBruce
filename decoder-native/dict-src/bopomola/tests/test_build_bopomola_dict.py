@@ -1,0 +1,331 @@
+"""轉檔規則的測試（假輸入），以及進版控的產物彼此相符。不連網、不建字典。"""
+
+import json
+import pathlib
+import re
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+DIRECTORY = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(DIRECTORY))
+import build_bopomola_dict as build  # noqa: E402
+import fetch_sources  # noqa: E402
+from build_bopomola_dict import NAMES, OVERLAY, BuildError, Row  # noqa: E402
+
+MEME = "data/packs/meme-add.tsv"
+IT = "data/packs/it-add.tsv"
+TSI = build.parse_tsi([
+    "# dc:title,內建詞庫,",
+    "是,182405,ㄕˋ",
+    "我,160394,ㄨㄛˇ",
+    "顯,10,ㄒㄧㄢˇ",
+    "險勢,5,ㄒㄧㄢˇ ㄕˋ",
+    "顯示,7617,ㄒㄧㄢˇ ㄕˋ # 註解",
+    "險事,3,ㄒㄧㄢˇ ㄕˋ",
+    "斜成,0,ㄒㄧㄝˊ ㄔㄥˊ",
+    "少見,7616,ㄕㄠˇ ㄐㄧㄢˋ",
+])
+
+
+def row(word, reading, label="names", score=-4.0):
+    return Row(word, tuple(reading.split()), score, label)
+
+
+def select(rows, name=NAMES, offensive=()):
+    kept, dropped = build.select({name: rows}, set(offensive), TSI)
+    return [word for word, _ in kept], {rule: count for rule, count in dropped.items() if count}
+
+
+class ParseTest(unittest.TestCase):
+    def test_a_source_row(self):
+        self.assertEqual([Row("台灣藝大", ("ㄊㄞˊ", "ㄨㄢ", "ㄧˋ", "ㄉㄚˋ"), -4.5, "names")],
+                         build.parse_rows(["ㄊㄞˊ-ㄨㄢ-ㄧˋ-ㄉㄚˋ\t台灣藝大\t-4.5\tnames\n"], "f"))
+
+    def test_a_row_with_missing_fields_stops_the_build(self):
+        with self.assertRaises(BuildError):
+            build.parse_rows(["ㄊㄞˊ\t台\t-4.5"], "f")
+
+    def test_offensive_words(self):
+        lines = ["word\tsources\tclass\tnote", "甲\tx\toffensive\t", "乙\toffensive\tmeme\t"]
+        self.assertEqual({"甲"}, build.parse_offensive(lines))
+
+    def test_tsi(self):
+        self.assertEqual({"是", "我", "顯", "險勢", "顯示", "險事", "斜成", "少見"}, TSI.words)
+        self.assertEqual(7617, TSI.best_by_reading["ㄒㄧㄢˇ", "ㄕˋ"])
+        self.assertEqual({"ㄕˋ", "ㄨㄛˇ"}, TSI.common_syllables)
+
+
+class SelectTest(unittest.TestCase):
+    def test_only_the_allowed_labels(self):
+        rows = [row("甲乙丙", "ㄐㄧㄚˇ ㄧˇ ㄅㄧㄥˇ", label)
+                for label in ("slang", "萌典補詞", "wikt", "names")]
+        kept, dropped = build.select({OVERLAY: rows}, set(), TSI)
+        self.assertEqual([["slang"]], [[r.label for r in rows] for rows in kept.values()])
+        self.assertEqual(1, dropped["標籤不收：萌典補詞"])
+        # wikt 之外，names 也不收：標籤要對得上檔案。
+        self.assertEqual(2, dropped["標籤不收：其他"])
+
+    def test_readings_libchewing_cannot_parse(self):
+        for bad in ("", "ˊ", "a", "ㄚㄅ", "ㄅㄅ", "ㄅㄚˊˇ", "ㄪㄚ", "ㄅㄚˉ"):
+            with self.subTest(bad):
+                rows = [Row("甲乙丙", ("ㄐㄧㄚˇ", bad, "ㄅㄧㄥˇ"), -4.0, "names")]
+                self.assertEqual(([], {"讀音無法解析": 1}), select(rows))
+        good = "ㄅ ㄧ ㄚ ㄦˊ ㄓ˙ ㄐㄩㄥˇ ㄩㄢ"
+        self.assertEqual((["一二三四五六七"], {}), select([row("一二三四五六七", good)]))
+
+    def test_one_syllable_per_character(self):
+        self.assertEqual(([], {"音節數不等於字數": 1}), select([row("甲乙丙", "ㄐㄧㄚˇ ㄧˇ")]))
+
+    def test_offensive_memes(self):
+        rows = [row("甲乙丙", "ㄐㄧㄚˇ ㄧˇ ㄅㄧㄥˇ", "meme"), row("丁乙丙", "ㄉㄧㄥ ㄧˇ ㄅㄧㄥˇ", "meme")]
+        self.assertEqual((["丁乙丙"], {"迷因標為 offensive": 1}), select(rows, MEME, ["甲乙丙"]))
+
+    def test_words_libchewing_already_has_even_with_another_reading(self):
+        self.assertEqual(([], {"tsi.csv 已有的詞": 1}), select([row("斜成", "ㄒㄧㄝˊ ㄕㄥˋ")]))
+
+    def test_words_with_other_characters(self):
+        for word in ("甲A丙", "甲・丙", "甲１丙", "甲あ丙"):
+            with self.subTest(word):
+                self.assertEqual(([], {"含非漢字": 1}), select([row(word, "ㄐㄧㄚˇ ㄧˇ ㄅㄧㄥˇ")]))
+        self.assertEqual((["〇𠮷丙"], {}), select([row("〇𠮷丙", "ㄌㄧㄥˊ ㄐㄧˊ ㄅㄧㄥˇ")]))
+
+    def test_duplicates_keep_the_best_score_first(self):
+        reading = "ㄐㄧㄚˇ ㄧˇ ㄅㄧㄥˇ"
+        kept, dropped = build.select({NAMES: [row("甲乙丙", reading, "names", -5.0)],
+                                      IT: [row("甲乙丙", reading, "it", -4.0)]}, set(), TSI)
+        self.assertEqual([["it", "names"]], [[r.label for r in rows] for rows in kept.values()])
+        self.assertEqual(1, dropped["同詞同讀音重複"])
+
+    def test_two_syllable_collisions(self):
+        cases = {
+            ("顯式", "ㄒㄧㄢˇ ㄕˋ"): False,  # 讀音等於常用詞「顯示」；「顯」不是常用單字
+            ("視我", "ㄕˋ ㄨㄛˇ"): False,  # 兩個常用單字
+            ("紹見", "ㄕㄠˇ ㄐㄧㄢˋ"): True,  # 「少見」差 1 才算常用
+            ("顯我", "ㄒㄧㄢˇ ㄨㄛˇ"): True,  # 只有一個常用單字
+            ("視我視", "ㄕˋ ㄨㄛˇ ㄕˋ"): True,  # 3 音節不套用
+        }
+        for (word, reading), is_kept in cases.items():
+            with self.subTest(word):
+                kept, dropped = select([row(word, reading)])
+                self.assertEqual([word] if is_kept else [], kept)
+                self.assertEqual({} if is_kept else {"碰撞過濾（2 音節）": 1}, dropped)
+
+    def test_removed_words(self):
+        kept = {("甲", ("ㄐㄧㄚˇ",)): ["x"], ("甲", ("ㄐㄧㄚˋ",)): ["y"]}
+        self.assertEqual(({("甲", ("ㄐㄧㄚˋ",)): ["y"]}, {"其他": 3, "門檻 2 移出": 1}),
+                         build.remove(kept, {"其他": 3, "門檻 2 移出": 0}, {("甲", ("ㄐㄧㄚˇ",))}))
+        with self.assertRaises(BuildError):
+            build.remove(kept, {}, {("甲", ("ㄐㄧㄚˇ",)), ("乙", ("ㄧˇ",))})
+
+    def test_load_applies_the_removed_list(self):
+        first, second = ("甲", ("ㄐㄧㄚˇ",)), ("乙", ("ㄧˇ",))
+        kept = {first: [], second: []}
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory, "removed.tsv")
+            path.write_text(f"{build.scope_line(kept)}\n甲\tㄐㄧㄚˇ\n", encoding="utf-8")
+            with mock.patch.multiple(
+                    build, read_lines=lambda p: path.read_text().splitlines() if p == path else [],
+                    parse_tsi=mock.DEFAULT, parse_rows=mock.DEFAULT, parse_offensive=mock.DEFAULT,
+                    pack_scores=mock.DEFAULT, select=lambda *_: (kept, {"門檻 2 移出": 0})), \
+                    mock.patch.object(fetch_sources.Fetcher, "missing", return_value=[]):
+                self.assertEqual(kept, build.load(pathlib.Path("x"), None).kept)
+                self.assertEqual({second: []}, build.load(pathlib.Path("x"), path).kept)
+        self.assertEqual((build.REMOVED,), build.load.__defaults__)
+
+    def test_rules_that_drop_nothing_are_reported_too(self):
+        _, dropped = build.select({NAMES: []}, set(), TSI)
+        self.assertEqual({0}, set(dropped.values()))
+        self.assertEqual(set(build.RULES), set(dropped))
+
+
+class FrequencyTest(unittest.TestCase):
+    def test_scale(self):
+        self.assertEqual(321, build.scale(-3.0, -3.0, 321, 1))
+        self.assertEqual(32, build.scale(-4.0, -3.0, 321, 1))
+        self.assertEqual(102, build.scale(-4.0, -3.0, 321, 0.5))
+        self.assertEqual(1, build.scale(-9.0, -3.0, 321, 1))
+
+    def test_merged_levels_stop_the_build(self):
+        scores = {"names": {-3.0, -4.0, -4.000001}}  # 差 10^-6 視為同一級
+        self.assertEqual({"names": 2}, build.check_levels(scores, {"names": (321, 1)}))
+        with self.assertRaises(BuildError):
+            build.check_levels({"names": {-3.0, -8.0, -9.0}}, {"names": (321, 1)})
+
+    def test_the_anchor_is_the_best_allowed_score_of_the_whole_pack(self):
+        rows = {NAMES: [row("甲", "ㄐㄧㄚˇ", "names", -4.0), row("乙", "ㄧˇ", "store", -3.0),
+                        row("丙", "ㄅㄧㄥˇ", "school-list", -1.0)]}
+        self.assertEqual({"names": {-4.0, -3.0}}, build.pack_scores(rows))
+
+    def test_builtin_words_with_the_same_reading_win(self):
+        rows = [row("協程", "ㄒㄧㄝˊ ㄔㄥˊ"), row("紹見", "ㄕㄠˇ ㄐㄧㄢˋ"), row("甲乙", "ㄐㄧㄚˇ ㄧˇ")]
+        kept, _ = build.select({NAMES: rows}, set(), TSI)
+        result, counts = build.frequencies(kept, {"names": {-4.0}}, TSI, {"names": (9000, 1)})
+        self.assertEqual({"協程": 1, "紹見": 7616, "甲乙": 9000},
+                         {word: frequency for (word, _), frequency in result.items()})
+        self.assertEqual((2, 2), (counts["與內建詞同讀音"], counts["壓低到內建詞的詞頻"]))
+        _, counts = build.frequencies(kept, {"names": {-4.0}}, TSI, {"names": (7616, 1)})
+        self.assertEqual((2, 1), (counts["與內建詞同讀音"], counts["壓低到內建詞的詞頻"]))
+
+    def convert(self, rows, interfering=()):
+        kept, _ = build.select({NAMES: rows}, set(), TSI)
+        keys = {key for key in kept if key[0] in interfering}
+        result, counts = build.frequencies(kept, {"names": {-4.0}}, TSI, {"names": (100, 1)}, keys)
+        return ({word: frequency for (word, _), frequency in result.items()},
+                {name: count for name, count in counts.items() if count})
+
+    def test_equal_frequencies_follow_the_source_order(self):
+        reading = "ㄊㄞˊ ㄅㄟˇ ㄔㄜ ㄓㄢˋ"
+        # 臺的 UTF-8 比台大，libchewing 同詞頻時會選臺；兩種輸入順序都要對。
+        rows = [row("臺北車站", reading, score=-4.000001), row("台北車站", reading, score=-4.0),
+                row("抬北車站", reading, score=-4.000002)]
+        expected = {"台北車站": 100, "臺北車站": 99, "抬北車站": 98}
+        for ordered in (rows, rows[::-1]):
+            self.assertEqual((expected, {"同讀音排序，減 1": 2}), self.convert(ordered))
+
+    def test_different_frequencies_or_readings_are_left_alone(self):
+        rows = [row("甲乙丙", "ㄐㄧㄚˇ ㄧˇ ㄅㄧㄥˇ", score=-4.0), row("假以丙", "ㄐㄧㄚˇ ㄧˇ ㄅㄧㄥˇ", score=-5.0),
+                row("甲乙丁", "ㄐㄧㄚˇ ㄧˇ ㄉㄧㄥ", score=-4.0)]
+        self.assertEqual(({"甲乙丙": 100, "假以丙": 10, "甲乙丁": 100}, {}), self.convert(rows))
+
+    def test_interfering_words_get_one(self):
+        rows = [row("梅心聞", "ㄇㄟˊ ㄒㄧㄣ ㄨㄣˊ"), row("眉心聞", "ㄇㄟˊ ㄒㄧㄣ ㄨㄣˊ", score=-4.000001),
+                row("甲乙丁", "ㄐㄧㄚˇ ㄧˇ ㄉㄧㄥ")]
+        self.assertEqual(({"梅心聞": 1, "眉心聞": 1, "甲乙丁": 100},
+                          {"干擾常用詞串，設為 1": 2, "同讀音，已是 1 減不下去": 1}),
+                         self.convert(rows, ["梅心聞", "眉心聞"]))
+
+    def test_a_stale_interfering_list_stops_the_build(self):
+        first, second = ("甲乙", ("ㄐㄧㄚˇ", "ㄧˇ")), ("丙", ("ㄅㄧㄥˇ",))
+        kept = {first: [], second: []}
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory, "interfering.tsv")
+            path.write_text(f"{build.scope_line(kept)}\n甲乙\tㄐㄧㄚˇ ㄧˇ\n", encoding="utf-8")
+            self.assertEqual({first}, build.read_list(path, dict(reversed(kept.items()))))
+            # 多收、少收、換讀音都算變了，就算名單裡的詞還在。
+            for changed in ({**kept, ("丁", ("ㄉㄧㄥ",)): []}, {first: []},
+                            {first: [], ("丙", ("ㄅㄧㄥˋ",)): []}):
+                with self.assertRaises(BuildError):
+                    build.read_list(path, changed)
+
+    def test_a_malformed_list_stops_the_build(self):
+        self.assertEqual({("甲", ("ㄐㄧㄚˇ",))}, build.parse_keys(["甲\tㄐㄧㄚˇ"], "f"))
+        for line in ("", "甲", "甲\tㄐㄧㄚˇ\tx"):
+            with self.subTest(line), self.assertRaises(BuildError):
+                build.parse_keys(["甲\tㄐㄧㄚˇ", line], "f")
+
+    def test_a_higher_frequency_is_not_lowered_by_a_better_score(self):
+        # 不同詞包的分數不能互比：只有詞頻相同才看分數。
+        reading = "ㄑㄧㄠˊ ㄕˋ"
+        rows = {OVERLAY: [row("喬事", reading, "slang", -6.0)], IT: [row("橋式", reading, "it", -4.0)]}
+        kept, _ = build.select(rows, set(), TSI)
+        for is_ordered in (True, False):
+            result, _ = build.frequencies(kept, {"slang": {-6.0}, "it": {-4.0}}, TSI,
+                                          {"slang": (200, 1), "it": (4, 1)}, is_ordered=is_ordered)
+            self.assertEqual([200, 4], list(result.values()))
+
+    def test_the_order_can_be_left_out(self):
+        rows = [row("甲乙丙", "ㄐㄧㄚˇ ㄧˇ ㄅㄧㄥˇ"), row("假以丙", "ㄐㄧㄚˇ ㄧˇ ㄅㄧㄥˇ", score=-4.000001)]
+        kept, _ = build.select({NAMES: rows}, set(), TSI)
+        result, _ = build.frequencies(kept, {"names": {-4.0}}, TSI, {"names": (100, 1)},
+                                      is_ordered=False)
+        self.assertEqual([100, 100], list(result.values()))
+
+
+class LibchewingTest(unittest.TestCase):
+    def test_an_uninitialized_submodule_is_named(self):
+        with tempfile.TemporaryDirectory() as empty:
+            with self.assertRaisesRegex(BuildError, "submodule update --init"):
+                build.check_libchewing(pathlib.Path(empty))
+
+
+class CommittedFilesTest(unittest.TestCase):
+    """擋「改了一個檔卻沒重產另外的」；三個檔一起改錯擋不住。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.manifest = json.loads((DIRECTORY / "manifest.json").read_text(encoding="utf-8"))
+        cls.csv = (DIRECTORY / "bopomola.csv").read_text(encoding="utf-8").splitlines()
+        cls.notice = (DIRECTORY / "NOTICE").read_text(encoding="utf-8")
+
+    def test_checksums(self):
+        for name in ("csv", "dat"):
+            self.assertEqual(self.manifest[f"{name}_sha256"],
+                             fetch_sources.sha256_of(DIRECTORY / f"bopomola.{name}"))
+
+    def test_the_manifest_lists_exactly_the_csv(self):
+        rows = [line.split(",") for line in self.csv if not line.startswith("#")]
+        self.assertEqual([[word, reading] for word, _, reading in rows],
+                         [entry[:2] for entry in self.manifest["entries"]])
+        self.assertGreater(len(rows), 10_000)
+
+    def test_it_was_built_from_the_pinned_sources(self):
+        self.assertEqual(fetch_sources.COMMIT, self.manifest["bopomola_commit"])
+        for name, checksum in self.manifest["sources"].items():
+            self.assertEqual(fetch_sources.SOURCES[name], checksum)
+        self.assertEqual(build.TSI_SHA256, self.manifest["tsi_csv_sha256"])
+
+    def test_it_was_built_with_the_current_settings(self):
+        packs = {pack: (values["cap"], values["gamma"])
+                 for pack, values in self.manifest["calibration"]["packs"].items()}
+        self.assertEqual(build.CALIBRATION, packs)
+        self.assertEqual(build.CALIBRATION_VERSION, self.manifest["calibration"]["version"])
+        header = build.csv_text({}).splitlines()
+        self.assertEqual(header, self.csv[:len(header)])
+
+    def test_interfering_words_are_as_rare_as_possible(self):
+        self.assertEqual(self.manifest["interfering_sha256"],
+                         fetch_sources.sha256_of(build.INTERFERING))
+        rows = {(word, reading): int(frequency) for word, frequency, reading
+                in (line.split(",") for line in self.csv if not line.startswith("#"))}
+        kept = {(word, tuple(reading.split())) for word, reading in rows}
+        words = [(word, " ".join(reading))
+                 for word, reading in build.read_list(build.INTERFERING, kept)]
+        self.assertGreater(len(words), 100)
+        self.assertEqual({1}, {rows[word] for word in words})
+
+    def test_removed_words_are_not_in_the_dictionary(self):
+        self.assertEqual(self.manifest["removed_sha256"], fetch_sources.sha256_of(build.REMOVED))
+        removed = build.parse_keys(build.read_lines(build.REMOVED)[1:], "removed.tsv")
+        self.assertEqual(self.manifest["dropped"]["門檻 2 移出"], len(removed))
+        entries = {(word, tuple(reading.split()))
+                   for word, reading, *_ in self.manifest["entries"]}
+        self.assertEqual(set(), removed & entries)
+        # 兩者合起來就是移出前的範圍；檔頭對得上，代表名單沒有過期。
+        scope = build.scope_line(dict.fromkeys(removed | entries))
+        self.assertEqual(scope, build.read_lines(build.REMOVED)[0])
+        self.assertIn(("臺中車站", ("ㄊㄞˊ", "ㄓㄨㄥ", "ㄔㄜ", "ㄓㄢˋ")), removed)
+
+    def test_offensive_words_were_dropped(self):
+        self.assertGreater(self.manifest["dropped"]["迷因標為 offensive"], 0)
+
+    def test_no_derivatives_data_is_left_out(self):
+        self.assertGreater(self.manifest["dropped"]["標籤不收：萌典補詞"], 0)
+        labels = {label for entry in self.manifest["entries"] for label in entry[2:]}
+        self.assertEqual(set(build.PACK_OF_LABEL), labels)
+
+    def test_every_label_is_attributed(self):
+        self.assertIn("# dc:license,CC-BY-SA-4.0", self.csv)
+        self.assertIn("https://creativecommons.org/licenses/by-sa/4.0/", self.notice)
+        sections = dict(re.findall(r"^## 標籤 (.+)\n((?:(?!^#).*\n)*)", self.notice, re.M))
+        attribution = {
+            "names、creator、store": ["name-suggestion-index", "Wikipedia 貢獻者", "政府資料開放授權條款第 1 版"],
+            "slang": ["Wikipedia 與 Wiktionary 貢獻者", "PTT 鄉民百科", "迷因 Wiki 貢獻者"],
+            "it": ["Wikipedia 貢獻者", "國家教育研究院"],
+            "meme": ["迷因 Wiki 貢獻者", "PTT 鄉民百科貢獻者", "Wikipedia 貢獻者"],
+            "beauty": ["CC0，無署名義務"],
+        }
+        self.assertEqual(attribution.keys(), sections.keys())
+        for title, names in attribution.items():
+            for name in names:
+                self.assertIn(name, sections[title], title)
+        labels = {label for entry in self.manifest["entries"] for label in entry[2:]}
+        self.assertLessEqual(labels, set("、".join(sections).split("、")))
+        # BSD-3-Clause 要求附上全文。
+        self.assertIn("Copyright 2026, name-suggestion-index contributors", self.notice)
+        self.assertIn("ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.", self.notice)
+
+
+if __name__ == "__main__":
+    unittest.main()

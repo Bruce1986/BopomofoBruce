@@ -1,6 +1,73 @@
+import com.android.build.api.variant.BuildConfigField
+import groovy.json.JsonSlurper
+
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
+}
+
+// 善解補充字典（ADR-0007），由 dict-src/bopomola/build_bopomola_dict.py 產生。
+val supplementDictionary = "bopomola.dat"
+val supplementDir = layout.projectDirectory.dir("dict-src/bopomola")
+
+/**
+ * 哪些 build type 要放補充字典。只有這裡決定：打包、載入清單、快取目錄名都看它，沒列到的就是沒有。
+ *
+ * owner 2026-12-25 裁決先只放測試版。正式啟用不是在這裡加上 "release" 就好，要先滿足 ADR-0007 Decision 第 6、7 點：
+ * - 「動工前提之二」成立，或把「干擾常用詞串」整類移出字典並重跑門檻
+ * - App 授權頁有它的署名
+ * - owner 裁決要啟用
+ */
+val supplementBuildTypes = setOf("debug")
+
+// 用 providers 讀，設定快取才會追蹤這個檔：直接讀的話，重新校準後目錄名仍是舊雜湊，裝置會一直用舊字典。
+val supplementSha256: String =
+    providers.fileContents(supplementDir.file("manifest.json")).asText.get().let {
+        (JsonSlurper().parseText(it) as Map<*, *>)["dat_sha256"] as String
+    }
+
+/** 輸出到獨立目錄，不和 fetchChewingData 共用 src/main/assets/chewing/，兩個 task 的輸出才不會重疊。 */
+abstract class CopySupplementDictionary : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val dictionary: RegularFileProperty
+
+    /** CC BY-SA 要求署名跟著資料走。 */
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val notice: RegularFileProperty
+
+    @get:OutputDirectory abstract val assetsDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val dir = assetsDir.get().asFile
+        dictionary.get().asFile.copyTo(dir.resolve("chewing/${dictionary.get().asFile.name}"), true)
+        notice.get().asFile.copyTo(dir.resolve("licenses/bopomola-NOTICE.md"), true)
+    }
+}
+
+val copySupplementDictionary by
+    tasks.registering(CopySupplementDictionary::class) {
+        dictionary = supplementDir.file(supplementDictionary)
+        notice = supplementDir.file("NOTICE")
+    }
+
+androidComponents {
+    onVariants { variant ->
+        val hasSupplement = variant.buildType in supplementBuildTypes
+        if (hasSupplement) {
+            variant.sources.assets?.addGeneratedSourceDirectory(
+                copySupplementDictionary,
+                CopySupplementDictionary::assetsDir,
+            )
+        }
+        fun field(name: String, value: String) =
+            variant.buildConfigFields?.put(name, BuildConfigField("String", "\"$value\"", null))
+        val builtIn = "word.dat,tsi.dat"
+        field("CHEWING_DICTIONARIES", if (hasSupplement) "$builtIn,$supplementDictionary" else builtIn)
+        field("SUPPLEMENT_CACHE_SUFFIX", if (hasSupplement) "-${supplementSha256.take(12)}" else "")
+    }
 }
 
 android {
@@ -44,6 +111,8 @@ android {
             version = "3.22.1"
         }
     }
+
+    buildFeatures { buildConfig = true }
 
     buildTypes {
         // The TEST-ONLY JNI bridge (cmake/src/bpmf_test_jni.c) is opted into
@@ -267,9 +336,7 @@ tasks
 // line keeps it on the in-module assemble paths — a manual `./gradlew
 // assembleRelease` before signing/upload, or `assembleDebug` alone —
 // independent of how AGP wires package*Assets. That matters most for
-// release: CI runs testDebugUnitTest right after assembleDebug in the same
-// job, but never runs assembleRelease or testReleaseUnitTest, so no CI step
-// would notice if the release path lost both routes to the check.
+// release: CI packages the release assets but never runs assembleRelease.
 tasks
     .matching {
         it.name == "assembleDebug" ||

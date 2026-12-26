@@ -18,14 +18,15 @@ import java.io.Closeable
  *
  * 候選分數：libchewing 只給順序、不給分數，第 i 個（0 起算）給 `1 / (i + 1)`，保持嚴格遞減且落在 `(0, 1]`。這是排序用的名次，不是機率。
  *
- * @throws IllegalStateException `bpmf_init()` 失敗（[dataPath] 下缺 `word.dat`／`tsi.dat` 等，見 `bpmf.h`）。
+ * @throws IllegalStateException `bpmf_init()` 失敗（[dataPath] 下缺 [dictionaries] 裡的檔案等，見 `bpmf.h`）。
  */
-class ChewingZhuyinDecoder internal constructor(private val native: BpmfNative, dataPath: String) :
+class ChewingZhuyinDecoder
+internal constructor(private val native: BpmfNative, dataPath: String, dictionaries: List<String>) :
     ZhuyinDecoder, Closeable {
 
     // 不標 @Volatile：呼叫都在同一個 dispatcher 上 serialise 時，前後兩個工作之間已有可見性保證；違反契約而並行時
     // 它也擋不住 use-after-free（input 讀完 handle、進了 native 之後，close 照樣可以 free），只會讓人以為可以跨執行緒 close。
-    private var handle: Long = native.init(dataPath)
+    private var handle: Long = native.init(dataPath, dictionaries.joinToString(","))
 
     /** 最近一次 [input] 的候選，與各自在 `bpmf_input()` 結果裡的 index。 */
     private var lastCandidates: List<Pair<Candidate, Int>> = emptyList()

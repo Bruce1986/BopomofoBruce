@@ -201,7 +201,7 @@ W0 結束後，介面凍結，三個獨立技術領域可同時下手。
 - vendor libchewing 進 `decoder-native/cmake/libchewing/`（git submodule 或固定 tarball；路徑與 [ADR-0001](adr/0001-libchewing-decoder-backend.md)、`AGENTS.md` NDK 段落、`GEMINI.md` 一致）
 - CMakeLists.txt：編出 `libbpmf.so`，wrap libchewing 並輸出 C API：
   ```c
-  void*  bpmf_init(const char* data_path);
+  void*  bpmf_init(const char* data_path, const char* dictionaries);
   size_t bpmf_input(void* handle, const char* zhuyin, char** candidates_out);
   void   bpmf_commit(void* handle, size_t index);
   void   bpmf_free(void* handle);

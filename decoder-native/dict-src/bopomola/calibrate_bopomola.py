@@ -1,0 +1,523 @@
+#!/usr/bin/env python3
+"""善解補充字典的名單、對照組、詞頻格點搜尋與正式評測（計畫 §7 第 3、4 步）。只在開發機手動跑。
+
+用法（ENGINE 是 ../../scripts/build_eval_engine.sh 印出的路徑）：
+  python3 calibrate_bopomola.py removed --libchewing <checkout> --engine ENGINE --data-dir <目錄>
+  python3 calibrate_bopomola.py interfering ……
+  python3 calibrate_bopomola.py controls    ……
+  python3 calibrate_bopomola.py grid        ……
+  python3 calibrate_bopomola.py gates       ……
+`removed`、`interfering` 重寫同名的 .tsv；收詞範圍一變就要依序重跑這兩個，再跑
+build_bopomola_dict.py。`gates` 評測進版控的 bopomola.dat，沒過就以 1 結束。其他只印報告。
+`controls` 不套用移出名單（它要用那些詞來驗門檻 2）。`controls`、`gates` 的報告含回歸集的句子
+（部分來自使用者回報），不要整份加進版控。
+"""
+
+import argparse
+import collections
+import concurrent.futures
+import itertools
+import json
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import build_bopomola_dict as build
+import eval_bopomola as evaluation
+import fetch_sources
+from eval_bopomola import EvaluationError, Sentence
+
+CAPS = (100, 321, 1000, 7617)
+GAMMAS = (0.5, 1, 2)
+# 對照組與格點搜尋的起點；build.CALIBRATION 是搜尋之後選定的。
+START = {**dict.fromkeys(("names", "it", "beauty", "meme"), (321, 1)), "slang": (7617, 0.5)}
+GRID_WORKERS = 4
+MAX_FREQUENCY = 9_999_999  # libchewing 的上限
+MAX_DAT_BYTES = 1_000_000  # 門檻 3
+# 視為同一字的兩組，兩個方向（owner 裁決）。
+VARIANTS = {("台", "臺"), ("臺", "台"), ("週", "周"), ("周", "週")}
+STORES = "eval/dev/names/stores.txt"
+
+Outputs = collections.namedtuple("Outputs", "regression words sha256 size")
+Point = collections.namedtuple("Point", "pack cap gamma outputs broken stores changed")
+
+
+def sentence_of(key):
+    word, reading = key
+    return Sentence(word, " ".join(reading))
+
+
+def key_of(sentence):
+    return sentence.text, tuple(sentence.reading.split())
+
+
+def poison(sentence, replacements):
+    """把句子裡第一個找得到的字換掉，回傳假詞（整句）；都找不到回傳 None。"""
+    for old, new in replacements:
+        if old in sentence.text:
+            return sentence.text.replace(old, new, 1)
+    return None
+
+
+def unused_readings(readings, count):
+    """回傳 `count` 個不含在任何 `readings` 裡的 3 音節讀音。"""
+    haystack = "\n".join(f" {reading} " for reading in readings)
+    # 要用內建字典有的音，否則 libchewing 會丟掉整個音節，假詞永遠打不出來。
+    syllables = ("ㄌㄩㄢˊ", "ㄋㄨㄢˇ", "ㄙㄨㄥˇ", "ㄆㄧㄝˇ", "ㄍㄨㄤˇ")
+    found = [reading for reading in map(" ".join, itertools.product(syllables, repeat=3))
+             if f" {reading} " not in haystack]
+    if len(found) < count:
+        raise EvaluationError("找不到夠多沒用過的讀音")
+    return found[:count]
+
+
+def choose(points):
+    """在過門檻的格點裡選。回傳（格點, 是不是評測選出來的）；沒有格點通過回傳 None。
+
+    選受影響句數最少的；一樣時選 CAP 最低、再選 gamma 最接近 1 的。受影響句數有並列時，
+    選出來的只是預設，不能說是評測選的。
+    """
+    passing = [point for point in points if passes(point)]
+    if not passing:
+        return None
+    best = min(passing, key=lambda p: (p.changed, p.cap, abs(p.gamma - 1), p.gamma))
+    tied = sum(point.changed == best.changed for point in passing)
+    return best, len(passing) > 1 and tied == 1
+
+
+def passes(point):
+    correct, total = point.stores
+    return not point.broken and 2 * correct >= total and point.outputs.size <= MAX_DAT_BYTES
+
+
+class Bench:
+    """固定的輸入（來源檔、評測集、基準組輸出），以及「給詞頻、跑出輸出」。"""
+
+    def __init__(self, options, work, is_full=False):
+        libchewing = options.libchewing.resolve()
+        build.check_libchewing(libchewing)
+        self.work = work
+        self.program = options.engine
+        for name, expected in evaluation.DATA_SHA256.items():
+            evaluation.check_sha256(options.data_dir / name, expected)
+            shutil.copyfile(options.data_dir / name, work / name)
+        self.tool = build.build_tool(libchewing)
+        self.inputs = build.load(libchewing, None)
+        self.tsi_frequencies = evaluation.load_frequencies(libchewing / build.TSI_CSV)
+        cache = fetch_sources.cache_root() / fetch_sources.COMMIT
+        _, self.sentences = evaluation.load_regression(cache)
+        evaluation.check_sha256(cache / STORES, fetch_sources.SOURCES[STORES])
+        with open(cache / STORES, encoding="utf-8") as stream:
+            self.store_list = set(evaluation.parse_sentences(stream, STORES))
+        self.baseline_regression = self.convert(None, self.sentences)
+        self.use(self.inputs.kept)
+        # 移出前的完整範圍。門檻 2 一律用它：只看留下的詞，就看不到移出的讀音後來變成什麼。
+        self.all_words, self.all_baseline = self.words, self.baseline_words
+        if not is_full:
+            kept, _ = build.remove(self.inputs.kept, self.inputs.dropped,
+                                   build.read_list(build.REMOVED, self.inputs.kept))
+            self.use(kept)
+        self.check_context(None, Outputs(self.baseline_regression, self.baseline_words, None, 0))
+
+    def use(self, kept):
+        """換收詞範圍。"""
+        self.inputs = self.inputs._replace(kept=kept)
+        self.keys = sorted(kept, key=lambda key: key[::-1])
+        self.words = [sentence_of(key) for key in self.keys]
+        self.is_store = [word in self.store_list for word in self.words]
+        self.baseline_words = self.convert(None, self.words)
+
+    def engine(self, dictionary):
+        """`dictionary` 是 work 裡的檔名；None 是基準組。"""
+        names = [*evaluation.DATA_SHA256, *([dictionary] if dictionary else [])]
+        return evaluation.Engine(self.program, self.work, names)
+
+    def convert(self, dictionary, sentences):
+        return self.engine(dictionary).convert([sentence.reading for sentence in sentences])
+
+    def check_context(self, dictionary, outputs):
+        """句序反轉、每句新建 context，都必須和共用 context 相同。回傳抽樣的句數。"""
+        checked = 0
+        for sentences, results in ((self.sentences, outputs.regression),
+                                   (self.words, outputs.words)):
+            engine = self.engine(dictionary)
+            readings, results = [sentence.reading for sentence in sentences], list(results)
+            evaluation.check_order(engine.convert, readings, results)
+            checked += evaluation.check_fresh_context(
+                lambda sample, engine=engine: engine.convert(sample, "fresh"), readings, results)
+        return checked
+
+    def make(self, frequencies, name="extra"):
+        csv_path, dat_path = self.work / f"{name}.csv", self.work / f"{name}.dat"
+        csv_path.write_text(build.csv_text(frequencies), encoding="utf-8")
+        build.build_dat(self.tool, csv_path, dat_path, stderr=subprocess.DEVNULL)
+        return dat_path
+
+    def run(self, frequencies, name="extra"):
+        dat_path = self.make(frequencies, name)
+        return Outputs(tuple(self.convert(dat_path.name, self.sentences)),
+                       tuple(self.convert(dat_path.name, self.words)),
+                       fetch_sources.sha256_of(dat_path), dat_path.stat().st_size)
+
+    def frequencies(self, calibration, interfering, is_ordered=True):
+        return build.frequencies(self.inputs.kept, self.inputs.scores, self.inputs.tsi,
+                                 calibration, interfering, is_ordered)[0]
+
+    def route(self, word, old):
+        """門檻 2 的例外不存在時，這個詞會走哪一條分流。"""
+        def is_common(syllables):
+            return (self.inputs.tsi.best_by_reading.get(tuple(syllables), 0)
+                    >= evaluation.COMMON_FREQUENCY)
+        syllables = word.reading.split()
+        if len(syllables) == 3 and any(is_common(syllables[:cut]) and is_common(syllables[cut:])
+                                       for cut in (1, 2)):
+            return "3 音節可拆"
+        rarest = min(self.tsi_frequencies.get(segment, 0)
+                     for segment in evaluation._segments(old, word.reading))
+        return "每段都常用" if rarest >= evaluation.COMMON_FREQUENCY else "有一段不常用"
+
+    def broken(self, outputs):
+        return evaluation.regressions(self.sentences, self.baseline_regression, outputs.regression)
+
+    def changed(self, outputs):
+        return [sentence for sentence, old, new
+                in zip(self.sentences, self.baseline_regression, outputs.regression)
+                if old.text != new.text]
+
+    def stores(self, conversions):
+        """（輸出正確的店名數, 補充字典裡的店名數）。"""
+        results = [new.text == word.text for is_store, word, new
+                   in zip(self.is_store, self.words, conversions) if is_store]
+        return sum(results), len(results)
+
+    def changed_results(self, dictionary):
+        """門檻 2：基準輸出已等於某個補充詞（含已移出的），加了 `dictionary` 卻改變。"""
+        experiment = self.convert(dictionary, self.all_words)
+        changed = set(evaluation.classify_collisions(self.all_words, self.all_baseline,
+                                                     self.tsi_frequencies, experiment).changed)
+        return [(word, old, new) for word, old, new
+                in zip(self.all_words, self.all_baseline, experiment) if word in changed]
+
+    def classify(self, experiment=None):
+        return evaluation.classify_collisions(self.words, self.baseline_words,
+                                              self.tsi_frequencies, experiment)
+
+
+# --- 干擾名單 -----------------------------------------------------------------
+
+
+def write_list(path, kept, keys):
+    """寫成 build.read_list() 讀的格式。`kept` 是算名單時的收詞範圍。"""
+    lines = [build.scope_line(kept), *(f"{word}\t{' '.join(reading)}" for word, reading in keys)]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def write_interfering(bench, path):
+    words = bench.classify().interfering
+    write_list(path, bench.inputs.kept, map(key_of, words))
+    print(f"干擾常用詞串 {len(words)} 個 → {path}")
+
+
+def blame(old, new, reading, kept):
+    """`new` 裡與 `old` 不同、而且是補充詞的段：是它們改掉了基準的結果。"""
+    found, start = set(), 0
+    for text, syllables in evaluation._segments(new, reading):
+        key = text, tuple(syllables.split())
+        if key in kept and old.text[start:start + len(text)] != text:
+            found.add(key)
+        start += len(text)
+    return found
+
+
+def write_removed(bench, path):
+    """找出會改掉原本正確結果的補充詞（門檻 2），移出後再跑，直到一個都不剩。"""
+    kept, removed = bench.inputs.kept, set()
+    while True:
+        bench.use({key: rows for key, rows in kept.items() if key not in removed})
+        interfering = {key_of(word) for word in bench.classify().interfering}
+        bench.run(bench.frequencies(build.CALIBRATION, interfering), "extra")
+        changes = bench.changed_results("extra.dat")
+        if not changes:
+            break
+        for word, old, new in changes:
+            # 移出的是實驗組打出來的那個寫法；同讀音的另一個寫法留著。
+            found = blame(old, new, word.reading, bench.inputs.kept)
+            if not found:
+                raise EvaluationError(f"找不到是哪個補充詞把 {old.text} 變成 {new.text}")
+            removed |= found
+    write_list(path, kept, sorted(removed, key=lambda key: key[::-1]))
+    print(f"門檻 2 移出 {len(removed)} 個 → {path}")
+
+
+# --- 對照組（§5「驗證要能失敗」）------------------------------------------------
+
+
+def require(condition, message):
+    if not condition:
+        raise EvaluationError(f"對照失敗：{message}")
+    print(f"  通過：{message}")
+
+
+def check_poison(bench):
+    """門檻 1 必須抓到假詞，包括只差台／臺、只差週／周的。"""
+    correct = [s for s, old in zip(bench.sentences, bench.baseline_regression) if old.text == s.text]
+    kinds = {
+        "字形不同": [("的", "得"), ("在", "再"), ("我", "窩")],
+        "只差台／臺": [("台", "臺"), ("臺", "台")],
+        "只差週／周": [("週", "周"), ("周", "週")],
+    }
+    for kind, replacements in kinds.items():
+        candidates = [(s, poison(s, replacements)) for s in correct]
+        candidates = [(s, fake) for s, fake in candidates if fake][:3]
+        require(candidates, f"毒藥字典（{kind}）：找得到基準答對的句子")
+        # 11 音節以內才放得進一個詞。
+        fakes = {(fake, tuple(s.reading.split())): MAX_FREQUENCY
+                 for s, fake in candidates if len(fake) <= 11}
+        require(fakes, f"毒藥字典（{kind}）：至少一個假詞放得進字典")
+        broken = {s.text for s, _ in bench.broken(bench.run(fakes))}
+        missed = [s.text for s, fake in candidates if len(fake) <= 11 and s.text not in broken]
+        require(not missed, f"毒藥字典（{kind}）：{len(fakes)} 個假詞都讓門檻 1 變紅")
+
+
+def check_unrelated_dictionary(bench):
+    """多掛一份讀音都用不到的字典，輸出不可以改變。"""
+    readings = [s.reading for s in [*bench.sentences, *bench.words]]
+    fakes = [Sentence("甲乙丙", reading) for reading in unused_readings(readings, 20)]
+    outputs = bench.run({(s.text, tuple(s.reading.split())): MAX_FREQUENCY for s in fakes},
+                        "unrelated")
+    # 先確認真的有載入，否則「輸出不變」什麼都沒證明。
+    require([c.text for c in bench.convert("unrelated.dat", fakes)] == [s.text for s in fakes],
+            "正向對照：假詞自己打得出來")
+    require(list(outputs.regression) == bench.baseline_regression
+            and list(outputs.words) == bench.baseline_words,
+            "正向對照：加了無關的字典，輸出和基準組逐句相同")
+
+
+def variant_change(old, new):
+    """`old` 變成 `new` 只差台臺、週周時回傳方向，例如「台→臺」；否則 None。
+
+    刻意不用 comparison_key()：它是這道對照要驗的東西。
+    """
+    pairs = {(a, b) for a, b in zip(old, new) if a != b}
+    if len(old) != len(new) or not pairs or not pairs <= VARIANTS:
+        return None
+    return "→".join(min(pairs))
+
+
+def check_gate_two(bench, start, unordered, interfering):
+    """基準打得對、實驗組改掉的詞，都要進門檻 2 的清單，而且不在進版控的干擾名單。"""
+    changed = set(bench.classify(start.words).changed)
+    routes = collections.Counter()
+    for word, old, new in zip(bench.words, bench.baseline_words, start.words):
+        direction = variant_change(old.text, word.text)
+        if direction is None or old.text == new.text:
+            continue
+        if word not in changed or key_of(word) in interfering:
+            raise EvaluationError(f"對照失敗：{word.text} 沒有進門檻 2")
+        routes[direction, bench.route(word, old)] += 1
+    for direction in map("→".join, sorted(VARIANTS)):
+        require(any(found == direction for found, _ in routes), f"門檻 2 對照：有「{direction}」的例子")
+    require({route for _, route in routes} == {"有一段不常用", "每段都常用", "3 音節可拆"},
+            "門檻 2 對照：三條路徑都有例子")
+    for (direction, route), count in sorted(routes.items()):
+        print(f"    {direction}、{route}：{count}")
+    print(f"  門檻 2 清單共 {len(changed)} 個")
+
+    # 兩個字形都收的詞，在同讀音排序之前也要進清單。
+    changed = set(bench.classify(unordered.words).changed)
+    both = [word for word, old, new in zip(bench.words, bench.baseline_words, unordered.words)
+            if old.text == word.text and variant_change(old.text, new.text)]
+    require(both and changed.issuperset(both),
+            f"門檻 2 對照：排序前，兩個字形都收而被改掉的 {len(both)} 個詞都在清單裡")
+
+
+def report_coverage(bench, interfering):
+    """回歸集靜態碰得到哪些補充詞（讀音包含關係），沒碰到的詞包要寫明。"""
+    covered = collections.defaultdict(set)
+    hit = set()
+    for key in bench.keys:
+        needle = f" {' '.join(key[1])} "
+        sentences = {s.text for s in bench.sentences if needle in f" {s.reading} "}
+        if sentences:
+            hit.add(key)
+            covered[build.PACK_OF_LABEL[bench.inputs.kept[key][0].label]] |= sentences
+    for pack in START:
+        print(f"  回歸集碰得到 {pack} 的句子：{len(covered[pack])}")
+    print(f"  合計 {len(set().union(*covered.values()))} 句、{len(hit)} 個補充詞，"
+          f"其中 {len(hit & interfering)} 個在干擾名單")
+
+
+def run_controls(bench, interfering):
+    check_poison(bench)
+    check_unrelated_dictionary(bench)
+    start = bench.run(bench.frequencies(START, interfering), "start")
+    unordered = bench.run(bench.frequencies(START, interfering, is_ordered=False))
+    check_gate_two(bench, start, unordered, interfering)
+    print(f"  起始參數：新建 context 與句序對照通過（{bench.check_context('start.dat', start)} 句）")
+    # 以下只記錄，不設門檻；都不套干擾名單的下限。
+    report_coverage(bench, interfering)
+    everything = dict.fromkeys(START, (MAX_FREQUENCY, 1))
+    broken = bench.broken(bench.run(bench.frequencies(everything, frozenset())))
+    print(f"  全部詞包拉到上限：門檻 1 變錯 {len(broken)} 句")
+    for sentence, actual in broken:
+        print(f"    {sentence.text}  →  {actual}")
+    plain = bench.run(bench.frequencies(START, frozenset()))
+    for pack in START:
+        outputs = bench.run(bench.frequencies(
+            {**START, pack: (MAX_FREQUENCY, 1)}, frozenset()))
+        count = sum(a.text != b.text for a, b in zip(plain.regression, outputs.regression))
+        print(f"  只把 {pack} 拉到上限：回歸集 {count} 句輸出改變")
+    collisions = bench.classify(start.words)
+    for name in collisions._fields:
+        print(f"  分流 {name}：{len(getattr(collisions, name))}")
+    flipped = [new.text != old.text for word, old, new
+               in zip(bench.words, bench.baseline_words, start.words) if key_of(word) in interfering]
+    print(f"  干擾名單裡，詞頻 1 之下仍翻動：{sum(flipped)}/{len(flipped)}")
+
+
+# --- 格點搜尋（§4）-------------------------------------------------------------
+
+
+def run_grid(bench, interfering):
+    candidates = []
+    for pack, cap, gamma in itertools.product(START, CAPS, GAMMAS):
+        calibration = {**START, pack: (cap, gamma)}
+        try:
+            build.check_levels(bench.inputs.scores, calibration)
+        except build.BuildError:
+            continue
+        candidates.append((pack, cap, gamma, bench.frequencies(calibration, interfering)))
+    with concurrent.futures.ThreadPoolExecutor(GRID_WORKERS) as executor:
+        results = list(executor.map(
+            lambda numbered: bench.run(numbered[1][-1], f"grid{numbered[0]}"),
+            enumerate(candidates)))
+    check_hashes([(build.csv_text(candidate[-1]), outputs.sha256)
+                  for candidate, outputs in zip(candidates, results)])
+    print(f"基準組打得出的店名：{bench.stores(bench.baseline_words)}")
+    for pack in START:
+        report_pack(pack, [
+            Point(pack, cap, gamma, outputs, len(bench.broken(outputs)),
+                  bench.stores(outputs.words), len(bench.changed(outputs)))
+            for (name, cap, gamma, _), outputs in zip(candidates, results) if name == pack])
+
+
+def check_hashes(built):
+    """CSV 不同而 .dat 相同，代表詞頻沒寫進字典。"""
+    texts = {}
+    for text, sha256 in built:
+        if texts.setdefault(sha256, text) != text:
+            raise EvaluationError("詞頻不同的兩個格點建出相同的 .dat")
+
+
+def report_pack(pack, points):
+    kinds = len({point.outputs.regression for point in points})
+    print(f"{pack}：{len(points)} 個格點通過自檢，回歸集輸出有 {kinds} 種")
+    reference = points[0].outputs if points else None
+    for point in points:
+        words = sum(a.text != b.text for a, b in zip(reference.words, point.outputs.words))
+        print(f"  CAP={point.cap} gamma={point.gamma}：變錯 {point.broken}、受影響 {point.changed}、"
+              f"店名 {point.stores[0]}/{point.stores[1]}、{point.outputs.size} bytes、"
+              f"逐詞輸出與第一個格點差 {words}、{point.outputs.sha256[:12]}")
+    chosen = choose(points)
+    if chosen is None:
+        print("  沒有格點通過，要回頭檢查過濾規則")
+        return
+    point, is_measured = chosen
+    print(f"  選 CAP={point.cap} gamma={point.gamma}"
+          f"（{'評測選出' if is_measured else '受影響句數並列，只是預設'}）")
+
+
+# --- 正式評測（§5 啟用門檻）-----------------------------------------------------
+
+
+def run_gates(bench, interfering):
+    """評測進版控的 bopomola.dat。回傳四道門檻是不是都過。"""
+    dat_path = build.HERE / "bopomola.dat"
+    manifest = json.loads((build.HERE / "manifest.json").read_text(encoding="utf-8"))
+    sha256 = fetch_sources.sha256_of(dat_path)
+    shutil.copyfile(dat_path, bench.work / "final.dat")
+    outputs = Outputs(tuple(bench.convert("final.dat", bench.sentences)),
+                      tuple(bench.convert("final.dat", bench.words)),
+                      sha256, dat_path.stat().st_size)
+    print(f"{dat_path.name}  {sha256}")
+    print(f"新建 context 與句序對照通過（{bench.check_context('final.dat', outputs)} 句）")
+    # 分母含被移出的店名，移出再多也不會讓門檻變鬆。
+    stores = [word for word in bench.all_words if word in bench.store_list]
+    after, before = (bench.convert(name, stores) for name in ("final.dat", None))
+    missed = [f"{s.text}→{c.text}" for s, c in zip(stores, after) if c.text != s.text]
+    correct = len(stores) - len(missed)
+    before = sum(c.text == s.text for s, c in zip(stores, before))
+    broken = bench.broken(outputs)
+    changed = [f"{old.text}→{new.text}" for _, old, new in bench.changed_results("final.dat")]
+    gates = {
+        f"門檻 0：雜湊等於 manifest，店名 {correct}/{len(stores)}（基準組 {before}）":
+            sha256 == manifest["dat_sha256"] and 2 * correct >= len(stores) > 0,
+        f"門檻 1：變錯 {len(broken)} 句": not broken,
+        f"門檻 2：改掉原本正確結果的詞 {len(changed)} 個": not changed,
+        f"門檻 3：{outputs.size} bytes": outputs.size <= MAX_DAT_BYTES,
+    }
+    for text, is_passed in gates.items():
+        print(f"{'通過' if is_passed else '不通過'}  {text}")
+    print(f"  打不出來的店名：{'、'.join(missed)}")
+    print(f"  門檻 2 的詞：{'、'.join(changed)}")
+    report_details(bench, outputs, interfering)
+    return all(gates.values())
+
+
+def report_details(bench, outputs, interfering):
+    """只報告、不設門檻的數字。"""
+    for s, old, new in zip(bench.sentences, bench.baseline_regression, outputs.regression):
+        if old.text != s.text and old.text != new.text:
+            print(f"  基準答錯而輸出改變：{s.text}：{old.text} → {new.text}")
+    collisions = bench.classify(outputs.words)
+    print("  分流：" + "、".join(f"{name} {len(getattr(collisions, name))}"
+                              for name in collisions._fields))
+    rows = list(zip(bench.words, bench.baseline_words, outputs.words))
+    key = evaluation.comparison_key
+    gained = sum(key(old.text) != key(w.text) == key(new.text) for w, old, new in rows)
+    print(f"  覆蓋增量：{gained}（共 {len(rows)} 個）")
+    shared = [old.text != new.text for w, old, new in rows
+              if key_of(w)[1] in bench.inputs.tsi.best_by_reading]
+    print(f"  與內建詞同讀音的詞翻動：{sum(shared)}/{len(shared)}")
+    flipped = [old.text != new.text for w, old, new in rows if key_of(w) in interfering]
+    print(f"  干擾常用詞串翻動：{sum(flipped)}/{len(flipped)}")
+    by_length = collections.defaultdict(list)
+    for w, old, new in rows:
+        by_length[len(w.text)].append(old.text != new.text)
+    for length, flips in sorted(by_length.items()):
+        print(f"  {length} 音節翻動：{sum(flips)}/{len(flips)}")
+
+
+def main(arguments=None):
+    parser = argparse.ArgumentParser(description="善解補充字典的名單、對照組、格點搜尋與正式評測")
+    parser.add_argument("action", choices=("removed", "interfering", "controls", "grid", "gates"))
+    parser.add_argument("--libchewing", required=True, type=pathlib.Path)
+    parser.add_argument("--engine", required=True)
+    parser.add_argument("--data-dir", required=True, type=pathlib.Path)
+    options = parser.parse_args(arguments)
+    try:
+        with tempfile.TemporaryDirectory() as work:
+            is_full = options.action in ("removed", "controls")
+            bench = Bench(options, pathlib.Path(work), is_full)
+            if options.action == "removed":
+                write_removed(bench, build.REMOVED)
+            elif options.action == "interfering":
+                write_interfering(bench, build.INTERFERING)
+            elif options.action == "controls":
+                run_controls(bench, {key_of(word) for word in bench.classify().interfering})
+            else:
+                interfering = build.read_list(build.INTERFERING, bench.inputs.kept)
+                if options.action == "grid":
+                    run_grid(bench, interfering)
+                elif not run_gates(bench, interfering):
+                    return 1
+    except (EvaluationError, build.BuildError, OSError, subprocess.SubprocessError) as error:
+        print(f"停止：{error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -93,7 +93,7 @@ jobs:
       - name: Verify packaged libbpmf.so ABIs
         run: |
           python3 - <<'EOF'
-          import glob, hashlib, re, struct, sys, zipfile
+          import glob, hashlib, json, re, struct, sys, zipfile
 
           # ELF e_machine values (ELF spec): 0x28 = ARM (32-bit), 0xB7 = AArch64.
           MACHINES = {0x28: "ARM", 0xB7: "AArch64"}
@@ -157,8 +157,35 @@ jobs:
                   if got_sha != pinned.group(1):
                       print(f"::error::{entry} sha256 {got_sha} != pinned {pinned.group(1)}")
                       failed = True
+              # 善解補充字典只在 debug APK：內容要等於 manifest 記的那一份，授權聲明也要一起打包。
+              supplement = "decoder-native/dict-src/bopomola"
+              with open(f"{supplement}/manifest.json", encoding="utf-8") as f:
+                  want_sha = json.load(f)["dat_sha256"]
+              with open(f"{supplement}/NOTICE", "rb") as f:
+                  want_notice = f.read()
+              if "assets/chewing/bopomola.dat" not in names:
+                  print(f"::error::bopomola.dat is not packaged in {apk}")
+                  failed = True
+              elif hashlib.sha256(z.read("assets/chewing/bopomola.dat")).hexdigest() != want_sha:
+                  print("::error::packaged bopomola.dat differs from manifest.json")
+                  failed = True
+              if "assets/licenses/bopomola-NOTICE.md" not in names or z.read("assets/licenses/bopomola-NOTICE.md") != want_notice:
+                  print("::error::the NOTICE of bopomola.dat is not packaged")
+                  failed = True
           sys.exit(1 if failed else 0)
           EOF
+
+      # owner 2026-12-25 裁決補充字典先只放測試版。只打包 assets，不必編 release 的 native。
+      - name: Release assets must not contain the supplement dictionary
+        run: |
+          ./gradlew --no-daemon :decoder-native:packageReleaseAssets :decoder-native:testReleaseUnitTest
+          DIR=decoder-native/build/intermediates/library_assets/release/packageReleaseAssets/out
+          # 先確認看的是對的目錄，否則下面的「找不到」什麼都沒證明。
+          test -f "$DIR/chewing/word.dat"
+          if find "$DIR" -name '*bopomola*' | grep .; then
+            echo "::error::the supplement dictionary is packaged in release"
+            exit 1
+          fi
 
       # ADR-0005：不能連網。函式庫的 Manifest 會併進來，所以看打包後的 APK，不看我們自己的 Manifest。
       - name: The app must not be able to use the network
@@ -181,6 +208,14 @@ jobs:
       # RoomPersonalDictionaryTest 要手機才能跑；這裡至少守住排序、計數與時鐘倒退的 SQL。
       - name: Personal dictionary SQL
         run: python3 decoder/scripts/test_personal_dict_sql.py
+
+      # 只跑工具自己的測試（取檔測試連本機假伺服器）；取檔與評測本身仍是手動執行。
+      - name: Dictionary tooling tests
+        run: |
+          # 要單獨一行：寫成 python3 的前綴時建置失敗不會中斷，引擎測試只會被略過。
+          EVAL_ENGINE="$(./decoder-native/scripts/build_eval_engine.sh)"
+          export EVAL_ENGINE DATA_DIR="${PWD}/decoder-native/src/main/assets/chewing"
+          python3 -m unittest discover -v -s decoder-native/dict-src/bopomola/tests
 
       - name: Ktfmt check
         run: ./gradlew --no-daemon ktfmtCheck

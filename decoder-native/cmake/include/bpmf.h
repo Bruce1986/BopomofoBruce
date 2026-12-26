@@ -67,6 +67,12 @@ extern "C" {
 /**
  * Creates a decoder instance backed by libchewing.
  *
+ * `dictionaries` lists the files under `data_path` to load, comma-separated
+ * (e.g. "word.dat,tsi.dat"). For words with the same reading, candidates from
+ * an earlier file come first. This list is the only place that decides what
+ * is loaded: a listed file that is missing makes bpmf_init() fail, because
+ * libchewing itself would only log it and carry on without that dictionary.
+ *
  * `data_path` must be a readable, absolute filesystem directory containing
  * the extracted chewing dictionary files (word.dat, tsi.dat — see
  * ChewingDataPath.kt's getDataPath()). It is passed to libchewing as
@@ -81,8 +87,10 @@ extern "C" {
  * responsibility (a Room-backed dictionary per DEVPLAN), not libchewing's.
  * `data_path` therefore only needs to be readable, not writable.
  *
- * Returns NULL on failure: `data_path == NULL`, `word.dat`/`tsi.dat` not both
- * present and readable directly under `data_path`, or malloc failure.
+ * Returns NULL on failure: a NULL argument, an empty list, a name in it that
+ * is empty or contains '/', a listed name that is not a readable regular file
+ * directly under `data_path`, or
+ * malloc failure.
  *
  * IMPLEMENTATION NOTE (why this is true, not aspirational): libchewing's own
  * chewing_new3() never returns NULL for missing/corrupt dictionaries — when
@@ -92,8 +100,8 @@ extern "C" {
  * That fallback dictionary is NOT empty (verified on-device: it returns real
  * candidates for common syllables), so a "does this syllable produce any
  * candidates" self-check cannot detect it — bpmf_init() instead checks
- * directly, before calling into libchewing at all, that `word.dat` and
- * `tsi.dat` both exist and are readable under `data_path`. This catches the
+ * directly, before calling into libchewing at all, that every listed file
+ * exists and is readable under `data_path`. This catches the
  * "missing" half of "dictionaries missing/corrupt" deterministically. It does
  * NOT catch "present but corrupt" — a corrupt word.dat/tsi.dat that exists on
  * disk still passes this check (libchewing then falls back to its silent mini
@@ -104,7 +112,7 @@ extern "C" {
  * exported). This residual gap is recorded in the devlog as a known
  * limitation, not silently left undocumented.
  */
-void* bpmf_init(const char* data_path);
+void* bpmf_init(const char* data_path, const char* dictionaries);
 
 /**
  * Converts a zhuyin (bopomofo) buffer, e.g. "ㄋㄧˇㄏㄠˇ", and returns the
