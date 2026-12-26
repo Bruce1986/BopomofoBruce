@@ -202,6 +202,23 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(1, len(self.site.requests))
         self.assertEqual(BODIES["dir/file0.txt"], (self.root / "c1/dir/file0.txt").read_bytes())
 
+    def test_a_local_write_failure_is_not_a_failed_probe(self):
+        self.block()
+        self.time += DAY
+        before = self.cooldown()
+        obstacle = self.root / "c1/dir/file0.txt.part"
+        obstacle.mkdir(parents=True, exist_ok=True)
+        with self.assertRaises(IsADirectoryError):
+            self.fetcher().run()
+        self.assertEqual(2, len(self.site.requests))
+        # 不加倍，也還不算解除：排除後的第一個請求仍是試探。
+        self.assertEqual(before, self.cooldown())
+        log = (self.root / "requests.log").read_text(encoding="utf-8").splitlines()
+        self.assertEqual("200 本機檔案錯誤 IsADirectoryError", log[-1].split("\t")[2])
+        obstacle.rmdir()
+        self.assertEqual(4, self.fetcher().run())
+        self.assertIsNone(self.cooldown())
+
     def test_a_good_probe_lifts_the_cooldown_even_if_the_log_cannot_be_written(self):
         self.block()
         self.time += DAY
@@ -355,6 +372,22 @@ class FetchTest(unittest.TestCase):
                              fetch_sources.cache_root())
         repository = pathlib.Path(__file__).resolve().parents[4]
         self.assertNotIn(repository, fetch_sources.cache_root().parents)
+
+    def test_a_cache_inside_the_repository_is_refused(self):
+        repository = pathlib.Path(__file__).resolve().parents[4]
+        self.assertTrue((repository / "settings.gradle.kts").is_file())
+        with tempfile.TemporaryDirectory() as outside:
+            link = pathlib.Path(outside) / "link"
+            link.symlink_to(repository, target_is_directory=True)
+            for base in (repository, repository / "build", link):
+                with self.subTest(base=base), \
+                        mock.patch.dict("os.environ", XDG_CACHE_HOME=str(base)):
+                    with self.assertRaisesRegex(OSError, "repo 裡面"):
+                        fetch_sources.cache_root()
+                    error = io.StringIO()
+                    with contextlib.redirect_stderr(error):
+                        self.assertEqual(1, fetch_sources.main([]))
+                    self.assertIn("repo 裡面", error.getvalue())
 
     def test_the_pinned_table(self):
         self.assertEqual(13, len(fetch_sources.SOURCES))
