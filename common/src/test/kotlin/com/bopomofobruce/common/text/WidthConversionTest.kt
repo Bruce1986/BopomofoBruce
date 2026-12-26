@@ -76,4 +76,11 @@ class WidthConversionTest {
         assertEquals("你好!A😀", WidthConversion.toHalfwidth("你好！Ａ😀"))
         assertEquals("你好！Ａ😀", WidthConversion.toFullwidth("你好!A😀"))
     }
+
+    @Test
+    fun `keycap emoji base char is converted like any other ASCII char`() {
+        val tail = cp(0xFE0F, 0x20E3) // KDoc 記載的例外：鍵帽 emoji＝ASCII＋U+FE0F＋U+20E3
+        assertEquals("１$tail", WidthConversion.toFullwidth("1$tail"))
+        assertEquals("1$tail", WidthConversion.toHalfwidth("１$tail"))
+    }
 }

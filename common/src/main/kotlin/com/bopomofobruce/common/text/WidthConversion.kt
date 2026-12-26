@@ -3,7 +3,7 @@ package com.bopomofobruce.common.text
 /**
  * 全形／半形轉換。
  *
- * 只處理下面兩組一對一對應，其他字元（含中文、注音、emoji、其他全形區字元）一律原樣保留：
+ * 只處理下面兩組一對一對應，其他字元（含中文、注音、補充平面的 emoji、其他全形區字元）一律原樣保留：
  * - ASCII 可見字元 U+0021 `!`–U+007E `~` ↔ 全形 U+FF01 `！`–U+FF5E `～`（固定差 0xFEE0）。
  * - 空白 U+0020 SPACE ↔ U+3000 IDEOGRAPHIC SPACE。
  *
@@ -15,7 +15,10 @@ package com.bopomofobruce.common.text
  * 兩個方向在對應範圍內互為反函數：對任何字串 `s`，`toFullwidth(toHalfwidth(s))` 與 `toFullwidth(s)`
  * 相同，`toHalfwidth(toFullwidth(s))` 與 `toHalfwidth(s)` 相同。
  *
- * 以 UTF-16 code unit 逐一處理即安全：兩段對應範圍都在 BMP，surrogate（U+D800–U+DFFF）不落在其中，所以補充平面字元（如 emoji）不會被拆壞。
+ * 以 UTF-16 code unit 逐一處理即安全：兩段對應範圍都在 BMP，surrogate（U+D800–U+DFFF）不落在其中，所以補充平面字元（多數 emoji）不會被拆壞。
+ *
+ * 例外：鍵帽 emoji（如 1️⃣）是「ASCII 字元＋U+FE0F＋U+20E3」，開頭那個字元照上面的對應轉換，[toFullwidth] 之後就不再是 emoji。
+ * 跳過它會讓上面的恆等式不成立，所以不特別處理；要保留鍵帽 emoji 的呼叫端得自己先分段。
  */
 object WidthConversion {
     // 碼位寫成 Int：ktfmt 會把 '\uXXXX' 改寫成字面字元，U+3000 因而看起來像普通空白。
