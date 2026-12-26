@@ -106,9 +106,14 @@ int main(int argc, char** argv) {
         }
         line[length] = '\0';
         if (is_app) {
-            /* Never NULL afterwards: bpmf_input() sets it to "" before it can return (see bpmf.h). */
             char* list = NULL;
             bpmf_input(app, line, &list);
+            /* Not expected: bpmf_input() sets it to "" before it can return. An empty line here
+               would be counted as "no output", so stop instead. */
+            if (list == NULL) {
+                fprintf(stderr, "bpmf_input() returned no list\n");
+                return 1;
+            }
             printf("%.*s\t\n", (int)strcspn(list, "\n"), list);
             continue;
         }
