@@ -79,8 +79,8 @@ class EmojiKeyboardsTest {
 
     @Test
     fun `tabs lead to the first page of each category in order`() {
-        val emojiTabs = EmojiCategory.entries.map { "emoji-${it.id}-1" }
-        val kaomojiTabs = KaomojiCategory.entries.map { "kaomoji-${it.id}" }
+        val emojiTabs = EmojiCategory.entries.map { EmojiKeyboards.emojiPageId(it, page = 0) }
+        val kaomojiTabs = KaomojiCategory.entries.map { EmojiKeyboards.kaomojiPageId(it) }
         for (page in EmojiKeyboards.emojiPages) {
             assertEquals(
                 emojiTabs,
@@ -110,11 +110,13 @@ class EmojiKeyboardsTest {
 
     @Test
     fun `emoji and kaomoji link to each other`() {
+        val firstEmojiId = EmojiKeyboards.emojiPageId(EmojiCategory.SMILEYS, page = 0)
+        val firstKaomojiId = EmojiKeyboards.kaomojiPageId(KaomojiCategory.LAUGH)
         for (page in EmojiKeyboards.emojiPages) {
-            assertEquals("kaomoji-laugh", targetOf(page, "顏文字"), page.id)
+            assertEquals(firstKaomojiId, targetOf(page, "顏文字"), page.id)
         }
         for (page in EmojiKeyboards.kaomojiPages) {
-            assertEquals("emoji-smileys-1", targetOf(page, "表情"), page.id)
+            assertEquals(firstEmojiId, targetOf(page, "表情"), page.id)
         }
     }
 
@@ -163,10 +165,11 @@ class EmojiKeyboardsTest {
     @Test
     fun `the two action readers never claim each other's or anyone else's ids`() {
         val insert = EmojiActions.insertText("😀")
-        val show = EmojiActions.showKeyboard("emoji-food-1")
+        val pageId = EmojiKeyboards.emojiPageId(EmojiCategory.FOOD, page = 0)
+        val show = EmojiActions.showKeyboard(pageId)
         assertEquals("😀", EmojiActions.insertedText(insert))
         assertNull(EmojiActions.targetKeyboardId(insert))
-        assertEquals("emoji-food-1", EmojiActions.targetKeyboardId(show))
+        assertEquals(pageId, EmojiActions.targetKeyboardId(show))
         assertNull(EmojiActions.insertedText(show))
 
         assertThrows(IllegalArgumentException::class.java) { EmojiActions.insertText("") }

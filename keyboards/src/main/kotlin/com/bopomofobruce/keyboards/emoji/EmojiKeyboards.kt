@@ -58,9 +58,10 @@ object EmojiKeyboards {
             it.tabLabel == key.label && key.action == EmojiActions.showKeyboard(kaomojiPageId(it))
         }
 
-    private fun emojiPageId(category: EmojiCategory, page: Int) = "emoji-${category.id}-${page + 1}"
+    internal fun emojiPageId(category: EmojiCategory, page: Int) =
+        "emoji-${category.id}-${page + 1}"
 
-    private fun kaomojiPageId(category: KaomojiCategory) = "kaomoji-${category.id}"
+    internal fun kaomojiPageId(category: KaomojiCategory) = "kaomoji-${category.id}"
 
     private fun buildEmojiPages(): List<KeyboardDef> {
         val pages =
