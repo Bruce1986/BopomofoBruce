@@ -36,9 +36,10 @@ object EmojiKeyboards {
     /** 查 [EmojiActions.targetKeyboardId] 給的 id；不認得時回 null。 */
     fun byId(id: String): KeyboardDef? = pagesById[id]
 
-    private fun emojiPageId(category: EmojiCategory, page: Int) = "emoji-${category.id}-${page + 1}"
+    internal fun emojiPageId(category: EmojiCategory, page: Int) =
+        "emoji-${category.id}-${page + 1}"
 
-    private fun kaomojiPageId(category: KaomojiCategory) = "kaomoji-${category.id}"
+    internal fun kaomojiPageId(category: KaomojiCategory) = "kaomoji-${category.id}"
 
     private fun buildEmojiPages(): List<KeyboardDef> {
         val pages =
