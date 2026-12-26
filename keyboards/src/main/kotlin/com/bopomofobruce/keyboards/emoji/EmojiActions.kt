@@ -29,6 +29,8 @@ object EmojiActions {
      *
      * `:ime` 上屏前要先結清 composing（比照 [KeyAction.Character]：先送 highlight 候選，沒有候選就送原文）。處理鏈對 `Custom` 回
      * `Unhandled` 且保留 composing，直接 `commitText` 的話，emoji 會跑到還沒選完的字前面。
+     *
+     * 這和 `.com`、AM／PM 不同：那些鍵送的是注音原文。emoji 是接在句子後面的，注音原文夾在句子和 emoji 之間沒有用。
      */
     fun insertedText(action: KeyAction): String? = contentAfter(INSERT_TEXT_PREFIX, action)
 
