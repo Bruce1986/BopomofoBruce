@@ -28,6 +28,8 @@ object EmojiActions {
      * 這顆鍵要上屏的文字；不是插字鍵時回 null。
      *
      * 組字中按下時，`:ime` 比照 [KeyAction.Character]：先送出整段 composing 的轉換結果，再接這段文字。
+     *
+     * 這和 `.com`、AM／PM 不同：那些鍵送的是注音原文。emoji 是接在句子後面的，注音原文夾在句子和 emoji 之間沒有用。
      */
     fun insertedText(action: KeyAction): String? = contentAfter(INSERT_TEXT_PREFIX, action)
 
