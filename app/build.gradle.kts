@@ -7,6 +7,8 @@ plugins {
 android {
     namespace = "com.bopomofobruce"
     compileSdk = 35
+    // 剝除偵錯符號用。不寫的話 AGP 在這一層找不到工具，未剝除的 libbpmf.so 會原樣打包（ADR-0006 K7）。
+    ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
         applicationId = "com.bopomofobruce"
