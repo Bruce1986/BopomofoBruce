@@ -175,6 +175,8 @@ class PersonalizedZhuyinDecoderTest {
         assertEquals(listOf("重", "蟲"), result.map { it.text })
         decoder.commit(result.first())
         assertEquals(1f, primary.committed.single().score)
+        choose("ㄔㄨㄥˊ", "重") // 這次是個人詞，轉告 primary 的仍是排在前面的那一個
+        assertEquals(listOf(1f, 1f), primary.committed.map { it.score })
         assertTrue(errors.isEmpty())
     }
 
@@ -365,6 +367,19 @@ class PersonalizedZhuyinDecoderTest {
         choose(twelve, "宜".repeat(6))
         choose("ㄧˊ".repeat(6), "宜".repeat(6))
         assertEquals(emptyList<String>(), dictionary.find(ZhuyinReading.parse(twelve)!!))
+    }
+
+    @Test
+    fun `the tail of a composition that is too long is not joined on its own`() {
+        fun yi(count: Int) = "ㄧˊ".repeat(count)
+        choose(yi(16), "宜".repeat(6))
+        choose(yi(10), "宜".repeat(6)) // 到這裡 12 個音節，已經太長
+        choose(yi(4), "宜")
+        choose(yi(3), "宜宜宜")
+        assertEquals(
+            listOf(1, 3, 6),
+            (1..11).filter { dictionary.find(ZhuyinReading.parse(yi(it))!!).isNotEmpty() },
+        )
     }
 
     @Test
