@@ -55,6 +55,10 @@ class PersonalizedZhuyinDecoder(
         val reading = ZhuyinReading.parse(buffer)
         val total = reading?.syllableCount
 
+        // 重複的文字留第一個（分數較高）。
+        val primaryByText = HashMap<String, Candidate>()
+        for (candidate in fromPrimary) primaryByText.putIfAbsent(candidate.text, candidate)
+
         val offers = LinkedHashMap<String, Offer>()
         var isDictionaryUsable = true // 壞掉時每種長度都會失敗，一次按鍵只回報一次
         fun addPersonal(count: Int) {
@@ -62,8 +66,10 @@ class PersonalizedZhuyinDecoder(
             val words = findOrReport(reading.take(count))
             isDictionaryUsable = words != null
             for (word in words.orEmpty()) {
-                val original = fromPrimary.firstOrNull { it.text == word }
-                offers.putIfAbsent(word, Offer(original, CandidateSource.PERSONAL, count))
+                offers.putIfAbsent(
+                    word,
+                    Offer(primaryByText[word], CandidateSource.PERSONAL, count),
+                )
             }
         }
         fun addPrimary(candidate: Candidate) {
@@ -120,8 +126,11 @@ class PersonalizedZhuyinDecoder(
         val chosen = reading.take(count)
         learn(chosen, text)
 
-        val wholeReading = if (soFar == null) chosen else soFar.reading + chosen
-        val wholeText = soFar?.text.orEmpty() + text
+        // 已經長到不會學的就不再累積，但仍要留著：清掉的話，後面幾段會被當成新的一段合起來學。
+        val isFull = soFar != null && soFar.reading.syllableCount > MAX_LEARNED_SYLLABLES
+        val wholeReading =
+            if (soFar == null) chosen else if (isFull) soFar.reading else soFar.reading + chosen
+        val wholeText = if (isFull) soFar.text else soFar?.text.orEmpty() + text
         if (count < reading.syllableCount) {
             chosenSoFar = ChosenSoFar(wholeReading, wholeText, rest = reading.drop(count))
         } else if (soFar != null) {
