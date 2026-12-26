@@ -232,14 +232,17 @@ class Fetcher:
             blocked = outcome in map(str, BLOCKED_STATUSES)
             if outcome != "200":
                 reason = f"HTTP {outcome}" if outcome.isdigit() else outcome
+            elif hashlib.sha256(body).hexdigest() != self.sources[path]:
+                reason = "SHA-256 不符"
+                outcome = "200 SHA-256 不符"
             else:
-                # 在接連線錯誤的 try 外面才寫檔：本機寫不進去不是網路錯誤，不可以讓冷卻加倍。
+                # 內容比對過、也離開接連線錯誤的 try 之後才寫檔：本機寫不進去不是試探失敗，不可以讓冷卻加倍。
                 partial.write_bytes(body)
-                if sha256_of(partial) != self.sources[path]:
-                    reason = "SHA-256 不符"
-                    outcome = "200 SHA-256 不符"
         except OSError as error:
-            self._log(url, f"{outcome} 本機檔案錯誤 {type(error).__name__}")
+            try:
+                self._log(url, f"{outcome} 本機檔案錯誤 {type(error).__name__}")
+            except OSError as log_error:
+                raise OSError(f"{error}（這個請求沒記到紀錄檔：{log_error}）") from error
             raise
         except BaseException:
             # 被打斷（例如 Ctrl-C）時請求多半已經送出，一樣要留下一行。
