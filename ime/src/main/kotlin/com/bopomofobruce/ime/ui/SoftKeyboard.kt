@@ -197,6 +197,7 @@ private fun Key(
                                     val repeat = launch {
                                         delay(REPEAT_DELAY_MS)
                                         // 鍵盤收起時不一定收得到「手指離開」，不檢查會一直刪下去。
+                                        // 拿不到 lifecycle 時也不連刪：寧可少刪，不要停不下來。
                                         while (lifecycle?.currentState == Lifecycle.State.RESUMED) {
                                             currentOnRepeat(data)
                                             delay(REPEAT_INTERVAL_MS)
