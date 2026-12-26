@@ -6,7 +6,7 @@
 > 啟動 prompt 模板：[DEVPLAN-SubagentFanout §6](DEVPLAN-SubagentFanout-20260620-0851.md#6-子代理啟動樣板)
 <!-- Doc-naming pushback (Gemini #3496050473): DEVPLAN 檔名含時間戳 (YYYYMMDD-HHMM) 是專案強制 doc-naming 慣例（CLAUDE.md「檔名必須加上日期時間」），不接受改為無時間戳檔名。link rot 是已知 trade-off；重命名時須同步更新本檔所有指向 DEVPLAN 的引用，以及 project-handbook.md / AGENTS.md / GEMINI.md / docs/adr/。 -->
 
-最後一次 lead 巡視：2026-08-11 13:36
+最後一次 lead 巡視：2026-11-20 01:55
 
 ---
 
@@ -29,14 +29,18 @@
 
 | ID | Wave | 範圍（獨占模組／檔案） | 狀態 | 認領者 | Worktree | 分支 | PR | 更新時間 |
 |----|------|----------------------|------|--------|----------|------|----|---------|
-| W1-A | W1 | `:decoder-native` libchewing → libbpmf.so | 🟠 In progress | sonnet-A | ../BopomofoBruce-w1a-decoder-native | feat/w1a-decoder-native | —（fix-loop 已收斂，尚未開 PR） | 2026-08-11 13:36 |
-| W1-B | W1 | `:theme` Material You + 自訂相片背景 | 🟠 In progress | sonnet-B | ../BopomofoBruce-w1b-theme | feat/w1b-theme | —（fix-loop 已收斂，尚未開 PR） | 2026-08-11 13:36 |
-| W1-C | W1 | `:keyboards` 注音 4×10、符號、數字、密碼 | 🟠 In progress | sonnet-C | ../BopomofoBruce-w1c-keyboards | feat/w1c-keyboards | —（fix-loop 已收斂，尚未開 PR） | 2026-08-11 13:36 |
-| W2-A | W2 | `:decoder` JNI binding + 個人字典（Room） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2a2-dict | feat/w2-personal-dictionary（個人字典；JNI binding 在 #16） | [#20](https://github.com/Bruce1986/BopomofoBruce/pull/20) | 2026-12-24 04:35 |
-| W2-B | W2 | `:ime` InputMethodService + Compose IME view | 🔵 Backlog | — | — | — | — | — |
+| W1-A | W1 | `:decoder-native` libchewing → libbpmf.so | ✅ Merged | claude-lead | — | feat/w1a-decoder-native | [#8](https://github.com/Bruce1986/BopomofoBruce/pull/8)（2026-12-07 合併） | 2026-11-20 01:55 |
+| W1-B | W1 | `:theme` Material You + 自訂相片背景 | 🟣 In review | claude-lead | ../BopomofoBruce-w1b-theme | feat/w1b-theme | [#9](https://github.com/Bruce1986/BopomofoBruce/pull/9)（CI 綠，待 owner merge） | 2026-11-20 01:55 |
+| W1-C | W1 | `:keyboards` 注音 4×10、符號、數字、密碼 | ✅ Merged | sonnet-C | — | feat/w1c-keyboards | [#10](https://github.com/Bruce1986/BopomofoBruce/pull/10) | 2026-09-16 |
+| W2-A1 | W2 | `:decoder` JNI binding + `ZhuyinDecoder` 真實實作；整句轉換 | ✅ Merged | claude-lead | — | feat/w2-decoder-jni | [#16](https://github.com/Bruce1986/BopomofoBruce/pull/16)、[#21](https://github.com/Bruce1986/BopomofoBruce/pull/21)（2026-12-25 合併，未過 Gemini 門檻、owner 破例，待補審） | 2026-12-25 18:00 |
+| W2-A2 | W2 | `:decoder` 個人字典（Room）；接上整句轉換 | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2a4-wiring | feat/w2-decoder-wiring | [#20](https://github.com/Bruce1986/BopomofoBruce/pull/20)（2026-12-25 合併，owner 破例，待補審）；[#23](https://github.com/Bruce1986/BopomofoBruce/pull/23) 接線、[#28](https://github.com/Bruce1986/BopomofoBruce/pull/28) 密碼欄不學習 | 2026-12-25 18:00 |
+| W2-B1a | W2 | `:ime` processor chain dispatcher（純 Kotlin） | ✅ Merged | claude-lead | — | feat/w2-ime-processor-chain-core | [#13](https://github.com/Bruce1986/BopomofoBruce/pull/13)（2026-12-01 合併） | 2026-11-20 10:40 |
+| W2-B1b | W2 | `:ime` 預設 processor；部分上屏與一聲空白鍵；插字鍵、雙向切換鍵與通用英文鍵盤 | ✅ Merged | claude-lead | — | feat/w2-ime-default-processors | [#14](https://github.com/Bruce1986/BopomofoBruce/pull/14)（2026-12-24 合併）、[#22](https://github.com/Bruce1986/BopomofoBruce/pull/22)、[#29](https://github.com/Bruce1986/BopomofoBruce/pull/29)、[#30](https://github.com/Bruce1986/BopomofoBruce/pull/30)（2026-12-25 合併） | 2026-12-26 02:05 |
+| W2-B2/B3 | W2 | `:ime` InputMethodService＋Compose 元件 | 🟣 In review | claude | ../../worktrees/BopomofoBruce-w2b2-service | feat/w2-ime-service | [#31](https://github.com/Bruce1986/BopomofoBruce/pull/31)（核心）、[#32](https://github.com/Bruce1986/BopomofoBruce/pull/32)（畫面） | 2026-12-26 01:25 |
 | W2-C | W2 | `:settings` 設定頁 + FirstRun | 🔵 Backlog | — | — | — | — | — |
-| W2-D | W2 | emoji 鍵盤 + 簡繁／字串工具（`:common` 例外擴充） | 🔵 Backlog | — | — | — | — | — |
-| W3-1 | W3 | `:app` wiring（手動 DI、Manifest 補完、整合） | 🔵 Backlog | — | — | — | — | — |
+| W2-D1 | W2 | `:common` 全形／半形、注音 normalize | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2d-text-utils | feat/w2-common-text-utils | [#12](https://github.com/Bruce1986/BopomofoBruce/pull/12) | 2026-11-20 10:40 |
+| W2-D2 | W2 | emoji／kaomoji 鍵盤（簡繁轉換待裁決） | 🟣 In review | claude | ../../worktrees/BopomofoBruce-w2d2-emoji | feat/w2-emoji-keyboards | [#19](https://github.com/Bruce1986/BopomofoBruce/pull/19) | 2026-12-25 18:00 |
+| W3-1 | W3 | `:app` wiring（手動 DI、Manifest 補完、整合） | 🟣 In review | claude | ../../worktrees/BopomofoBruce-w3-wiring | feat/w3-app-wiring | [#33](https://github.com/Bruce1986/BopomofoBruce/pull/33)（draft，等 [#23](https://github.com/Bruce1986/BopomofoBruce/pull/23)、[#28](https://github.com/Bruce1986/BopomofoBruce/pull/28)、[#31](https://github.com/Bruce1986/BopomofoBruce/pull/31)、[#32](https://github.com/Bruce1986/BopomofoBruce/pull/32)） | 2026-12-26 01:25 |
 | W3-2 | W3 | Beta 5 人試打 + P0 修 | 🔵 Backlog | — | — | — | — | — |
 | W4-A | W4 | Privacy policy、README 上線版、Play 截圖／資料安全表 | 🔵 Backlog | — | — | — | — | — |
 | W4-B | W4 | 無障礙最低限度（TalkBack） | 🔵 Backlog | — | — | — | — | — |
@@ -49,10 +53,9 @@
 
 > 認領 / 開工時 append；merge 後刪。
 
-- W1-A  ../BopomofoBruce-w1a-decoder-native  feat/w1a-decoder-native  PR —  agent=sonnet-A  since=2026-08-10 15:03  heartbeat=2026-08-11 13:36（fix-loop 收斂：12 輪、連續兩輪零 finding；測試 JVM 9＋實機 4）
-- W1-B  ../BopomofoBruce-w1b-theme  feat/w1b-theme  PR —  agent=sonnet-B  since=2026-08-10 15:03  heartbeat=2026-08-11 13:36（fix-loop 收斂：19 輪、連續兩輪零 finding；測試 52）
-- W1-C  ../BopomofoBruce-w1c-keyboards  feat/w1c-keyboards  PR —  agent=sonnet-C  since=2026-08-10 15:03  heartbeat=2026-08-11 13:36（fix-loop 收斂：14 輪、連續兩輪零 finding；測試 37）
-- W2-A  ../../worktrees/BopomofoBruce-w2a2-dict  feat/w2-personal-dictionary  PR #20  agent=claude-lead  since=2026-12-24 01:30
+- W1-B  ../BopomofoBruce-w1b-theme  feat/w1b-theme  PR #9  agent=claude-lead  since=2026-08-10 15:03  heartbeat=2026-11-20 01:55（待 owner merge）
+- W2-A2  ../../worktrees/BopomofoBruce-w2a4-wiring  feat/w2-decoder-wiring  PR #23  agent=claude-lead  since=2026-12-25 00:20
+- W2-D1  ../../worktrees/BopomofoBruce-w2d-text-utils  feat/w2-common-text-utils  PR #12  agent=claude-lead  since=2026-11-20 01:40
 
 > 註：本波三包的 STATUS 記帳由 lead 統一維護（三個子代理同時開工，避免同一檔案三方衝突）；子代理不改本檔。
 > `.claude/worktrees/` 下四個 W0 殘留 worktree 仍在，其中三個含未提交殘值，見 [REVIEW-ProjectStatus-20260807-0209.md §三](REVIEW-ProjectStatus-20260807-0209.md)，撿完殘值後清除。
@@ -68,6 +71,7 @@
 
 > 最近 5 筆。再往前的搬 `docs/devlog/` 歸檔。
 
+- W1-C  feat/w1c-keyboards  PR [#10](https://github.com/Bruce1986/BopomofoBruce/pull/10)  merged 2026-09-16 by Bruce1986 (squash)  commit=9442d90
 - W0-1  feat/w0-gradle-skeleton  PR [#2](https://github.com/Bruce1986/BopomofoBruce/pull/2)  merged 2026-06-20 by claude-lead (squash)  commit=6bd6cda
 - W0-3  feat/w0-ci  PR [#3](https://github.com/Bruce1986/BopomofoBruce/pull/3)  merged 2026-06-20 by claude-lead (squash)  commit=eade2b0
 - W0-4  feat/w0-adr  PR [#5](https://github.com/Bruce1986/BopomofoBruce/pull/5)  merged 2026-06-20 by claude-lead (squash)  commit=ac0e9a2
@@ -103,3 +107,5 @@
 |------|--------|------|
 | 2026-06-20 | Bruce | 初始化 STATUS.md，17 包全部 Backlog |
 | 2026-08-07 | claude-lead（審查） | W1-A/B/C 幽靈認領（06-20 認領後 48 天無 heartbeat、worktree/分支從未建立）依 stale 規則退回 Backlog；全案審查報告見 [REVIEW-ProjectStatus-20260807-0209.md](REVIEW-ProjectStatus-20260807-0209.md)；續跑 vs 冷凍待 owner 拍板 |
+| 2026-11-20 | claude-lead | 主表對齊現況（#8／#9 待 merge、#10 已合併）；W2 拆成 A1／A2／B1／B2-B3／D1／D2，A1、B1、D1 開工；B2/B3 等 [W2 前置裁決](IMPROVEMENT_PLAN-20261120-0145-W2-prereq.md) |
+| 2026-12-24 | claude-lead | 主表 PR 狀態更正成現況：#8（12-07）、#13（12-01）、#14（12-24）已合併；#9、#12、#16 仍 OPEN。只改狀態，不動待裁決內容 |

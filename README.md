@@ -5,7 +5,7 @@
 
 Google 注音輸入法（`com.google.android.apps.inputmethod.zhuyin`）自 2017 年起未再更新，2024 年後在新版 Android 上的相容性與體驗逐漸惡化。本專案以 clean-room 方式從零重建，並補上 2026 年該有的：Material You、Jetpack Compose、隱私可驗證、完全離線的核心解碼。
 
-> ⚠️ **狀態：W0（骨架期）完成，W1 未開工。** Gradle 骨架、CI、`:common` 介面契約、ADR-0001~0005 已 merge（2026-06-20）；libchewing spike 與各功能 module 尚未開始，還沒有可用的 APK。即時進度見 [docs/STATUS.md](./docs/STATUS.md)，最近一次全案審查見 [docs/REVIEW-ProjectStatus-20260807-0209.md](./docs/REVIEW-ProjectStatus-20260807-0209.md)。
+> ⚠️ **狀態：開發中，尚未發佈。** 解碼、鍵盤與畫面的核心已能組成可打注音整句的 debug 版，但鍵盤服務還在審查：`main` 建出的 APK 目前不能當輸入法用，要等 [#33](https://github.com/Bruce1986/BopomofoBruce/pull/33) 合併，沒有可下載的 APK。即時進度見 [docs/STATUS.md](./docs/STATUS.md)，最近一次全案審查見 [docs/REVIEW-ProjectStatus-20260807-0209.md](./docs/REVIEW-ProjectStatus-20260807-0209.md)。
 
 ---
 
@@ -49,7 +49,15 @@ BopomofoBruce 的差異化在 **UX + 主題 + 隱私**，不在解碼引擎（�
 
 ## Building
 
-骨架已可建置（`./gradlew build`，CI 同步驗證），但尚無可安裝使用的 IME。完整建置說明待 libchewing spike（W1-A）完成後補。
+需要 JDK 17、Android SDK（含 NDK 與 CMake）、[rustup](https://rustup.rs/)（不能用 Homebrew 的 `rust`），版本見 [CI](./.github/workflows/ci.yml) 與 [decoder-native/build.gradle.kts](./decoder-native/build.gradle.kts)。第一次建置會下載字典檔。
+
+```bash
+git submodule update --init decoder-native/cmake/libchewing
+rustup target add aarch64-linux-android armv7-linux-androideabi
+./gradlew assembleDebug
+```
+
+細節與常見錯誤見 [AGENTS.md](./AGENTS.md) 的「專案特定注意事項」。
 
 ---
 
@@ -81,7 +89,7 @@ PR 之前請開 issue 討論，避免做白工。注音 IME 的小眾性使得�
 Apache-2.0 © Bruce Jhang
 
 第三方元件：
-- [libchewing](https://github.com/chewing/libchewing)（LGPL-2.1，動態連結）
+- [libchewing](https://github.com/chewing/libchewing)（LGPL-2.1，靜態連結；授權義務尚未處理完，見 [docs/STATUS.md](./docs/STATUS.md) 的 Blockers）
 - Jetpack Compose、emoji2 等 AndroidX 元件（Apache-2.0）
 
 ---

@@ -68,6 +68,21 @@
 - 2026-12-10 依 owner 先前「先定 942，再 Accepted 合併」的裁決，ADR-0007 狀態改為 Accepted，README「目前已決定」加一行。Accepted 的是方向與決策規則；動工前提、動工前提之二、啟用裁決仍照 Decision。
 - 2026-12-11 owner 裁決：週／周比照台／臺，§5 比對時視為同一字，只收一個字形、基準拼得出另一個字形的詞（例如「周邊電源」「週經文」）列進門檻 2、預設移出。裁決前已說明「週經文」這個反例（基準拼出「周經文」，哪個字形為正未查證）。ADR-0007 已 Accepted 不再修改，後果段「週／周不比照」那句改由 IMPROVEMENT_PLAN §5「碰撞差異測試」與 §9 註明以計畫為準，docs/adr/README.md 的 ADR-0007 那行也加註指向計畫。受影響的詞數依成本公式近似推算（未實跑）約 3 個（周邊電源、軌道周期、週經文），正式數字由 §7 第 3、4 步實算。同一批改動另有維護者新增、未經 owner 裁決的設計：§5 的門檻 2 對照、正規化函式單元測試、毒藥字典加只差台／臺與週／周的假詞與門檻 1 比對函式測試、專名字形風險段（第 4 步另列名單層的詞），以及 §7 第 4 步與 §9 的「門檻 2 之前先套用 §9」順序。
 
+## 2026-11-20 — W2 開工：A1／B1／D1 三包＋前置裁決文件（Claude Code，互動 session＋子代理）
+
+- 子代理在 worktree 平行實作三包，各自再跑本機 GGR fix-loop＋Codex，lead 重跑 CI 檢查後推送：
+  - W2-D1 `:common` 全形／半形與注音 normalize → #12（GGR 11 輪收斂；之後排程班依 Gemini 意見改常數寫法）。
+  - W2-B1 `:ime` processor chain → 拆成 #13（dispatcher）＋#14（預設 processor，疊在 #13 上）。GGR 12 輪未收斂，延長後第 16、17 輪連續零 finding；拆分後補兩條斷言，讓 #13 單獨也能抓到兩個原本只靠上層測試的突變。
+  - W2-A1 `:decoder` JNI binding → #16（疊在 #8 上；GGR 12 輪收斂）。`libbpmf_jni.so` 以 `dlopen` 取 `libbpmf.so` 的四個函式，decoder-native 一行不改；**未在實機驗證**。
+- #15：W2 前置待裁決事項（language_toggle 目的地、toggle 單／雙向、Custom id、主題 shapes/typography、驗收改寫、各包回報的契約缺口）。最關鍵的是 B1-8：注音配列沒有一聲鍵，而空白鍵目前是「上屏候選」。
+- review 意見 112 列已入 llm_workspace 語料（`claude-corpus-20261120-BopomofoBruce12-16.jsonl`、`codex-corpus-20261120-BopomofoBruce12-16.jsonl`）。
+- 教訓：
+  - `gh pr list` 預設的時間是建立時間，不是合併時間——曾據此把 #10 合併日寫成 09-07（實為 09-16），排程班更正。
+  - 互動 session 直接留 `/gemini review` 會繞過 `gemini_gate.py` 的全體每日額度，事後已補記 ledger；之後一律走 gate。
+- 下一步：等 owner 裁決 #15，再開 W2-B2／B3；W2-A2（Room 個人字典）不受裁決影響、可先開；有實機時先跑 #8／#16 的 `connectedDebugAndroidTest`。
+
+---
+
 ## 2026-09-13 — W1-C #10 排程深審班（Claude Code）
 
 - 兩條既有測試只掃短按、沒掃長按，已改用 `reachableChars()`：
