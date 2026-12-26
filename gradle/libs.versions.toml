@@ -22,9 +22,6 @@ compose-bom = "2024.10.01"
 # Material
 material = "1.12.0"
 
-# Coil
-coil = "2.6.0"
-
 # Kotlin libraries
 kotlinx-coroutines = "1.8.1"
 kotlinx-serialization = "1.7.3"
@@ -75,10 +72,6 @@ compose-foundation = { module = "androidx.compose.foundation:foundation" }
 
 # Material
 material = { module = "com.google.android.material:material", version.ref = "material" }
-
-# Coil
-coil = { module = "io.coil-kt:coil", version.ref = "coil" }
-coil-compose = { module = "io.coil-kt:coil-compose", version.ref = "coil" }
 
 # Kotlin libraries
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinx-coroutines" }

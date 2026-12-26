@@ -79,7 +79,7 @@ Solo Edition 假設每週 6–10 小時、12–18 個月。實際每個 mileston
 #### W0-1 — Gradle 骨架與工具鏈
 
 - 8 個 module 全部開好空殼（含 `build.gradle.kts`、`AndroidManifest.xml` 或 `module-info.kt`）
-- Version Catalog（`gradle/libs.versions.toml`）：列出 Kotlin 2.x、AGP 8.x、Compose BOM、Room、DataStore、JUnit5、Coroutines、Coil 等版本
+- Version Catalog（`gradle/libs.versions.toml`）：列出 Kotlin 2.x、AGP 8.x、Compose BOM、Room、DataStore、JUnit5、Coroutines 等版本（原列 Coil，2026-12-26 移除，見 W1-B）
 - `settings.gradle.kts` 註冊所有 module
 - Ktfmt + Android Lint baseline 設定
 - `gradle.properties`：JDK 17、Compose enabled、useK2
@@ -232,6 +232,7 @@ W0 結束後，介面凍結，三個獨立技術領域可同時下手。
 - 自訂相片背景：
   - `PhotoBackground` data class（uri、blur、opacity、tint）
   - 用 Coil 載入、Compose `Brush` 套用
+    （2026-12-26 owner 裁決：不用 Coil，改用系統的 `ImageDecoder`；Coil 2 會帶進 OkHttp，違反 [ADR-0005](adr/0005-no-cloud-sync-v1.md)）
 - 預覽用 Compose `@Preview` widget
 
 **驗收**
