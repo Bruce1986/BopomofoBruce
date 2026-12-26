@@ -337,6 +337,12 @@ class EngineTest(unittest.TestCase):
         self.assertEqual([c.text for c in expected],
                          [c.text for c in self.engine.convert(self.READINGS, "app")])
 
+    def test_the_user_dictionary_of_this_machine_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as user, \
+                mock.patch.dict(os.environ, CHEWING_USER_PATH=user):
+            self.engine.convert(self.READINGS)
+            self.assertEqual([], os.listdir(user))
+
     def test_the_controls_catch_a_missing_reset(self):
         def convert(readings):
             return self.engine.convert(readings, "no-reset")
