@@ -93,12 +93,16 @@ def load_frequencies(path):
     check_sha256(path, TSI_CSV_SHA256)
     frequencies = {}
     with open(path, encoding="utf-8") as stream:
-        for line in stream:
+        for number, line in enumerate(stream, 1):
             if line.startswith("#"):
                 continue
-            word, frequency, reading = line.rstrip("\n").split(",")
+            try:
+                word, text, reading = line.rstrip("\n").split(",")
+                frequency = int(text)
+            except ValueError as error:
+                raise EvaluationError(f"tsi.csv:{number} 讀不懂：{line!r}") from error
             key = word, reading
-            frequencies[key] = max(int(frequency), frequencies.get(key, 0))
+            frequencies[key] = max(frequency, frequencies.get(key, 0))
     return frequencies
 
 
