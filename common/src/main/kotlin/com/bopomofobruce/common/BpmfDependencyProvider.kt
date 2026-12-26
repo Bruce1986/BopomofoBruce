@@ -19,7 +19,7 @@ interface BpmfDependencyProvider {
 /**
  * 目前的輸入欄位可不可以留下個人化紀錄。`:ime` 在換欄位時寫入，學習的一方（個人字典）每次寫磁碟前要讀取；兩邊都在 `:ime` 的背景執行緒上。
  *
- * 預設不可以：`:ime` 漏寫時是「學不到」，不是「把密碼存下來」。個人字典還沒有讀這個值，接進 App 之前要補上。
+ * 預設不可以：`:ime` 漏寫時是「學不到」，不是「把密碼存下來」。`:app` 把它接給個人字典。
  */
 class LearningGate {
     @Volatile var isAllowed: Boolean = false

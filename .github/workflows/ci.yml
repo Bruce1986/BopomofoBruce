@@ -160,10 +160,27 @@ jobs:
           sys.exit(1 if failed else 0)
           EOF
 
+      # ADR-0005：不能連網。函式庫的 Manifest 會併進來，所以看打包後的 APK，不看我們自己的 Manifest。
+      - name: The app must not be able to use the network
+        run: |
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -n 1)"
+          PERMISSIONS="$("$AAPT2" dump permissions app/build/outputs/apk/debug/app-debug.apk)"
+          # 先確認讀得到東西，否則下面的「找不到」什麼都沒證明。
+          grep -q '^package: com.bopomofobruce$' <<<"$PERMISSIONS"
+          if grep 'android.permission.INTERNET' <<<"$PERMISSIONS"; then
+            echo "::error::the APK asks for INTERNET"
+            exit 1
+          fi
+
       # 候選的內容與順序取決於 libchewing 與字典，不靠 Android 就能驗；實機測試 CI 不跑，這裡補上。
       # 放在 assembleDebug 之後：字典檔由那一步下載。
       - name: Native host test
-        run: ./decoder-native/scripts/run_host_test.sh -fsanitize=address,undefined
+        # 沒有 no-recover 的話，UBSan 只印訊息、照樣回 0。
+        run: ./decoder-native/scripts/run_host_test.sh -fsanitize=address,undefined -fno-sanitize-recover=all
+
+      # RoomPersonalDictionaryTest 要手機才能跑；這裡至少守住排序、計數與時鐘倒退的 SQL。
+      - name: Personal dictionary SQL
+        run: python3 decoder/scripts/test_personal_dict_sql.py
 
       - name: Ktfmt check
         run: ./gradlew --no-daemon ktfmtCheck
