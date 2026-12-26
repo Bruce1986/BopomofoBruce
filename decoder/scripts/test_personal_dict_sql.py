@@ -26,7 +26,8 @@ def queries():
 
 def create_table():
     newest = max(SCHEMAS.glob("*.json"), key=lambda p: int(p.stem))
-    entity, = json.loads(newest.read_text(encoding="utf-8"))["database"]["entities"]
+    entities = json.loads(newest.read_text(encoding="utf-8"))["database"]["entities"]
+    entity, = (e for e in entities if e["tableName"] == "personal_dict")
     return entity["createSql"].replace("${TABLE_NAME}", entity["tableName"])
 
 
