@@ -24,7 +24,9 @@ import fetch_sources
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPOSITORY = HERE.parents[2]
-INTERFERING = HERE / "interfering.tsv"  # calibrate_bopomola.py 產生
+# 兩份名單都由 calibrate_bopomola.py 產生。
+INTERFERING = HERE / "interfering.tsv"
+REMOVED = HERE / "removed.tsv"  # 會把原本打得對的結果改掉的詞（§5 門檻 2）
 TSI_CSV = "data/dict/chewing/tsi.csv"
 TSI_SHA256 = "c889a1ac3ae1901b3f8f62748bc41b958f010bf995f7f88dbaf9e3494f341428"
 CALIBRATION_VERSION = "1"
@@ -51,7 +53,8 @@ COMMON_FREQUENCY = 7617  # tsi.csv 詞頻的第 99 百分位
 
 # 沒擋到任何列的規則也要出現在 manifest（寫 0）。
 RULES = (f"標籤不收：{FORBIDDEN_LABEL}", "標籤不收：其他", "讀音無法解析", "音節數不等於字數", "迷因標為 offensive",
-         "tsi.csv 已有的詞", "含非漢字", "同詞同讀音重複", "碰撞過濾（2 音節）")
+         "tsi.csv 已有的詞", "含非漢字", "同詞同讀音重複", "碰撞過濾（2 音節）",
+         "門檻 2 移出")
 
 SYLLABLE = re.compile("(?=[ㄅ-ㄩ])[ㄅ-ㄙ]?[ㄧㄨㄩ]?[ㄚ-ㄦ]?[ˊˇˋ˙]?")
 
@@ -267,7 +270,7 @@ def read_lines(path):
 
 
 def scope_line(kept):
-    """名單檔的第一列：算名單時的收詞範圍。"""
+    """名單檔的第一列：算名單時的收詞範圍（移出名單是移出前的範圍）。"""
     text = "".join(f"{word}\t{' '.join(reading)}\n" for word, reading in sorted(kept))
     return f"# scope {hashlib.sha256(text.encode()).hexdigest()}"
 
@@ -283,16 +286,24 @@ def parse_keys(lines, name):
     return keys
 
 
-def read_interfering(path, kept):
+def read_list(path, kept):
     """第一列是 scope_line()，之後每列 `詞<tab>讀音`。收詞範圍變了就停，要重算名單。"""
     scope, *lines = read_lines(path)
     if scope != scope_line(kept):
-        raise BuildError(f"{path.name} 是用別的收詞範圍算的，先跑 calibrate_bopomola.py interfering")
+        raise BuildError(f"{path.name} 是用別的收詞範圍算的，先用 calibrate_bopomola.py 重算")
     return parse_keys(lines, path.name)
 
 
-def load(libchewing):
-    """讀來源檔並過濾。"""
+def remove(kept, dropped, keys):
+    """拿掉門檻 2 移出的詞。名單裡有不在收詞範圍的詞就停：名單過期了。"""
+    if not keys <= kept.keys():
+        raise BuildError(f"移出名單有 {len(keys - kept.keys())} 個詞不在收詞範圍，要重算名單")
+    return ({key: rows for key, rows in kept.items() if key not in keys},
+            {**dropped, "門檻 2 移出": len(keys)})
+
+
+def load(libchewing, removed=REMOVED):
+    """讀來源檔並過濾。`removed` 是移出名單的路徑；None 代表不移出。"""
     fetcher = fetch_sources.Fetcher(fetch_sources.cache_root())
     if fetcher.missing():
         raise BuildError("來源檔不齊或雜湊不符，先跑 fetch_sources.py")
@@ -302,6 +313,8 @@ def load(libchewing):
     offensive = parse_offensive(read_lines(source / MEME_CLASSES))
 
     kept, dropped = select(rows_by_file, offensive, tsi)
+    if removed is not None:
+        kept, dropped = remove(kept, dropped, read_list(removed, kept))
     scores = pack_scores(rows_by_file)
     return Inputs(tsi, kept, dropped, scores)
 
@@ -310,7 +323,7 @@ def build(libchewing, output):
     commit = check_libchewing(libchewing)
     tsi, kept, dropped, scores = load(libchewing)
     levels = check_levels(scores, CALIBRATION)
-    interfering = read_interfering(INTERFERING, kept)
+    interfering = read_list(INTERFERING, kept)
     result, adjusted = frequencies(kept, scores, tsi, CALIBRATION, interfering)
 
     with tempfile.TemporaryDirectory() as work:
@@ -340,6 +353,7 @@ def build(libchewing, output):
             "words": len({word for word, _ in result}),
             "adjusted": adjusted,
             "interfering_sha256": fetch_sources.sha256_of(INTERFERING),
+            "removed_sha256": fetch_sources.sha256_of(REMOVED),
             "csv_sha256": fetch_sources.sha256_of(csv_path),
             "dat_sha256": fetch_sources.sha256_of(dat_path),
             "entry_fields": ["詞", "讀音", "來源標籤，第一個是採用分數的那個"],
