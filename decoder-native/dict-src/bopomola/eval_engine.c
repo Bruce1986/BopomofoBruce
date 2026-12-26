@@ -106,6 +106,7 @@ int main(int argc, char** argv) {
         }
         line[length] = '\0';
         if (is_app) {
+            /* Never NULL afterwards: bpmf_input() sets it to "" before it can return (see bpmf.h). */
             char* list = NULL;
             bpmf_input(app, line, &list);
             printf("%.*s\t\n", (int)strcspn(list, "\n"), list);
