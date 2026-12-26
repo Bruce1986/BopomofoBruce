@@ -219,6 +219,22 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(4, self.fetcher().run())
         self.assertIsNone(self.cooldown())
 
+    def test_a_wrong_body_is_a_failed_probe_even_if_the_disk_is_full(self):
+        self.block()
+        self.time += DAY
+        self.site.faults = {2: "wrong"}
+        with mock.patch.object(pathlib.Path, "write_bytes", side_effect=OSError("磁碟滿了")):
+            self.assert_stops(1)
+        self.assertEqual(self.time + 2 * DAY, self.cooldown()["until"])
+
+    def test_a_local_write_failure_is_still_named_if_the_log_cannot_be_written(self):
+        fetcher = self.fetcher()
+        fetcher._log = mock.Mock(side_effect=OSError("紀錄檔壞了"))
+        with mock.patch.object(pathlib.Path, "write_bytes", side_effect=OSError("磁碟滿了")), \
+                self.assertRaisesRegex(OSError, "磁碟滿了（這個請求沒記到紀錄檔：紀錄檔壞了）"):
+            fetcher.run()
+        self.assertEqual(1, len(self.site.requests))
+
     def test_a_good_probe_lifts_the_cooldown_even_if_the_log_cannot_be_written(self):
         self.block()
         self.time += DAY
@@ -230,7 +246,7 @@ class FetchTest(unittest.TestCase):
         self.assertIsNone(self.cooldown())
 
     def test_an_interruption_after_the_response_is_logged_as_one(self):
-        with mock.patch.object(fetch_sources, "sha256_of", side_effect=KeyboardInterrupt), \
+        with mock.patch.object(pathlib.Path, "write_bytes", side_effect=KeyboardInterrupt), \
                 self.assertRaises(KeyboardInterrupt):
             self.fetcher().run()
         log = (self.root / "requests.log").read_text(encoding="utf-8").splitlines()

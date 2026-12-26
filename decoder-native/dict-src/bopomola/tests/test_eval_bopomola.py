@@ -286,6 +286,12 @@ class EvaluateTest(unittest.TestCase):
         self.assertEqual(2, status, text)
         self.assertIn("評測作廢：", text)
 
+    def test_an_unusable_cache_directory_voids_the_evaluation(self):
+        with mock.patch.object(ev.fetch_sources, "cache_root", side_effect=OSError("在 repo 裡面")):
+            status, text = self.run_main()
+        self.assertEqual(2, status, text)
+        self.assertIn("評測作廢：在 repo 裡面", text)
+
     def test_text_that_cannot_be_encoded_voids_the_evaluation(self):
         path = self.write("new.dat", "n w=新詞\n")
         status, text = self.run_main("--extra-dict", str(path), "--probe", "新詞|n \udcff")
