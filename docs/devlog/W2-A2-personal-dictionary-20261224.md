@@ -9,7 +9,7 @@
 ## 維護者的選擇（未經 owner 確認）
 
 - **最近選過的排第一，不看次數**：改字一次，下次第一候選就是改過的詞。代價是「他／她」這種輪流用的詞，順序會跟著上一次的選擇變。另一個做法是依次數加權，比較穩，但要改好幾次才會翻過來。`freq` 照 DEVPLAN 記著，目前不影響排序。
-- **字數和音節數不符的不學**：`bpmf_input()` 目前對多音節 buffer 只回最後一個音節的候選，學了會變成「ㄋㄧˇㄏㄠˇ → 郝」。所以現在實際上只學得到單字。
+- **字數和音節數不符的不學**：`bpmf_input()` 當時對多音節 buffer 只回最後一個音節的候選，學了會變成「ㄋㄧˇㄏㄠˇ → 郝」。所以那時實際上只學得到單字；整句轉換接上後見 [W2-A4](W2-A4-decoder-wiring-20261225.md)。
 - **字典讀寫失敗不擋打字**：交給 `onDictionaryError`，然後當作沒有個人字典。
 
 ## 沒有滿足 ADR-0007「動工前提之二」
@@ -21,7 +21,7 @@
 - 接線：#16 合併後，由 `DecoderModule` 把 `ChewingZhuyinDecoder` 包進 `PersonalizedZhuyinDecoder`；`onDictionaryError` 至少要記 log。
 - `:ime` 接上之前要有「這一欄不要學習」的開關（密碼欄、`IME_FLAG_NO_PERSONALIZED_LEARNING`）。
 - 設定頁的個人字典管理（列出、清空）還沒有查詢介面，W2-C 做的時候再加。
-- CI 不跑 `connectedDebugAndroidTest`，SQL 只有實機測試守著。Android 9（SQLite 3.22）沒有實機跑過。
+- CI 不跑 `connectedDebugAndroidTest`；SQL 本身從 2026-12-26 起由 `decoder/scripts/test_personal_dict_sql.py` 在 CI 守著，Room 的開檔與重開仍只有實機測試。Android 9（SQLite 3.22）沒有實機跑過。
 
 ## 驗證
 
