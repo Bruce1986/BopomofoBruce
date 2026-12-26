@@ -49,6 +49,7 @@ MIN_COOLDOWN_SECONDS = 60
 MAX_COOLDOWN_SECONDS = 366 * 24 * 60 * 60
 REQUEST_INTERVAL_SECONDS = 2
 TIMEOUT_SECONDS = 60
+REPOSITORY = pathlib.Path(__file__).resolve().parents[3]
 TAIPEI = datetime.timezone(datetime.timedelta(hours=8))
 
 
@@ -68,7 +69,11 @@ def cache_root():
     base = os.environ.get("XDG_CACHE_HOME", "")
     if not os.path.isabs(base):
         base = os.path.join(os.path.expanduser("~"), ".cache")
-    return pathlib.Path(base) / "bopomofobruce" / "bopomola"
+    root = pathlib.Path(base) / "bopomofobruce" / "bopomola"
+    # 原檔不進版控，冷卻檔要由所有 worktree 共用，所以不可以落在這個 checkout 裡。
+    if REPOSITORY in root.resolve().parents:
+        raise OSError(f"快取目錄在 repo 裡面，請改設 XDG_CACHE_HOME：{root}")
+    return root
 
 
 def sha256_of(path):
@@ -211,14 +216,13 @@ class Fetcher:
         outcome = "中斷"
         headers = None
         reason = None
+        body = b""
         try:
             try:
                 with self.opener.open(request, timeout=TIMEOUT_SECONDS) as response:
                     outcome = str(response.status)
                     if response.status == 200:
-                        with open(partial, "wb") as stream:
-                            for block in iter(lambda: response.read(1 << 20), b""):
-                                stream.write(block)
+                        body = b"".join(iter(lambda: response.read(1 << 20), b""))
             except urllib.error.HTTPError as error:
                 outcome, headers = str(error.code), error.headers
                 error.close()
@@ -228,9 +232,15 @@ class Fetcher:
             blocked = outcome in map(str, BLOCKED_STATUSES)
             if outcome != "200":
                 reason = f"HTTP {outcome}" if outcome.isdigit() else outcome
-            elif sha256_of(partial) != self.sources[path]:
-                reason = "SHA-256 不符"
-                outcome = "200 SHA-256 不符"
+            else:
+                # 在接連線錯誤的 try 外面才寫檔：本機寫不進去不是網路錯誤，不可以讓冷卻加倍。
+                partial.write_bytes(body)
+                if sha256_of(partial) != self.sources[path]:
+                    reason = "SHA-256 不符"
+                    outcome = "200 SHA-256 不符"
+        except OSError as error:
+            self._log(url, f"{outcome} 本機檔案錯誤 {type(error).__name__}")
+            raise
         except BaseException:
             # 被打斷（例如 Ctrl-C）時請求多半已經送出，一樣要留下一行。
             self._log(url, "中斷" if outcome == "中斷" else f"{outcome} 中斷")
@@ -253,8 +263,8 @@ class Fetcher:
 def main(arguments=None):
     # 先解析參數：--help 或打錯的參數都不可以開始下載。
     argparse.ArgumentParser(description="下載善解釘選版本的來源檔到使用者快取（不收任何參數）").parse_args(arguments)
-    fetcher = Fetcher(cache_root())
     try:
+        fetcher = Fetcher(cache_root())
         count = fetcher.run()
     except FetchStopped as error:
         print(f"停止：{error}", file=sys.stderr)
