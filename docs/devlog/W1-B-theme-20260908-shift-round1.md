@@ -117,8 +117,8 @@
 
 > ⚠️ **更正（round 2）**：本節原文還寫了「把 `contrastRatio` 的 `+0.05` 偏移拿掉，結果相同」，
 > 並把它與 gamma 突變並列為等效證據。**那是錯的，而且我沒有自己驗算就寫進了永久紀錄。**
-> 移除 `+0.05` 偏移在數學上**只會讓比值變大**： $L_1 \ge L_2 \ge 0$ 時
-> $L_1/L_2 \ge (L_1+0.05)/(L_2+0.05)$ 恆成立（分子分母同加正常數會把比值拉向 1）。而
+> 移除 `+0.05` 偏移在數學上**只會讓比值變大**： $`L_1 \ge L_2 \ge 0`$ 時
+> $`L_1/L_2 \ge (L_1+0.05)/(L_2+0.05)`$ 恆成立（分子分母同加正常數會把比值拉向 1）。而
 > `BuiltInThemesContrastTest` 的 12 條全是 `ratio >= 門檻` 的下限檢查，所以這個突變**不論修正
 > 前後都不可能讓它們變紅**——它從一開始就不是能區分修正前後的突變。實測確認：修正後這個
 > 突變下 `BuiltInThemesContrastTest` 0 紅、只有 `AccentColorSelectionTest` 1 紅（後者測的是
@@ -196,7 +196,7 @@ reviewer 推翻了我原本的假設（「2.9 是為了讓現值通過而調鬆�
    要覆蓋需要引入 Robolectric（`@Config(sdk = ...)`）。**加測試框架相依屬設計決定，未自行處理。**
    這與已登記的「動態色實際桌布數字未實機驗證」不同：那是值對不對，這是**開關有沒有接上**。
 2. HANDOVER §3-3 深色對比取捨——**「數學上互斥」只在 `candidateText` 維持 `#E6E1E5` 時成立**。
-   實測：對 `background` 達 3:1 需相對亮度 $L \ge 0.1339$ ，白字達 4.5:1 需 $L \le 0.1307$ ，差 0.0032（是
+   實測：對 `background` 達 3:1 需相對亮度 $`L \ge 0.1339`$ ，白字達 4.5:1 需 $`L \le 0.1307`$ ，差 0.0032（是
    險些擦身而過，不是根本不可能）。`candidateText` 改純白後上限放寬到 0.1833，可行區間非空
    ——光是灰階就有 16 個解，例如 `#676767`（對 background 3.03、白字 5.66）。
    代價：`KeyboardColors` 只有單一 `candidateText` 欄位（`:common` 已凍結），改色會同時影響
@@ -322,7 +322,7 @@ round 2 的整個動機就是「round 1 寫了沒驗算的突變宣稱」。結�
 
 ## D. 容差 5e-4 的依據補進 KDoc
 
-reviewer 實測： $d(\text{ratio})/d\gamma \approx 2.53$ ，期望值 4.5422 與精確值 4.542224959605253 只差
+reviewer 實測： $`d(\text{ratio})/d\gamma \approx 2.53`$ ，期望值 4.5422 與精確值 4.542224959605253 只差
 2.5e-5，裕度約 4.75e-4——換算下來 **gamma 只要偏離 2.4 約 ±0.00019（相對誤差 0.008%）就會
 讓這條紅**，而且是全套 60 條裡唯一會紅的（其餘都只做 `>= 門檻` 的粗檢查）。它比看起來緊得多。
 也不會偶發紅：IEEE-754 在同一份程式碼與輸入下是決定性的，跨平台 `pow()` 差異約 1 ULP
@@ -330,9 +330,9 @@ reviewer 實測： $d(\text{ratio})/d\gamma \approx 2.53$ ，期望值 4.5422 �
 
 ## E. 更正框的數學論證少了一個退化點
 
-round 2 寫「移除偏移在數學上只會讓比值變大，對所有 $L_1 \ge L_2 \ge 0$ 恆成立」。 $L_2 > 0$ 時交叉
-相乘可證無誤；但 $L_1 = L_2 = 0$ （黑色自比）時左式是 $0/0$ ，IEEE-754 下是 NaN，既不是
-「變大」也不滿足 $\ge$ （ $\text{NaN} \ge x$ 恆為 false）。不影響該節的結論（那個突變確實無法區分修正
+round 2 寫「移除偏移在數學上只會讓比值變大，對所有 $`L_1 \ge L_2 \ge 0`$ 恆成立」。 $`L_2 > 0`$ 時交叉
+相乘可證無誤；但 $`L_1 = L_2 = 0`$ （黑色自比）時左式是 $`0/0`$ ，IEEE-754 下是 NaN，既不是
+「變大」也不滿足 $`\ge`$ （ $`\text{NaN} \ge x`$ 恆為 false）。不影響該節的結論（那個突變確實無法區分修正
 前後），但論證少了一個 case，已補上但書。
 
 ## 已驗證、沒有問題
@@ -437,7 +437,7 @@ L(#FF0000) = 0.2126   L(#00FF00) = 0.7152   L(#0000FF) = 0.0722   L(#FFFFFF) = 1
 - `1e-9` 恰當（最小真突變位移 2.8e-4、浮點雜訊上界 2.7e-16，兩側各留五個數量級），但缺推導，
   且**不可為了與 `5e-4` 風格一致而放寬**——放到 1e-4 以上，門檻縮小那一類就靜默失守。已補註。
 - `5e-4` 那段的依據引錯：IEEE-754 **並未**要求 `pow` 正確捨入，正確依據是 JLS 對
-  `Math.pow` 的「誤差 $\le 1$ ulp」（逐位元一致要 `StrictMath`）——而同 repo 的
+  `Math.pow` 的「誤差 $`\le 1`$ ulp」（逐位元一致要 `StrictMath`）——而同 repo 的
   `BuiltInThemesContrastTest` 寫的正是「JLS 不保證跨 JVM 逐位元一致」，兩處方向相反。已統一。
 - 測試名 `the linear segment below the gamma threshold is pinned` 只描述了一半（`#0B0B0B`
   釘的是門檻**上方**）。已改成 `the gamma threshold boundary is pinned from both sides`。
@@ -531,7 +531,7 @@ owner 對兩項 W1-B 的待裁決事項給了決定，本節記錄實作與驗�
 | 項目 | 現況 |
 |---|---|
 | 實體裝置 | **已連線**：`ASUS_AI2302`（Zenfone 10），Android 15 / **API 35** |
-| Material You 支援 | ✓ API 35（ $\ge 31$ ），**動態取色路徑在這台上是真的會走到的** |
+| Material You 支援 | ✓ API 35（ $`\ge 31`$ ），**動態取色路徑在這台上是真的會走到的** |
 | `:theme` 的 instrumentation runner | **已宣告**：`testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"` |
 | version catalog | 已有 `androidx-test-ext-junit`、`androidx-test-runner`、`androidx-test-espresso-core`，甚至 `de.mannodermaus.junit5:android-test-runner`（androidTest 的 JUnit 5 支援） |
 | `adb` | `$ANDROID_HOME/platform-tools/adb`，裝置已授權 |
@@ -858,7 +858,7 @@ Light `keyFill` 改成 `#FEFEFE`（色值不設絕對快照是刻意的）；亮
     另外「與 `BuiltInThemes` 的 1.84 是同一個數字只是巧合」也不對：選到的色值 `#4A4458` 確實相同，是背景不同才讓數字不同。
 - 🟡 **測試碼的 13 處敘述**（都只改文字）：
   - `ContrastFormulaKnownValuesTest`：黑白那條對「三個權重改掉」並非全綠（值改掉會紅，只有互相對調才綠）；class KDoc 的
-    「除了黑白之外全部是反算」與後補的權重測試矛盾；容差論證引用的 `pow` 值是另一條測試的；「JLS 規定 `pow` 誤差 $\le 1$ ulp」
+    「除了黑白之外全部是反算」與後補的權重測試矛盾；容差論證引用的 `pow` 值是另一條測試的；「JLS 規定 `pow` 誤差 $`\le 1`$ ulp」
     出處寫錯（是 `java.lang.Math` 的 Javadoc，`BuiltInThemesContrastTest` 同一個錯）；R↔B 對調的紅燈條數是舊快照。
   - `BuiltInThemesContrastTest`：把 `candidateHighlight` 的舊色 `#4A4458` 說成 `keyAccent` 的舊值（應是 `#4F378B`）；
     「R−2、G−1」漏了 B−2（照字面改不會翻紅）；「與 `candidateHighlight` 同源地無法三全其美」停在已被推翻的狀態；
