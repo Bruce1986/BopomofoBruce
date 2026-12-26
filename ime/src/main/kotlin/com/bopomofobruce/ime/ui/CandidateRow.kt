@@ -64,6 +64,7 @@ internal fun CandidateRow(
         }
         val scroll = rememberLazyListState()
         LaunchedEffect(input.candidates, input.cursorIndex) {
+            // 不必檢查範圍：InputState 建構時就保證 cursorIndex 在候選範圍內，沒有候選時是 0。
             scroll.scrollToItem(input.cursorIndex)
         }
         LazyRow(Modifier.weight(1f).fillMaxHeight(), scroll) {
