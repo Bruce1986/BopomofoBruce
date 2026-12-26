@@ -83,8 +83,8 @@ object EmojiKeyboards {
                     showKeyboardKey("顏文字", kaomojiPageId(KaomojiCategory.entries.first())),
                     showKeyboardKey("上頁", previousId),
                     showKeyboardKey("下頁", nextId),
-                    KeyData("⌫", KeyAction.Backspace),
-                    KeyData("⏎", KeyAction.Enter),
+                    backspaceKey(),
+                    enterKey(),
                 )
             StaticKeyboardDef(
                 id,
@@ -100,8 +100,8 @@ object EmojiKeyboards {
                 backKey(),
                 showKeyboardKey("表情", emojiPageId(EmojiCategory.entries.first(), page = 0)),
                 KeyData("空白", KeyAction.Space, weight = 2f),
-                KeyData("⌫", KeyAction.Backspace),
-                KeyData("⏎", KeyAction.Enter),
+                backspaceKey(),
+                enterKey(),
             )
         return KaomojiCategory.entries.map { category ->
             val content =
@@ -122,4 +122,8 @@ object EmojiKeyboards {
         KeyData(label, EmojiActions.showKeyboard(keyboardId))
 
     private fun backKey() = KeyData("返回", KeyAction.Custom(Keyboards.GENERIC_BACK_CUSTOM_ID))
+
+    private fun backspaceKey() = KeyData("⌫", KeyAction.Backspace)
+
+    private fun enterKey() = KeyData("⏎", KeyAction.Enter)
 }
