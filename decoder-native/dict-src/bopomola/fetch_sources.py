@@ -145,10 +145,15 @@ class Fetcher:
             data = json.loads(self.cooldown_path.read_text(encoding="utf-8"))
             if not isinstance(data, dict):
                 raise ValueError("不是物件")
-            written, until = float(data["written_at"]), float(data["until"])
+            written, until = data["written_at"], data["until"]
+            if isinstance(written, bool) or isinstance(until, bool):
+                raise ValueError("不是數字")  # float(False) 是 0，會被當成早就期滿
+            written, until = float(written), float(until)
             # NaN 與任何時刻比較都是假，會被當成期滿；無限大或太大的值印不成日期。
             if not (math.isfinite(written) and math.isfinite(until)):
                 raise ValueError("不是有限的數字")
+            if until < written:
+                raise ValueError("解除時刻早於寫入時刻")
             until_text = _format_time(until)
         except (ValueError, KeyError, TypeError, OverflowError, OSError) as error:
             raise FetchStopped(f"冷卻檔讀不懂，請人工檢查：{self.cooldown_path}") from error

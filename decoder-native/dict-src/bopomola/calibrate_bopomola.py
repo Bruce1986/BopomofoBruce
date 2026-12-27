@@ -106,8 +106,8 @@ class Bench:
         self.work = work
         self.program = options.engine
         for name, expected in evaluation.DATA_SHA256.items():
-            evaluation.check_sha256(options.data_dir / name, expected)
             shutil.copyfile(options.data_dir / name, work / name)
+            evaluation.check_sha256(work / name, expected)
         self.tool = build.build_tool(libchewing)
         self.inputs = build.load(libchewing, None)
         self.tsi_frequencies = evaluation.load_frequencies(libchewing / build.TSI_CSV)
