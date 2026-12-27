@@ -17,11 +17,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.bopomofobruce.common.Candidate
+import com.bopomofobruce.common.KeyAction
 import com.bopomofobruce.common.KeyData
+import com.bopomofobruce.common.KeyboardDef
 import com.bopomofobruce.common.KeyboardDimens
 import com.bopomofobruce.common.KeyboardTheme
 import com.bopomofobruce.ime.ImeUiState
 import com.bopomofobruce.ime.KeyboardPage
+import com.bopomofobruce.keyboards.Keyboards
 
 /** 整個輸入法畫面：上面一條候選列，下面是鍵盤。候選列一直佔著位置，出現候選時鍵盤才不會跳動。 */
 @Composable
@@ -35,7 +38,7 @@ fun KeyboardScreen(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val keyboard = state.keyboard(isLandscape)
+    val keyboard = shownKeyboard(state.keyboard(isLandscape), state.hasZhuyin)
     // 系統語言由右到左時也不可以翻轉：鍵位是固定的，注音與候選也是由左到右讀。
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(
@@ -65,6 +68,15 @@ fun KeyboardScreen(
                 )
             SoftKeyboard(keyboard, state.isShifted, theme, keyHeight.dp, onKey, onRepeat)
         }
+    }
+}
+
+/** 不能用注音的欄位不畫「注音」鍵；它在控制列，少一顆時其他鍵會撐滿。 */
+internal fun shownKeyboard(keyboard: KeyboardDef, hasZhuyin: Boolean): KeyboardDef {
+    if (hasZhuyin) return keyboard
+    val toZhuyin = KeyAction.Custom(Keyboards.SWITCH_TO_ZHUYIN_CUSTOM_ID)
+    return object : KeyboardDef by keyboard {
+        override val rows = keyboard.rows.map { row -> row.filterNot { it.action == toZhuyin } }
     }
 }
 

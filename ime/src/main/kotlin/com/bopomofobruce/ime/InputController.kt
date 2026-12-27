@@ -21,12 +21,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** 畫面要畫的東西。[isZhuyinUnavailable]：注音引擎載入失敗，注音鍵沒有候選，其他鍵盤照常。 */
+/** 畫面要畫的東西。[isZhuyinUnavailable]：注音引擎載入失敗，注音鍵沒有候選，其他鍵盤照常。[hasZhuyin]：這一欄能不能切到注音。 */
 data class ImeUiState(
     val page: KeyboardPage = KeyboardPage.ZHUYIN,
     val input: InputState = InputState.EMPTY,
     val isShifted: Boolean = false,
     val isZhuyinUnavailable: Boolean = false,
+    val hasZhuyin: Boolean = true,
     /** 在 [KeyboardPage.EMOJI] 時，是哪一份 emoji 或顏文字鍵盤。 */
     val emoji: KeyboardDef? = null,
 ) {
@@ -101,6 +102,7 @@ class InputController(
                     ImeUiState(
                         navigator.current,
                         isZhuyinUnavailable = isZhuyinUnavailable,
+                        hasZhuyin = navigator.hasZhuyin,
                         emoji = navigator.emoji,
                     )
                 if (mayRetryLoading) decoder = null // 要在建立 Session 之前：它會用到 decoder
@@ -229,6 +231,7 @@ class InputController(
                     current.chain.state.value,
                     current.shift.active.value,
                     isZhuyinUnavailable,
+                    current.navigator.hasZhuyin,
                     current.navigator.emoji,
                 )
             }

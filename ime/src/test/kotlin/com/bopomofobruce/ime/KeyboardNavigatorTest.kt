@@ -74,12 +74,35 @@ class KeyboardNavigatorTest {
     }
 
     @Test
-    fun `password and url fields keep their own Latin keyboard`() {
-        for ((type, page) in listOf(ImeInputType.PASSWORD to PASSWORD, ImeInputType.URL to URL)) {
-            assertEquals(
-                listOf(page, SYMBOL, page, SYMBOL, ZHUYIN, page),
-                walk(type, SymbolToggle, LanguageToggle, SymbolToggle, toZhuyin, LanguageToggle),
-            )
+    fun `url fields keep their own Latin keyboard`() {
+        assertEquals(
+            listOf(URL, SYMBOL, URL, SYMBOL, ZHUYIN, URL),
+            walk(
+                ImeInputType.URL,
+                SymbolToggle,
+                LanguageToggle,
+                SymbolToggle,
+                toZhuyin,
+                LanguageToggle,
+            ),
+        )
+    }
+
+    @Test
+    fun `no key leads to zhuyin in a password field`() {
+        assertEquals(
+            listOf(PASSWORD, SYMBOL, PASSWORD, SYMBOL, PASSWORD, PASSWORD),
+            walk(
+                ImeInputType.PASSWORD,
+                SymbolToggle,
+                LanguageToggle,
+                SymbolToggle,
+                toZhuyin,
+                LanguageToggle,
+            ),
+        )
+        for (type in ImeInputType.entries) {
+            assertEquals(type != ImeInputType.PASSWORD, KeyboardNavigator(type).hasZhuyin, "$type")
         }
     }
 

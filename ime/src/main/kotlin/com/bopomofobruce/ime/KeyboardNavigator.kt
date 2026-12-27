@@ -33,6 +33,9 @@ enum class KeyboardPage(
  * 用堆疊記來源：符號頁疊在原本的鍵盤上，「返回」彈出一層；注音與英文是主鍵盤，切換時整個換掉，不往上疊。
  */
 class KeyboardNavigator(type: ImeInputType = ImeInputType.TEXT, isAsciiOnly: Boolean = false) {
+    /** 密碼欄不給用注音（owner 2026-12-27 裁決）：打字時注音與候選會明文顯示在畫面上。 */
+    val hasZhuyin = type != ImeInputType.PASSWORD
+
     /** 這個欄位的英文鍵盤：密碼、網址欄有專用的，切語言時回到它，不要換成通用的。 */
     private val latin: KeyboardPage
     private val pages: ArrayDeque<KeyboardPage>
@@ -71,8 +74,9 @@ class KeyboardNavigator(type: ImeInputType = ImeInputType.TEXT, isAsciiOnly: Boo
             KeyAction.SymbolToggle ->
                 if (current == KeyboardPage.SYMBOL) goBack() else pages.addLast(KeyboardPage.SYMBOL)
             KeyAction.LanguageToggle ->
-                switchTo(if (current == latin) KeyboardPage.ZHUYIN else latin)
-            KeyAction.Custom(Keyboards.SWITCH_TO_ZHUYIN_CUSTOM_ID) -> switchTo(KeyboardPage.ZHUYIN)
+                switchTo(if (current == latin && hasZhuyin) KeyboardPage.ZHUYIN else latin)
+            KeyAction.Custom(Keyboards.SWITCH_TO_ZHUYIN_CUSTOM_ID) ->
+                switchTo(if (hasZhuyin) KeyboardPage.ZHUYIN else latin)
             KeyAction.Custom(Keyboards.GENERIC_BACK_CUSTOM_ID) -> goBack()
             KeyAction.Custom(Keyboards.SWITCH_TO_EMOJI_CUSTOM_ID) ->
                 showEmoji(EmojiKeyboards.firstPage)
