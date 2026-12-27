@@ -20,12 +20,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** 畫面要畫的東西。[isZhuyinUnavailable]：注音引擎載入失敗，注音鍵沒有候選，其他鍵盤照常。 */
+/** 畫面要畫的東西。[isZhuyinUnavailable]：注音引擎載入失敗，注音鍵沒有候選，其他鍵盤照常。[hasZhuyin]：這一欄能不能切到注音。 */
 data class ImeUiState(
     val page: KeyboardPage = KeyboardPage.ZHUYIN,
     val input: InputState = InputState.EMPTY,
     val isShifted: Boolean = false,
     val isZhuyinUnavailable: Boolean = false,
+    val hasZhuyin: Boolean = true,
 )
 
 /** 對輸入欄位的實際操作；一次連線一個。 */
@@ -93,7 +94,11 @@ class InputController(
                 // 載入中才排進來的換欄位管不到，要等載入完才換頁。
                 session = null
                 _state.value =
-                    ImeUiState(navigator.current, isZhuyinUnavailable = isZhuyinUnavailable)
+                    ImeUiState(
+                        navigator.current,
+                        isZhuyinUnavailable = isZhuyinUnavailable,
+                        hasZhuyin = navigator.hasZhuyin,
+                    )
                 if (mayRetryLoading) decoder = null // 要在建立 Session 之前：它會用到 decoder
                 session = Session(field, connection, navigator, old?.pressed ?: mutableSetOf())
                 recover { resetDecoder() }
@@ -220,6 +225,7 @@ class InputController(
                     current.chain.state.value,
                     current.shift.active.value,
                     isZhuyinUnavailable,
+                    current.navigator.hasZhuyin,
                 )
             }
     }
