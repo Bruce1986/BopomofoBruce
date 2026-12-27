@@ -70,7 +70,8 @@ class EmojiCatalogTest {
 
         assertTrue(hasRightStyle("😀"))
         assertTrue(hasRightStyle("❤️"))
-        for (wrong in listOf("🥱", "🥱\uFE0F", "⚧\uFE0F", "❤", "🕶", "😀\uFE0F", "x", "x\uFE0F")) {
+        for (wrong in
+            listOf("", "🥱", "🥱\uFE0F", "⚧\uFE0F", "❤", "🕶", "😀\uFE0F", "x", "x\uFE0F")) {
             assertFalse(hasRightStyle(wrong), wrong)
         }
     }
@@ -112,6 +113,7 @@ class EmojiCatalogTest {
     }
 
     private fun hasRightStyle(emoji: String): Boolean {
+        if (emoji.isEmpty()) return false
         val expected = if (emoji.endsWith("\uFE0F")) TEXT_BY_DEFAULT else COLOR_BY_DEFAULT
         return expected.any { emoji.codePointAt(0) in it }
     }
