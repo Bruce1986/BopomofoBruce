@@ -3,9 +3,11 @@
 import json
 import pathlib
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 DIRECTORY = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DIRECTORY))
@@ -215,6 +217,45 @@ class LibchewingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as empty:
             with self.assertRaisesRegex(BuildError, "submodule update --init"):
                 build.check_libchewing(pathlib.Path(empty))
+
+
+    def test_an_untracked_file_is_found_whatever_the_git_settings(self):
+        with tempfile.TemporaryDirectory() as repository:
+            for command in (["init", "-q"], ["config", "status.showUntrackedFiles", "no"]):
+                subprocess.run(["git", *command], cwd=repository, check=True)
+            build.check_clean(repository)
+            pathlib.Path(repository, "build.rs").touch()
+            with self.assertRaisesRegex(build.BuildError, "未提交"):
+                build.check_clean(repository)
+
+    def test_the_tool_is_where_cargo_says(self):
+        def message(name, executable):
+            return json.dumps({"target": {"name": name}, "executable": executable})
+        lines = [message("chewing", None), message("other", "/x/other"),
+                 message("chewing-cli", "/x/triple/release/chewing-cli"),
+                 '{"reason": "build-finished"}']
+        with mock.patch.object(build, "output_of", return_value="\n".join(lines)):
+            self.assertEqual(pathlib.Path("/x/triple/release/chewing-cli"),
+                             build.build_tool(pathlib.Path("x")))
+        with mock.patch.object(build, "output_of", return_value=lines[0]), \
+                self.assertRaisesRegex(build.BuildError, "chewing-cli"):
+            build.build_tool(pathlib.Path("x"))
+
+    def test_two_builds_must_be_identical(self):
+        with tempfile.TemporaryDirectory() as work:
+            dat_path = pathlib.Path(work, "bopomola.dat")
+            for contents in ([b"a", b"a"], [b"a", b"b"]):
+                remaining = iter(contents)
+
+                def build_dat(tool, csv_path, path, remaining=remaining):
+                    path.write_bytes(next(remaining))
+                with self.subTest(contents), mock.patch.object(build, "build_dat", build_dat):
+                    if contents[0] == contents[1]:
+                        build.build_dat_twice("tool", "csv", dat_path)
+                        self.assertEqual(b"a", dat_path.read_bytes())
+                    else:
+                        with self.assertRaisesRegex(build.BuildError, "兩次"):
+                            build.build_dat_twice("tool", "csv", dat_path)
 
 
 class CommittedFilesTest(unittest.TestCase):
