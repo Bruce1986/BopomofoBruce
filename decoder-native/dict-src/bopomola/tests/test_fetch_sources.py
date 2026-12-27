@@ -173,7 +173,9 @@ class FetchTest(unittest.TestCase):
         self.root.mkdir(parents=True)
         for content in ("{", "[]", "{}", '{"written_at": 1}', '{"written_at": null, "until": 2}',
                         '{"written_at": 0, "until": NaN}', '{"written_at": NaN, "until": 0}',
-                        '{"written_at": 0, "until": Infinity}', '{"written_at": 0, "until": 1e30}'):
+                        '{"written_at": 0, "until": Infinity}', '{"written_at": 0, "until": 1e30}',
+                        '{"written_at": 0, "until": false}', '{"written_at": false, "until": 1}',
+                        '{"written_at": 2, "until": 1}'):
             with self.subTest(content=content):
                 (self.root / "cooldown.json").write_text(content, encoding="utf-8")
                 self.assert_stops(0)
