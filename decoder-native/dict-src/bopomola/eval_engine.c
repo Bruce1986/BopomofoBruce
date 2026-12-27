@@ -128,6 +128,7 @@ int main(int argc, char** argv) {
         }
         print_result(ctx, type_reading(ctx, line));
     }
+    /* One of the two is NULL; both functions accept that. */
     bpmf_free(app);
     chewing_delete(ctx);
     return 0;

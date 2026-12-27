@@ -4,6 +4,7 @@ import contextlib
 import io
 import itertools
 import pathlib
+import shutil
 import sys
 import tempfile
 import unittest
@@ -372,7 +373,13 @@ class FlowTest(unittest.TestCase):
             Conversion("台南臺南", (4,)), Conversion("台南台南", (2, 4)), "ㄆ ㄆ ㄅ ㄅ", kept))
 
     def run_gates(self, *, sha="same", correct=1, is_broken=False, final="台大", size=1_000_000,
-                  is_steady=True):
+                  is_steady=True, is_rebuilt=False):
+        copy = shutil.copyfile
+
+        def copy_after_rebuild(source, target):
+            if is_rebuilt:
+                source.write_bytes(b"y" * 1_000_001)
+            return copy(source, target)
         with tempfile.TemporaryDirectory() as directory, \
                 contextlib.redirect_stdout(io.StringIO()) as printed:
             here, work = pathlib.Path(directory, "here"), pathlib.Path(directory, "work")
@@ -411,6 +418,7 @@ class FlowTest(unittest.TestCase):
                 return 0
             bench.check_context = check_context
             with mock.patch.object(build, "HERE", here), \
+                    mock.patch.object(calibrate.shutil, "copyfile", copy_after_rebuild), \
                     mock.patch.object(calibrate, "report_details"):
                 return calibrate.run_gates(bench, set()), printed.getvalue()
 
@@ -429,6 +437,11 @@ class FlowTest(unittest.TestCase):
                 self.assertFalse(is_passed)
                 self.assertEqual(1, text.count("不通過"))
                 self.assertIn(f"不通過  {name}", text)
+        # 雜湊與大小都要是實際評測的那一份，不是複製前的原檔。
+        is_passed, text = self.run_gates(is_rebuilt=True)
+        self.assertFalse(is_passed)
+        self.assertIn("不通過  門檻 0：", text)
+        self.assertIn("不通過  門檻 3：1000001 bytes", text)
         with self.assertRaises(EvaluationError):
             self.run_gates(is_steady=False)
 

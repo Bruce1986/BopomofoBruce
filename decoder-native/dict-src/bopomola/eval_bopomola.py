@@ -233,39 +233,45 @@ def classify_collisions(words, baseline, frequencies, experiment=None):
 # --- 命令列 -------------------------------------------------------------------
 
 
-def check_loaded(baseline_engine, experiment_engine, probe):
-    """libchewing 載不進字典時不報錯，實驗組就等於基準組，門檻 1 會空過。"""
-    if baseline_engine.convert([probe.reading])[0].text == probe.text:
+def check_loaded(baseline, experiment, probe):
+    """libchewing 載不進字典時不報錯，實驗組就等於基準組，門檻 1 會空過。
+
+    `baseline`／`experiment` 是探針和回歸集同一次執行的輸出，才證明得了那一次有載入。
+    """
+    if baseline.text == probe.text:
         raise EvaluationError(f"探針詞 {probe.text} 基準組就打得出來，換一個")
-    actual = experiment_engine.convert([probe.reading])[0].text
-    if actual != probe.text:
-        raise EvaluationError(f"實驗組打不出探針詞 {probe.text}（得到 {actual}），字典可能沒載入")
+    if experiment.text != probe.text:
+        raise EvaluationError(
+            f"實驗組打不出探針詞 {probe.text}（得到 {experiment.text}），字典可能沒載入")
 
 
 def evaluate(program, data_dir, cache, extra_dictionary=None, probe=None, out=print):
-    for name, expected in DATA_SHA256.items():
-        check_sha256(data_dir / name, expected)
-        out(f"{name}  {expected}")
     rows, sentences = load_regression(cache)
+    count = len(sentences)
     readings = [sentence.reading for sentence in sentences]
+    if probe is not None:
+        readings.append(probe.reading)  # 只驗字典有沒有載入，不計分
     with tempfile.TemporaryDirectory() as temporary:
         directory = pathlib.Path(temporary)
-        for name in DATA_SHA256:
+        # 先複製、再對副本算雜湊：原檔可能剛好在這時被重建，報告的必須是實際評測的那一份。
+        for name, expected in DATA_SHA256.items():
             shutil.copyfile(data_dir / name, directory / name)
+            check_sha256(directory / name, expected)
+            out(f"{name}  {expected}")
 
         def run(dictionaries):
             engine = Engine(program, directory, dictionaries)
             results = engine.convert(readings)
             check_order(engine.convert, readings, results)
-            count = check_fresh_context(lambda r: engine.convert(r, "fresh"), readings, results)
-            return engine, results, count
+            sampled = check_fresh_context(lambda r: engine.convert(r, "fresh"), readings, results)
+            return engine, results[:count], results[count:], sampled
 
-        engine, baseline, sampled = run(list(DATA_SHA256))
+        engine, baseline, old_probe, sampled = run(list(DATA_SHA256))
         wrong = [(s, c.text) for s, c in zip(sentences, baseline) if c.text != s.text]
-        out(f"回歸集 {rows} 列，去重後 {len(sentences)} 句")
-        out(f"基準組答對 {len(sentences) - len(wrong)} 句，答錯 {len(wrong)} 句")
+        out(f"回歸集 {rows} 列，去重後 {count} 句")
+        out(f"基準組答對 {count - len(wrong)} 句，答錯 {len(wrong)} 句")
         out(f"句序對照通過；新建 context 對照通過（{sampled} 句）")
-        app = engine.convert(readings, "app")
+        app = engine.convert(readings[:count], "app")
         differs = [s for s, a, b in zip(sentences, baseline, app) if a.text != b.text]
         out(f"與 bpmf_input() 第一候選不同：{len(differs)} 句")
         for sentence, actual in wrong:
@@ -273,10 +279,10 @@ def evaluate(program, data_dir, cache, extra_dictionary=None, probe=None, out=pr
         if extra_dictionary is None:
             return True
 
-        check = fetch_sources.sha256_of(extra_dictionary)
         shutil.copyfile(extra_dictionary, directory / "extra.dat")
-        extra_engine, experiment, _ = run([*DATA_SHA256, "extra.dat"])
-        check_loaded(engine, extra_engine, probe)
+        check = fetch_sources.sha256_of(directory / "extra.dat")
+        _, experiment, new_probe, _ = run([*DATA_SHA256, "extra.dat"])
+        check_loaded(old_probe[0], new_probe[0], probe)
         broken = regressions(sentences, baseline, experiment)
         out(f"實驗組字典 {extra_dictionary}  {check}")
         out(f"變對 {len(improvements(sentences, baseline, experiment))} 句")
