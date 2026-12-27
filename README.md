@@ -5,7 +5,7 @@
 
 Google 注音輸入法（`com.google.android.apps.inputmethod.zhuyin`）自 2017 年起未再更新，2024 年後在新版 Android 上的相容性與體驗逐漸惡化。本專案以 clean-room 方式從零重建，並補上 2026 年該有的：Material You、Jetpack Compose、隱私可驗證、完全離線的核心解碼。
 
-> ⚠️ **狀態：開發中，尚未發佈。** 解碼、鍵盤與畫面的核心已能組成可打注音整句的 debug 版，但鍵盤服務還在審查：`main` 建出的 APK 目前不能當輸入法用，要等 [#33](https://github.com/Bruce1986/BopomofoBruce/pull/33) 合併，沒有可下載的 APK。即時進度見 [docs/STATUS.md](./docs/STATUS.md)，最近一次全案審查見 [docs/REVIEW-ProjectStatus-20260807-0209.md](./docs/REVIEW-ProjectStatus-20260807-0209.md)。
+> ⚠️ **狀態：開發中，尚未發佈。** 解碼、鍵盤與畫面的核心已能組成可打注音整句的 debug 版，但鍵盤服務還在審查：`main` 建出的 APK 目前不能當輸入法用，要等 [#33](https://github.com/Bruce1986/BopomofoBruce/pull/33) 合併，也還沒有發佈版 APK。即時進度見 [docs/STATUS.md](./docs/STATUS.md)，最近一次全案審查見 [docs/REVIEW-ProjectStatus-20260807-0209.md](./docs/REVIEW-ProjectStatus-20260807-0209.md)。
 
 ---
 

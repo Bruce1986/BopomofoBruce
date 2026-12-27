@@ -30,17 +30,17 @@
 | ID | Wave | 範圍（獨占模組／檔案） | 狀態 | 認領者 | Worktree | 分支 | PR | 更新時間 |
 |----|------|----------------------|------|--------|----------|------|----|---------|
 | W1-A | W1 | `:decoder-native` libchewing → libbpmf.so | ✅ Merged | claude-lead | — | feat/w1a-decoder-native | [#8](https://github.com/Bruce1986/BopomofoBruce/pull/8)（2026-12-07 合併） | 2026-11-20 01:55 |
-| W1-B | W1 | `:theme` Material You + 自訂相片背景 | 🟣 In review | claude-lead | ../BopomofoBruce-w1b-theme | feat/w1b-theme | [#9](https://github.com/Bruce1986/BopomofoBruce/pull/9)（CI 綠，待 owner merge） | 2026-11-20 01:55 |
+| W1-B | W1 | `:theme` Material You + 自訂相片背景 | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w1b-coil | feat/w1b-theme | [#9](https://github.com/Bruce1986/BopomofoBruce/pull/9)（CI 綠，待 Gemini 重審） | 2026-12-27 15:20 |
 | W1-C | W1 | `:keyboards` 注音 4×10、符號、數字、密碼 | ✅ Merged | sonnet-C | — | feat/w1c-keyboards | [#10](https://github.com/Bruce1986/BopomofoBruce/pull/10) | 2026-09-16 |
 | W2-A1 | W2 | `:decoder` JNI binding + `ZhuyinDecoder` 真實實作；整句轉換 | ✅ Merged | claude-lead | — | feat/w2-decoder-jni | [#16](https://github.com/Bruce1986/BopomofoBruce/pull/16)、[#21](https://github.com/Bruce1986/BopomofoBruce/pull/21)（2026-12-25 合併，未過 Gemini 門檻、owner 破例，待補審） | 2026-12-25 18:00 |
 | W2-A2 | W2 | `:decoder` 個人字典（Room）；接上整句轉換 | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2a4-wiring | feat/w2-decoder-wiring | [#20](https://github.com/Bruce1986/BopomofoBruce/pull/20)（2026-12-25 合併，owner 破例，待補審）；[#23](https://github.com/Bruce1986/BopomofoBruce/pull/23) 接線、[#28](https://github.com/Bruce1986/BopomofoBruce/pull/28) 密碼欄不學習 | 2026-12-25 18:00 |
 | W2-B1a | W2 | `:ime` processor chain dispatcher（純 Kotlin） | ✅ Merged | claude-lead | — | feat/w2-ime-processor-chain-core | [#13](https://github.com/Bruce1986/BopomofoBruce/pull/13)（2026-12-01 合併） | 2026-11-20 10:40 |
 | W2-B1b | W2 | `:ime` 預設 processor；部分上屏與一聲空白鍵；插字鍵、雙向切換鍵與通用英文鍵盤 | ✅ Merged | claude-lead | — | feat/w2-ime-default-processors | [#14](https://github.com/Bruce1986/BopomofoBruce/pull/14)（2026-12-24 合併）、[#22](https://github.com/Bruce1986/BopomofoBruce/pull/22)、[#29](https://github.com/Bruce1986/BopomofoBruce/pull/29)、[#30](https://github.com/Bruce1986/BopomofoBruce/pull/30)（2026-12-25 合併） | 2026-12-26 02:05 |
-| W2-B2/B3 | W2 | `:ime` InputMethodService＋Compose 元件 | 🟣 In review | claude | ../../worktrees/BopomofoBruce-w2b2-service | feat/w2-ime-service | [#31](https://github.com/Bruce1986/BopomofoBruce/pull/31)（核心）、[#32](https://github.com/Bruce1986/BopomofoBruce/pull/32)（畫面） | 2026-12-26 01:25 |
+| W2-B2/B3 | W2 | `:ime` InputMethodService＋Compose 元件 | 🟣 In review | claude | ../../worktrees/BopomofoBruce-w2b3-ui | feat/w2-ime-ui | [#31](https://github.com/Bruce1986/BopomofoBruce/pull/31)（核心，2026-12-26 合併）、[#32](https://github.com/Bruce1986/BopomofoBruce/pull/32)（畫面） | 2026-12-27 15:20 |
 | W2-C | W2 | `:settings` 設定頁 + FirstRun | 🔵 Backlog | — | — | — | — | — |
 | W2-D1 | W2 | `:common` 全形／半形、注音 normalize | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2d-text-utils | feat/w2-common-text-utils | [#12](https://github.com/Bruce1986/BopomofoBruce/pull/12) | 2026-11-20 10:40 |
 | W2-D2 | W2 | emoji／kaomoji 鍵盤（簡繁轉換待裁決） | 🟣 In review | claude | ../../worktrees/BopomofoBruce-w2d2-emoji | feat/w2-emoji-keyboards | [#19](https://github.com/Bruce1986/BopomofoBruce/pull/19) | 2026-12-25 18:00 |
-| W3-1 | W3 | `:app` wiring（手動 DI、Manifest 補完、整合） | 🟣 In review | claude | ../../worktrees/BopomofoBruce-w3-wiring | feat/w3-app-wiring | [#33](https://github.com/Bruce1986/BopomofoBruce/pull/33)（draft，等 [#23](https://github.com/Bruce1986/BopomofoBruce/pull/23)、[#28](https://github.com/Bruce1986/BopomofoBruce/pull/28)、[#31](https://github.com/Bruce1986/BopomofoBruce/pull/31)、[#32](https://github.com/Bruce1986/BopomofoBruce/pull/32)） | 2026-12-26 01:25 |
+| W3-1 | W3 | `:app` wiring（手動 DI、Manifest 補完、整合） | 🟣 In review | claude | ../../worktrees/BopomofoBruce-w3-wiring | feat/w3-app-wiring | [#33](https://github.com/Bruce1986/BopomofoBruce/pull/33)（draft，等 [#23](https://github.com/Bruce1986/BopomofoBruce/pull/23)、[#28](https://github.com/Bruce1986/BopomofoBruce/pull/28)、[#32](https://github.com/Bruce1986/BopomofoBruce/pull/32)） | 2026-12-27 15:20 |
 | W3-2 | W3 | Beta 5 人試打 + P0 修 | 🔵 Backlog | — | — | — | — | — |
 | W4-A | W4 | Privacy policy、README 上線版、Play 截圖／資料安全表 | 🔵 Backlog | — | — | — | — | — |
 | W4-B | W4 | 無障礙最低限度（TalkBack） | 🔵 Backlog | — | — | — | — | — |
@@ -53,9 +53,12 @@
 
 > 認領 / 開工時 append；merge 後刪。
 
-- W1-B  ../BopomofoBruce-w1b-theme  feat/w1b-theme  PR #9  agent=claude-lead  since=2026-08-10 15:03  heartbeat=2026-11-20 01:55（待 owner merge）
+- W1-B  ../../worktrees/BopomofoBruce-w1b-coil  feat/w1b-theme  PR #9  agent=claude  since=2026-08-10 15:03  heartbeat=2026-12-27 15:20（待 Gemini 重審）
 - W2-A2  ../../worktrees/BopomofoBruce-w2a4-wiring  feat/w2-decoder-wiring  PR #23  agent=claude-lead  since=2026-12-25 00:20
+- W2-B2/B3  ../../worktrees/BopomofoBruce-w2b3-ui  feat/w2-ime-ui  PR #32  agent=claude  heartbeat=2026-12-27 15:20
 - W2-D1  ../../worktrees/BopomofoBruce-w2d-text-utils  feat/w2-common-text-utils  PR #12  agent=claude-lead  since=2026-11-20 01:40
+- W2-D2  ../../worktrees/BopomofoBruce-w2d2-emoji  feat/w2-emoji-keyboards  PR #19  agent=claude  heartbeat=2026-12-27 15:20
+- W3-1  ../../worktrees/BopomofoBruce-w3-wiring  feat/w3-app-wiring  PR #33  agent=claude  heartbeat=2026-12-27 15:20
 
 > 註：本波三包的 STATUS 記帳由 lead 統一維護（三個子代理同時開工，避免同一檔案三方衝突）；子代理不改本檔。
 > `.claude/worktrees/` 下四個 W0 殘留 worktree 仍在，其中三個含未提交殘值，見 [REVIEW-ProjectStatus-20260807-0209.md §三](REVIEW-ProjectStatus-20260807-0209.md)，撿完殘值後清除。
@@ -69,13 +72,13 @@
 
 ## Recently merged
 
-> 最近 5 筆。再往前的搬 `docs/devlog/` 歸檔。
+> 最近 5 筆。再往前的在 [status-archive.md](devlog/status-archive.md)。
 
-- W1-C  feat/w1c-keyboards  PR [#10](https://github.com/Bruce1986/BopomofoBruce/pull/10)  merged 2026-09-16 by Bruce1986 (squash)  commit=9442d90
-- W0-1  feat/w0-gradle-skeleton  PR [#2](https://github.com/Bruce1986/BopomofoBruce/pull/2)  merged 2026-06-20 by claude-lead (squash)  commit=6bd6cda
-- W0-3  feat/w0-ci  PR [#3](https://github.com/Bruce1986/BopomofoBruce/pull/3)  merged 2026-06-20 by claude-lead (squash)  commit=eade2b0
-- W0-4  feat/w0-adr  PR [#5](https://github.com/Bruce1986/BopomofoBruce/pull/5)  merged 2026-06-20 by claude-lead (squash)  commit=ac0e9a2
-- W0-2  feat/w0-common-contracts  PR [#4](https://github.com/Bruce1986/BopomofoBruce/pull/4)  merged 2026-06-20 by claude-lead (squash)  commit=4c75782  tag=contracts-v1
+- W1-A（後續）  fix/app-strip-native  PR [#35](https://github.com/Bruce1986/BopomofoBruce/pull/35)  merged 2026-12-26 by Bruce1986 (squash)  commit=63eaee3
+- W2-B2  feat/w2-ime-service  PR [#31](https://github.com/Bruce1986/BopomofoBruce/pull/31)  merged 2026-12-26 by Bruce1986 (squash)  commit=6e51fc9
+- W2-B1b  feat/w2-qwerty-keyboard  PR [#30](https://github.com/Bruce1986/BopomofoBruce/pull/30)  merged 2026-12-25 by Bruce1986 (squash)  commit=f35e7a3
+- W2-B1b  feat/w2-chain-rulings  PR [#29](https://github.com/Bruce1986/BopomofoBruce/pull/29)  merged 2026-12-25 by Bruce1986 (squash)  commit=6d58df9
+- W2-A2  feat/w2-personal-dictionary  PR [#20](https://github.com/Bruce1986/BopomofoBruce/pull/20)  merged 2026-12-25 by Bruce1986 (squash)  commit=f92b5fb
 
 範例（格式對齊現有列）：
 ```
