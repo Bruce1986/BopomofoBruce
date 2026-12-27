@@ -501,8 +501,9 @@ def report_details(bench, outputs, interfering):
                               for name in collisions._fields))
     rows = list(zip(bench.words, bench.baseline_words, outputs.words))
     key = evaluation.comparison_key
-    gained = sum(key(old.text) != key(w.text) == key(new.text) for w, old, new in rows)
-    print(f"  覆蓋增量：{gained}（共 {len(rows)} 個）")
+    gained = [key(w.text) for w, old, new in rows if key(old.text) != key(w.text) == key(new.text)]
+    # 同一個詞可能有好幾個讀音，或兩個字形都收，所以相異的詞另外數。
+    print(f"  覆蓋增量：{len(gained)} 個（詞、讀音），相異的詞 {len(set(gained))} 個（共 {len(rows)} 個）")
     shared = [old.text != new.text for w, old, new in rows
               if key_of(w)[1] in bench.inputs.tsi.best_by_reading]
     print(f"  與內建詞同讀音的詞翻動：{sum(shared)}/{len(shared)}")

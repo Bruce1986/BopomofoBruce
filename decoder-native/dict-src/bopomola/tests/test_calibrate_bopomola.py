@@ -434,23 +434,25 @@ class FlowTest(unittest.TestCase):
 
     def test_the_details(self):
         words = [Sentence("甲乙", "ㄐ ㄧ"), Sentence("臺南", "ㄊ ㄋ"), Sentence("丙丁", "ㄅ ㄉ"),
-                 Sentence("戊己庚", "ㄨ ㄐ ㄍ")]
+                 Sentence("戊己庚", "ㄨ ㄐ ㄍ"), Sentence("甲乙", "ㄐ ㄧˇ")]
+
         def conversions(*texts):
             return [Conversion(text, (len(text),)) for text in texts]
         bench = SimpleNamespace(
             sentences=[Sentence("酷澎", "ㄎ ㄆ")], baseline_regression=conversions("酷朋"),
-            words=words, baseline_words=conversions("假以", "台南", "並釘", "戊己庚"),
+            words=words, baseline_words=conversions("假以", "台南", "並釘", "戊己庚", "假以"),
             classify=lambda _: evaluation.Collisions([words[3]], [], [words[2]], words[:2]),
             inputs=SimpleNamespace(tsi=SimpleNamespace(
                 best_by_reading={("ㄊ", "ㄋ"): 1, ("ㄨ", "ㄐ", "ㄍ"): 1})))
-        experiment = Outputs(conversions("酷澎"), conversions("甲乙", "臺南", "並釘", "戊己庚"), "", 0)
+        experiment = Outputs(conversions("酷澎"), conversions("甲乙", "臺南", "並釘", "戊己庚", "甲乙"),
+                             "", 0)
         with contextlib.redirect_stdout(io.StringIO()) as printed:
             calibrate.report_details(bench, experiment, {calibrate.key_of(words[2])})
         # 臺南：只差台／臺，基準就算打得出，不算增量，但算翻動。
         self.assertEqual([
             "基準答錯而輸出改變：酷澎：酷朋 → 酷澎", "分流：same 1、changed 0、interfering 1、accepted 2",
-            "覆蓋增量：1（共 4 個）", "與內建詞同讀音的詞翻動：1/2", "干擾常用詞串翻動：0/1",
-            "2 音節翻動：2/3", "3 音節翻動：0/1"],
+            "覆蓋增量：2 個（詞、讀音），相異的詞 1 個（共 5 個）", "與內建詞同讀音的詞翻動：1/2", "干擾常用詞串翻動：0/1",
+            "2 音節翻動：3/4", "3 音節翻動：0/1"],
             [line.strip() for line in printed.getvalue().splitlines()])
 
     def test_the_command_line(self):
