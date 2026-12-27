@@ -234,6 +234,13 @@ def output_of(*command, **options):
                           **options).stdout.strip()
 
 
+def check_clean(directory):
+    # 未追蹤的檔也算：多一個 .cargo/config.toml 或 build.rs 就會改變建出來的工具。
+    # 要明寫 all：使用者的 git 設定可能不列未追蹤的檔。
+    if output_of("git", "status", "--porcelain", "--untracked-files=all", cwd=directory):
+        raise BuildError(f"libchewing 有未提交的改動：{directory}")
+
+
 def check_libchewing(directory):
     """建 .dat 的工具必須來自 App 用的那個 libchewing commit，而且沒被改過。"""
     if not (directory / TSI_CSV).is_file():
@@ -245,9 +252,7 @@ def check_libchewing(directory):
     actual = output_of("git", "rev-parse", "HEAD", cwd=directory)
     if actual != expected:
         raise BuildError(f"libchewing 是 {actual}，submodule 釘的是 {expected}")
-    # 未追蹤的檔也算：多一個 .cargo/config.toml 或 build.rs 就會改變建出來的工具。
-    if output_of("git", "status", "--porcelain", cwd=directory):
-        raise BuildError(f"libchewing 有未提交的改動：{directory}")
+    check_clean(directory)
     if fetch_sources.sha256_of(directory / TSI_CSV) != TSI_SHA256:
         raise BuildError(f"{TSI_CSV} 的 SHA-256 不符")
     return actual
@@ -255,13 +260,27 @@ def check_libchewing(directory):
 
 def build_tool(libchewing):
     target = REPOSITORY / "decoder-native/build/chewing-cli"
-    subprocess.run(["cargo", "build", "--locked", "--release", "-p", "chewing-cli"], check=True,
-                   cwd=libchewing, env={**os.environ, "CARGO_TARGET_DIR": str(target)})
-    return target / "release/chewing-cli"
+    messages = output_of("cargo", "build", "--locked", "--release", "-p", "chewing-cli",
+                         "--message-format=json-render-diagnostics", cwd=libchewing,
+                         env={**os.environ, "CARGO_TARGET_DIR": str(target)})
+    # 不自己拼路徑：設了 build.target 時會多一層目錄，拼錯會用到以前建的舊工具。
+    for message in map(json.loads, messages.splitlines()):
+        if message.get("executable") and message["target"]["name"] == "chewing-cli":
+            return pathlib.Path(message["executable"])
+    raise BuildError("cargo 沒有回報 chewing-cli 的路徑")
 
 
 def build_dat(tool, csv_path, dat_path, **options):
     subprocess.run([tool, "init-database", "--csv", csv_path, dat_path], check=True, **options)
+
+
+def build_dat_twice(tool, csv_path, dat_path):
+    """建兩次，要逐位元組相同，否則別人重建不出同一份。"""
+    again = dat_path.with_name("again.dat")
+    build_dat(tool, csv_path, dat_path)
+    build_dat(tool, csv_path, again)
+    if dat_path.read_bytes() != again.read_bytes():
+        raise BuildError("同一份 CSV 建兩次的 .dat 不同")
 
 
 def read_lines(path):
@@ -331,10 +350,7 @@ def build(libchewing, output):
         csv_path, dat_path = work / "bopomola.csv", work / "bopomola.dat"
         csv_path.write_text(csv_text(result), encoding="utf-8")
         tool = build_tool(libchewing)
-        build_dat(tool, csv_path, dat_path)
-        build_dat(tool, csv_path, work / "again.dat")
-        if dat_path.read_bytes() != (work / "again.dat").read_bytes():
-            raise BuildError("同一份 CSV 建兩次的 .dat 不同")
+        build_dat_twice(tool, csv_path, dat_path)
         manifest = {
             "bopomola_commit": fetch_sources.COMMIT,
             "sources": {name: fetch_sources.SOURCES[name]
