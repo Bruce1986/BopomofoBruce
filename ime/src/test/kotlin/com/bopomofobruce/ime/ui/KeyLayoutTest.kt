@@ -43,13 +43,15 @@ class KeyLayoutTest {
     @Test
     fun `keys shrink so that the field stays visible in landscape`() {
         val dimens = KeyboardDimens(48f, rowGapDp = 5f, keyGapDp = 4f, candidateRowHeightDp = 44f)
-        assertEquals(48f, keyHeightDp(dimens, rowCount = 5, screenHeightDp = 900))
-        for ((rows, screen) in listOf(6 to 411, 5 to 360, 6 to 320)) {
-            val height = keyHeightDp(dimens, rows, screen)
-            val total = 44f + 2 * 4f + (rows - 1) * 5f + rows * height
-            assertEquals(screen * 0.6f, total, 0.01f)
+        assertEquals(48f, keyHeightDp(dimens, rowCount = 5, screenHeightDp = 900, 24f))
+        for (bar in listOf(0f, 24f)) {
+            for ((rows, screen) in listOf(6 to 411, 5 to 360, 6 to 320)) {
+                val height = keyHeightDp(dimens, rows, screen, bar)
+                val total = bar + 44f + 2 * 4f + (rows - 1) * 5f + rows * height
+                assertEquals(screen * 0.6f, total, 0.01f)
+            }
         }
-        assertEquals(0f, keyHeightDp(dimens, rowCount = 6, screenHeightDp = 50)) // 不可以是負的
+        assertEquals(0f, keyHeightDp(dimens, rowCount = 6, screenHeightDp = 50, 0f)) // 不可以是負的
     }
 
     @Test
