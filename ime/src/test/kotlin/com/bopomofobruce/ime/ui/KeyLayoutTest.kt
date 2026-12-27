@@ -61,6 +61,15 @@ class KeyLayoutTest {
     }
 
     @Test
+    fun `the zhuyin key is shown only where zhuyin may be typed`() {
+        val symbols = Keyboards.symbolStandard
+        assertEquals(symbols, shownKeyboard(symbols, hasZhuyin = true))
+        val shown = shownKeyboard(symbols, hasZhuyin = false).rows.flatten()
+        assertEquals(symbols.rows.flatten().filter { it.label != "注音" }, shown)
+        assertEquals(symbols.rows.flatten().size - 1, shown.size)
+    }
+
+    @Test
     fun `labels follow shift`() {
         assertEquals("A", shownLabel(a, isShifted = true))
         assertEquals("a", shownLabel(a, isShifted = false))
