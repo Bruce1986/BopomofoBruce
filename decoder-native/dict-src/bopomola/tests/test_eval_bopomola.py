@@ -188,14 +188,15 @@ import os, pathlib, sys
 directory, dictionaries, mode = sys.argv[1:]
 # 「n w」是測試用的探針讀音：字典沒載入時，真的引擎會輸出別的詞，不是空字串。
 table = {{"a b": "甲乙", "c d": "丙丁", "e f": "錯字", "n w": "舊詞"}}
-if "extra.dat" in dictionaries.split(","):
+fault = os.environ.get("FAKE_FAULT")
+lines = sys.stdin.readlines()
+is_loaded = "extra.dat" in dictionaries.split(",") and not (fault == "one-line" and len(lines) > 1)
+if is_loaded:
     extra = (pathlib.Path(directory) / "extra.dat").read_text(encoding="utf-8")
     table.update(line.split("=") for line in extra.splitlines() if "=" in line)
-fault = os.environ.get("FAKE_FAULT")
 if fault == "exit":
     sys.exit(1)
 previous = ""
-lines = sys.stdin.readlines()
 for line in lines[1:] if fault == "short" else lines:
     text = table.get(line.strip(), "")
     leaks = fault == "leak" or (fault == "leak-extra" and "extra.dat" in dictionaries.split(","))
@@ -273,6 +274,32 @@ class EvaluateTest(unittest.TestCase):
         self.assertIn("得到 舊詞", text)
         self.assertIn("沒載入", text)
         self.assertNotIn("門檻 1", text)
+
+    def test_the_probe_goes_through_the_same_run_as_the_sentences(self):
+        status, text = self.with_dictionary("n w=新詞\n", fault="one-line")
+        self.assertEqual(2, status, text)
+        self.assertIn("沒載入", text)
+
+    def test_the_hashes_are_those_of_the_evaluated_copies(self):
+        copy = ev.shutil.copyfile
+
+        def run(rebuilt, content):
+            def rebuild_then_copy(source, target):
+                if pathlib.Path(source).name == rebuilt:
+                    pathlib.Path(source).write_text(content, encoding="utf-8")
+                return copy(source, target)
+
+            with mock.patch.object(ev.shutil, "copyfile", rebuild_then_copy):
+                return self.with_dictionary("n w=新詞\n")
+
+        rebuilt = "n w=新詞\ne f=戊己\n"
+        status, text = run("new.dat", rebuilt)
+        self.assertEqual(0, status, text)
+        self.assertIn("變對 1 句", text)
+        self.assertIn(hashlib.sha256(rebuilt.encode()).hexdigest(), text)
+        status, text = run("word.dat", "被改過")
+        self.assertEqual(2, status, text)
+        self.assertIn("SHA-256", text)
 
     def test_the_experiment_group_gets_the_same_controls(self):
         status, text = self.with_dictionary("n w=新詞\n", fault="leak-extra")
