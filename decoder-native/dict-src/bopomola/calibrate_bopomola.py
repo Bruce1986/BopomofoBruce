@@ -87,9 +87,14 @@ def choose(points):
     return best, len(passing) > 1 and tied == 1
 
 
+def is_loaded(correct, total):
+    """字典有沒有真的載入：裡面的店名至少一半打得出來（基準組不到一成）。"""
+    return 2 * correct >= total > 0
+
+
 def passes(point):
-    correct, total = point.stores
-    return not point.broken and 2 * correct >= total and point.outputs.size <= MAX_DAT_BYTES
+    return (not point.broken and is_loaded(*point.stores)
+            and point.outputs.size <= MAX_DAT_BYTES)
 
 
 class Bench:
@@ -140,8 +145,10 @@ class Bench:
     def check_context(self, dictionary, outputs):
         """句序反轉、每句新建 context，都必須和共用 context 相同。回傳抽樣的句數。"""
         checked = 0
-        for sentences, results in ((self.sentences, outputs.regression),
-                                   (self.words, outputs.words)):
+        batches = [(self.sentences, outputs.regression), (self.words, outputs.words)]
+        if self.all_words is not self.words:  # 門檻 2 實際跑的那一批
+            batches.append((self.all_words, self.convert(dictionary, self.all_words)))
+        for sentences, results in batches:
             engine = self.engine(dictionary)
             readings, results = [sentence.reading for sentence in sentences], list(results)
             evaluation.check_order(engine.convert, readings, results)
@@ -237,7 +244,10 @@ def write_removed(bench, path):
     while True:
         bench.use({key: rows for key, rows in kept.items() if key not in removed})
         interfering = {key_of(word) for word in bench.classify().interfering}
-        bench.run(bench.frequencies(build.CALIBRATION, interfering), "extra")
+        outputs = bench.run(bench.frequencies(build.CALIBRATION, interfering), "extra")
+        if not is_loaded(*bench.stores(outputs.words)):
+            # 沒載入時什麼都不會變，會把名單覆寫成空的。
+            raise EvaluationError("補充字典沒有載入，不寫移出名單")
         changes = bench.changed_results("extra.dat")
         if not changes:
             break
@@ -458,17 +468,27 @@ def run_gates(bench, interfering):
     changed = [f"{old.text}→{new.text}" for _, old, new in bench.changed_results("final.dat")]
     gates = {
         f"門檻 0：雜湊等於 manifest，店名 {correct}/{len(stores)}（基準組 {before}）":
-            sha256 == manifest["dat_sha256"] and 2 * correct >= len(stores) > 0,
+            sha256 == manifest["dat_sha256"] and is_loaded(correct, len(stores)),
         f"門檻 1：變錯 {len(broken)} 句": not broken,
         f"門檻 2：改掉原本正確結果的詞 {len(changed)} 個": not changed,
         f"門檻 3：{outputs.size} bytes": outputs.size <= MAX_DAT_BYTES,
     }
     for text, is_passed in gates.items():
         print(f"{'通過' if is_passed else '不通過'}  {text}")
+    report_broken(bench, outputs, broken)
     print(f"  打不出來的店名：{'、'.join(missed)}")
     print(f"  門檻 2 的詞：{'、'.join(changed)}")
     report_details(bench, outputs, interfering)
     return all(gates.values())
+
+
+def report_broken(bench, outputs, broken):
+    """門檻 1 變錯的句子，和造成它的補充詞。"""
+    sentences = {sentence for sentence, _ in broken}
+    for sentence, old, new in zip(bench.sentences, bench.baseline_regression, outputs.regression):
+        if sentence in sentences:
+            words = sorted(word for word, _ in blame(old, new, sentence.reading, bench.inputs.kept))
+            print(f"  變錯：{sentence.text} → {new.text}（補充詞：{'、'.join(words) or '找不到'}）")
 
 
 def report_details(bench, outputs, interfering):
