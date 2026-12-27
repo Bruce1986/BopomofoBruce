@@ -231,20 +231,21 @@ class InputControllerTest {
             controller.press(KeyAction.Character('a'), KeyAction.SymbolToggle)
             controller.type("ㄇㄟˊ")
             controller.start(other, isRestart = true)
-            assertEquals(ImeUiState(KeyboardNavigator(other.type).current), state)
+            val fresh = KeyboardNavigator(other.type)
+            assertEquals(ImeUiState(fresh.current, hasZhuyin = fresh.hasZhuyin), state)
         }
     }
 
     @Test
     fun `the right keyboard is shown before the dictionary is loaded`() {
-        val seen = mutableListOf<KeyboardPage>()
+        val seen = mutableListOf<ImeUiState>()
         lateinit var slow: InputController
         slow = controllerWith {
-            seen += slow.state.value.page
+            seen += slow.state.value
             decoder
         }
         slow.start(text.copy(type = ImeInputType.PASSWORD))
-        assertEquals(listOf(KeyboardPage.PASSWORD), seen)
+        assertEquals(listOf(ImeUiState(KeyboardPage.PASSWORD, hasZhuyin = false)), seen)
     }
 
     @Test
