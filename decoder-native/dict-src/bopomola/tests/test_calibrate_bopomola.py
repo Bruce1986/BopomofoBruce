@@ -91,6 +91,7 @@ class FakeBench(calibrate.Bench):
         self.words = [Sentence(word, " ".join(f"ㄉ{'ㄧ' * i}" for _ in word))
                       for i, (word, _) in enumerate(cases, 1)]
         self.words[-1] = self.words[-1]._replace(reading=self.words[-2].reading)
+        self.keys = [calibrate.key_of(word) for word in self.words]
         self.baseline_regression = [Conversion(s.text, (len(s.text),)) for s in self.sentences]
         self.baseline_words = [Conversion(old, (len(old),)) for _, old in cases]
         split, common = self.words[4], self.words[5]
@@ -192,6 +193,30 @@ class ControlTest(unittest.TestCase):
                 else:
                     with self.assert_fails(message):
                         self.gate_two(ordered=[word])
+
+    def test_words_with_both_forms_are_no_example_of_a_single_form(self):
+        bench = FakeBench()
+        word = next(word for word in bench.words if word.text == "週經文")
+        bench.keys.append(("周經文", tuple(word.reading.split())))
+        with self.assert_fails("周→週"):
+            self.gate_two(bench)
+
+    def test_the_highest_frequencies_change_nothing_but_the_cap(self):
+        used = []
+        bench = SimpleNamespace(
+            words=[], baseline_words=[], broken=lambda _: [], check_context=lambda *_: 0,
+            frequencies=lambda calibration, *_, **__: used.append(calibration),
+            run=lambda *_: outputs(), classify=lambda _: evaluation.Collisions([], [], [], []))
+        with mock.patch.multiple(calibrate, check_poison=mock.DEFAULT, check_gate_two=mock.DEFAULT,
+                                 check_unrelated_dictionary=mock.DEFAULT,
+                                 report_coverage=mock.DEFAULT):
+            calibrate.run_controls(bench, frozenset())
+        gammas = [{pack: gamma for pack, (_, gamma) in calibration.items()} for calibration in used]
+        self.assertEqual([gammas[0]] * len(gammas), gammas)
+        raised = [{pack for pack in calibration if calibration[pack] != calibrate.START[pack]}
+                  for calibration in used]
+        self.assertEqual([set(), set(), set(calibrate.START), set(),
+                          *({pack} for pack in calibrate.START)], raised)
 
     def test_gate_two_checks_words_with_both_forms_before_ordering(self):
         with self.assert_fails("排序前"):
@@ -431,6 +456,16 @@ class FlowTest(unittest.TestCase):
             different = [p for p in calibration if calibration[p] != calibrate.START[p]]
             self.assertLessEqual(len(different), 1)
         self.assertEqual(sum(map(len, reported.values())), len(tried))
+
+    def test_the_grid_stops_when_a_parameter_has_no_effect(self):
+        for ignored in (0, 1):  # CAP、gamma
+            bench = SimpleNamespace(
+                inputs=SimpleNamespace(scores={pack: {-3.0, -4.0} for pack in calibrate.START}),
+                frequencies=lambda calibration, _, ignored=ignored: {
+                    pack: values[1 - ignored] for pack, values in calibration.items()},
+                run=lambda values, _: outputs()._replace(sha256=str(values)))
+            with self.subTest(ignored), self.assertRaisesRegex(EvaluationError, "參數不同"):
+                calibrate.run_grid(bench, frozenset())
 
     def test_only_stores_are_counted(self):
         bench = SimpleNamespace(is_store=[True, True, False],
