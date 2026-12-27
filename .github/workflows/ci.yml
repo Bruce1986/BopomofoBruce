@@ -172,6 +172,7 @@ jobs:
           EVAL_ENGINE="$(./decoder-native/scripts/build_eval_engine.sh)"
           export EVAL_ENGINE DATA_DIR="${PWD}/decoder-native/src/main/assets/chewing"
           python3 -m unittest discover -v -s decoder-native/dict-src/bopomola/tests
+          python3 -m unittest discover -v -s decoder-native/dict-src/typo/tests
 
       - name: Ktfmt check
         run: ./gradlew --no-daemon ktfmtCheck
