@@ -256,7 +256,9 @@ def check_gate_two(bench, start, unordered, interfering):
             continue
         if word not in changed or key_of(word) in interfering:
             raise EvaluationError(f"對照失敗：{word.text} 沒有進門檻 2")
-        routes[direction, bench.route(word, old)] += 1
+        # 只有「字典只收一個字形」的詞才算例子；兩個字形都收的在下面另外對照。
+        if (old.text, tuple(word.reading.split())) not in bench.keys:
+            routes[direction, bench.route(word, old)] += 1
     for direction in map("→".join, sorted(VARIANTS)):
         require(any(found == direction for found, _ in routes), f"門檻 2 對照：有「{direction}」的例子")
     require({route for _, route in routes} == {"有一段不常用", "每段都常用", "3 音節可拆"},
@@ -298,15 +300,16 @@ def run_controls(bench, interfering):
     print(f"  起始參數：新建 context 與句序對照通過（{bench.check_context('start.dat', start)} 句）")
     # 以下只記錄，不設門檻；都不套干擾名單的下限。
     report_coverage(bench, interfering)
-    everything = dict.fromkeys(START, (MAX_FREQUENCY, 1))
-    broken = bench.broken(bench.run(bench.frequencies(everything, frozenset())))
+    # 只換 CAP、不動 gamma，才量得到詞頻上限本身的影響。
+    highest = {pack: (MAX_FREQUENCY, gamma) for pack, (_, gamma) in START.items()}
+    broken = bench.broken(bench.run(bench.frequencies(highest, frozenset())))
     print(f"  全部詞包拉到上限：門檻 1 變錯 {len(broken)} 句")
     for sentence, actual in broken:
         print(f"    {sentence.text}  →  {actual}")
     plain = bench.run(bench.frequencies(START, frozenset()))
     for pack in START:
         outputs = bench.run(bench.frequencies(
-            {**START, pack: (MAX_FREQUENCY, 1)}, frozenset()))
+            {**START, pack: highest[pack]}, frozenset()))
         count = sum(a.text != b.text for a, b in zip(plain.regression, outputs.regression))
         print(f"  只把 {pack} 拉到上限：回歸集 {count} 句輸出改變")
     collisions = bench.classify(start.words)
@@ -328,27 +331,29 @@ def run_grid(bench, interfering):
             build.check_levels(bench.inputs.scores, calibration)
         except build.BuildError:
             continue
-        candidates.append((pack, cap, gamma, bench.frequencies(calibration, interfering)))
+        candidates.append((pack, cap, gamma, calibration,
+                           bench.frequencies(calibration, interfering)))
     with concurrent.futures.ThreadPoolExecutor(GRID_WORKERS) as executor:
         results = list(executor.map(
             lambda numbered: bench.run(numbered[1][-1], f"grid{numbered[0]}"),
             enumerate(candidates)))
-    check_hashes([(build.csv_text(candidate[-1]), outputs.sha256)
+    check_hashes([(tuple(candidate[3].items()), outputs.sha256)
                   for candidate, outputs in zip(candidates, results)])
     print(f"基準組打得出的店名：{bench.stores(bench.baseline_words)}")
     for pack in START:
         report_pack(pack, [
             Point(pack, cap, gamma, outputs, len(bench.broken(outputs)),
                   bench.stores(outputs.words), len(bench.changed(outputs)))
-            for (name, cap, gamma, _), outputs in zip(candidates, results) if name == pack])
+            for (name, cap, gamma, *_), outputs in zip(candidates, results) if name == pack])
 
 
 def check_hashes(built):
-    """CSV 不同而 .dat 相同，代表詞頻沒寫進字典。"""
-    texts = {}
-    for text, sha256 in built:
-        if texts.setdefault(sha256, text) != text:
-            raise EvaluationError("詞頻不同的兩個格點建出相同的 .dat")
+    """參數不同而 .dat 相同，代表有參數沒用上，或詞頻沒寫進字典。`built` 是（五個詞包的參數, 雜湊）。"""
+    parameters = {}
+    for calibration, sha256 in built:
+        if parameters.setdefault(sha256, calibration) != calibration:
+            raise EvaluationError(
+                f"參數不同的兩個格點建出相同的 .dat：{parameters[sha256]}、{calibration}")
 
 
 def report_pack(pack, points):
