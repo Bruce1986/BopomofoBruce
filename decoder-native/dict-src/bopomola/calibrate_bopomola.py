@@ -451,11 +451,12 @@ def run_gates(bench, interfering):
     """評測進版控的 bopomola.dat。回傳四道門檻是不是都過。"""
     dat_path = build.HERE / "bopomola.dat"
     manifest = json.loads((build.HERE / "manifest.json").read_text(encoding="utf-8"))
-    sha256 = fetch_sources.sha256_of(dat_path)
-    shutil.copyfile(dat_path, bench.work / "final.dat")
+    final_path = bench.work / "final.dat"
+    shutil.copyfile(dat_path, final_path)
+    sha256 = fetch_sources.sha256_of(final_path)  # 評測的是副本，原檔可能剛好在這時被重建
     outputs = Outputs(tuple(bench.convert("final.dat", bench.sentences)),
                       tuple(bench.convert("final.dat", bench.words)),
-                      sha256, dat_path.stat().st_size)
+                      sha256, final_path.stat().st_size)
     print(f"{dat_path.name}  {sha256}")
     print(f"新建 context 與句序對照通過（{bench.check_context('final.dat', outputs)} 句）")
     # 分母含被移出的店名，移出再多也不會讓門檻變鬆。
