@@ -21,6 +21,7 @@ class PersonalizedLearningTest {
                 "簡訊" to 0x41,
                 "人名" to 0x61,
                 "網頁文字" to 0xA1,
+                "網頁 Email" to 0xD1,
                 "數字" to 0x2,
                 "小數、正負號" to 0x3002,
                 "電話" to 0x3,
@@ -42,6 +43,8 @@ class PersonalizedLearningTest {
                 "沒有類型" to 0x0,
                 "沒有類型但帶旗標" to 0x20000,
                 "未知的類型" to 0xF,
+                "網頁密碼和網址疊在一起" to 0xF1,
+                "未知的數字欄位" to 0x22,
             )
         assertEquals(
             emptySet<String>(),
