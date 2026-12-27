@@ -19,8 +19,9 @@ import kotlinx.serialization.UseSerializers
  *   `Log.w`，見該檔 KDoc）。
  *
  *   **只接受本機 scheme 且後面緊接 `://`**（[LOCAL_URI_SCHEMES]；authority 是什麼、有沒有都不驗）：IME
- *   看得到使用者輸入的所有文字，ADR-0005 承諾純本地；這個型別會被寫進設定、將來也可能從主題 JSON 反序列化， 所以「相片背景永遠是本機資源」由 `init`
- *   自己強制，不寄託在「沒有任何模組申請 `INTERNET` 權限」這個外部事實上。
+ *   看得到使用者輸入的所有文字，ADR-0005 承諾純本地；這個型別會被寫進設定、將來也可能從主題 JSON 反序列化， 所以 `init` 自己擋掉網路
+ *   scheme，不寄託在「沒有任何模組申請 `INTERNET` 權限」這個外部事實上。**這不保證圖的內容在本機**：`content://` 也可能是雲端相簿，讀取時由那個 App
+ *   自己下載。要保證的話，選圖時就得複製進 app 自己的儲存區（W2-C）。
  *
  *   **反序列化的呼叫端契約**（與 `StyleSheet` 的 O2 同一件事，但 [PhotoBackground] 不在 `StyleSheet` 裡、那段涵蓋不到）： `init` 的
  *   `require` 在 decode 時丟的是**裸的** `IllegalArgumentException`，不是 `SerializationException`—— 只接

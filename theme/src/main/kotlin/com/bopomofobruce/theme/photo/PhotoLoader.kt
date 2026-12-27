@@ -11,6 +11,8 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private const val TAG = "PhotoBackgroundLayer"
 
@@ -34,6 +36,11 @@ internal fun decodePhoto(resolver: ContentResolver, uri: String, target: IntSize
             decoder.setTargetSize(size.width, size.height)
         }
         .asImageBitmap()
+
+private val decodeTurn = Mutex()
+
+/** 一次只跑一個 [decode]，輪到時已經取消的就不跑。解碼中途停不下來，而大小一改變就會重解；不排隊的話，過期的和新的會同時佔著記憶體，一張可到近 100 MB。 */
+internal suspend fun <T> decodeInTurn(decode: () -> T): T = decodeTurn.withLock { decode() }
 
 /** 剛好蓋滿 [target] 的等比尺寸：不放大，而且長邊不超過 [MAX_DECODED_SIDE_PX]。 */
 internal fun decodeSize(source: IntSize, target: IntSize): IntSize {

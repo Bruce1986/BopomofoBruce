@@ -7,7 +7,14 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.verify
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -84,6 +91,38 @@ class PhotoLoaderTest {
                 assertTrue(messages.single().contains(error.javaClass.name), messages.single())
             }
         }
+    }
+
+    @Test
+    fun `photos are decoded one at a time and cancelled ones not at all`() = runBlocking {
+        val hasStarted = CountDownLatch(1)
+        val mayFinish = CountDownLatch(1)
+        val running = AtomicInteger()
+        val mostAtOnce = AtomicInteger()
+        val decoded = java.util.Collections.synchronizedList(mutableListOf<String>())
+        fun decode(name: String) {
+            mostAtOnce.accumulateAndGet(running.incrementAndGet(), ::maxOf)
+            if (name == "first") {
+                hasStarted.countDown()
+                mayFinish.await(10, TimeUnit.SECONDS)
+            }
+            decoded += name
+            running.decrementAndGet()
+        }
+        // UNDISPATCHED：launch 返回時，後兩個已經在排隊（或沒排隊就直接解完了）。
+        val first = launch(Dispatchers.IO) { decodeInTurn { decode("first") } }
+        assertTrue(hasStarted.await(10, TimeUnit.SECONDS))
+        val stale =
+            launch(Dispatchers.IO, CoroutineStart.UNDISPATCHED) { decodeInTurn { decode("stale") } }
+        val latest =
+            launch(Dispatchers.IO, CoroutineStart.UNDISPATCHED) {
+                decodeInTurn { decode("latest") }
+            }
+        stale.cancel()
+        mayFinish.countDown()
+        listOf(first, stale, latest).forEach { it.join() }
+        assertEquals(listOf("first", "latest"), decoded)
+        assertEquals(1, mostAtOnce.get())
     }
 
     @Test
