@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -70,18 +71,22 @@ internal fun CandidateRow(
         LazyRow(Modifier.weight(1f).fillMaxHeight(), scroll) {
             itemsIndexed(input.candidates) { index, candidate ->
                 val isHighlighted = index == input.cursorIndex
-                Box(
-                    Modifier.fillMaxHeight()
-                        .background(
-                            if (isHighlighted) theme.colors.candidateHighlight.toColor()
-                            else theme.colors.background.toColor()
-                        )
-                        .clickable(role = Role.Button) { onCandidate(index, candidate) }
-                        .widthIn(min = 48.dp)
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(candidate.text, style = TextStyle(textColor, 20.sp), maxLines = 1)
+                // 手指按著時這一格換成別的候選，就取消這次點按，不要送出沒點的字。
+                // 不能改用 itemsIndexed 的 key：它要能存進 Bundle，Candidate 不行。
+                key(candidate) {
+                    Box(
+                        Modifier.fillMaxHeight()
+                            .background(
+                                if (isHighlighted) theme.colors.candidateHighlight.toColor()
+                                else theme.colors.background.toColor()
+                            )
+                            .clickable(role = Role.Button) { onCandidate(index, candidate) }
+                            .widthIn(min = 48.dp)
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText(candidate.text, style = TextStyle(textColor, 20.sp), maxLines = 1)
+                    }
                 }
             }
         }

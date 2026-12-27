@@ -257,6 +257,8 @@ class InputControllerTest {
     fun `held keys do not pile up`() {
         val field = controller.start()
         val delete = KeyData("⌫", KeyAction.Backspace)
+        controller.press(delete)
+        field.log.clear()
         isPaused = true
         repeat(5) { controller.repeat(delete) }
         isPaused = false
@@ -270,6 +272,8 @@ class InputControllerTest {
     fun `a held key is not queued again while the previous one is still being handled`() {
         val field = controller.start()
         val delete = KeyData("⌫", KeyAction.Backspace)
+        controller.press(delete)
+        field.log.clear()
         field.onSendKey = {
             field.onSendKey = null
             isPaused = true
@@ -280,6 +284,36 @@ class InputControllerTest {
         assertEquals(0, queue.size)
         controller.repeat(delete)
         assertEquals(listOf("key 67", "key 67"), field.log)
+    }
+
+    @Test
+    fun `a key held while the field changes does not go on in the new field`() {
+        val delete = KeyData("⌫", KeyAction.Backspace)
+        for ((next, isRestart) in listOf(text to false, text.copy(id = "next") to true)) {
+            val old = controller.start()
+            controller.press(delete)
+            val new = controller.start(next, isRestart)
+            controller.repeat(delete)
+            controller.press(KeyData("a", KeyAction.Character('a'))) // 別的手指按別的鍵也不算
+            controller.repeat(delete)
+            assertEquals(listOf("key 67"), old.log)
+            assertEquals(listOf("a"), new.log)
+            controller.press(delete)
+            controller.repeat(delete)
+            assertEquals(listOf("a", "key 67", "key 67"), new.log)
+        }
+    }
+
+    @Test
+    fun `a held key goes on when the app reconnects the same field after every deletion`() {
+        val delete = KeyData("⌫", KeyAction.Backspace)
+        controller.start()
+        controller.press(delete)
+        repeat(2) {
+            val again = controller.start(isRestart = true)
+            controller.repeat(delete)
+            assertEquals(listOf("key 67"), again.log)
+        }
     }
 
     @Test
