@@ -104,7 +104,7 @@ class InputController(
                         emoji = navigator.emoji,
                     )
                 if (mayRetryLoading) decoder = null // 要在建立 Session 之前：它會用到 decoder
-                session = Session(field, connection, navigator)
+                session = Session(field, connection, navigator, old?.pressed ?: mutableSetOf())
                 recover { resetDecoder() }
                 learningGate.isAllowed = field.mayLearn
             }
@@ -120,14 +120,24 @@ class InputController(
             publish()
         }
 
-    fun press(key: KeyData) = worker.execute { session?.let { handle(it) { press(it, key) } } }
+    fun press(key: KeyData) =
+        worker.execute {
+            session?.let {
+                it.pressed += key
+                handle(it) { press(it, key) }
+            }
+        }
 
-    /** 按住不放時的重複輸入。前一次還沒處理完就略過，否則放開之後，排隊中的退格還會繼續刪。 */
+    /**
+     * 按住 [key] 不放時的重複輸入。前一次還沒處理完就略過，否則放開之後，排隊中的退格還會繼續刪。
+     *
+     * 不是在這一欄按下的也略過：按住退格時 App 可能自己換到別欄（例如一格一格的驗證碼），不可以接著刪那一欄。看不出換了欄位時擋不到。
+     */
     fun repeat(key: KeyData) {
         if (!isRepeatPending.compareAndSet(false, true)) return
         worker.execute {
             try {
-                session?.let { handle(it) { press(it, key) } }
+                session?.takeIf { key in it.pressed }?.let { handle(it) { press(it, key) } }
             } finally {
                 isRepeatPending.set(false)
             }
@@ -228,6 +238,8 @@ class InputController(
         var info: FieldInfo,
         var connection: FieldConnection,
         val navigator: KeyboardNavigator,
+        /** 在這一欄按過的鍵。有些 App 每刪一個字就重新連線，所以可能是同一欄時要沿用，連刪才不會中斷。 */
+        val pressed: MutableSet<KeyData>,
     ) : ImeContextProvider {
         val shift = ShiftLatch()
         var chain = newChain()

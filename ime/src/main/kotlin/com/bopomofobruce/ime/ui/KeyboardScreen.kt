@@ -3,13 +3,16 @@ package com.bopomofobruce.ime.ui
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -50,8 +53,16 @@ fun KeyboardScreen(
                 theme = theme,
                 onCandidate = onCandidate,
             )
+            val density = LocalDensity.current
+            val navigationBar =
+                with(density) { WindowInsets.navigationBars.getBottom(density).toDp().value }
             val keyHeight =
-                keyHeightDp(theme.dimens, keyboard.rowCount, configuration.screenHeightDp)
+                keyHeightDp(
+                    theme.dimens,
+                    keyboard.rowCount,
+                    configuration.screenHeightDp,
+                    navigationBar,
+                )
             SoftKeyboard(keyboard, state.isShifted, theme, keyHeight.dp, onKey, onRepeat)
         }
     }
@@ -60,11 +71,17 @@ fun KeyboardScreen(
 /** 整個輸入法最多佔螢幕高度的比例；再高就看不到正在打字的欄位。 */
 private const val MAX_SCREEN_FRACTION = 0.6f
 
-/** 主題要的鍵高；橫向放不下時縮小，讓鍵盤加候選列不超過 [MAX_SCREEN_FRACTION]。 */
-internal fun keyHeightDp(dimens: KeyboardDimens, rowCount: Int, screenHeightDp: Int): Float {
+/** 主題要的鍵高；橫向放不下時縮小，讓鍵盤、候選列與底部導覽列（[navigationBarDp]）合計不超過 [MAX_SCREEN_FRACTION]。 */
+internal fun keyHeightDp(
+    dimens: KeyboardDimens,
+    rowCount: Int,
+    screenHeightDp: Int,
+    navigationBarDp: Float,
+): Float {
     // SoftKeyboard 上下各留一個 keyGap，列與列之間是 rowGap。
     val gaps = dimens.rowGapDp * (rowCount - 1) + dimens.keyGapDp * 2
-    val available = screenHeightDp * MAX_SCREEN_FRACTION - dimens.candidateRowHeightDp - gaps
+    val available =
+        screenHeightDp * MAX_SCREEN_FRACTION - navigationBarDp - dimens.candidateRowHeightDp - gaps
     return minOf(dimens.keyHeightDp, available / rowCount).coerceAtLeast(0f)
 }
 
