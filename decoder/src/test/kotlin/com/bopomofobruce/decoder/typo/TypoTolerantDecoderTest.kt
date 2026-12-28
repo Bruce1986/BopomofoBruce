@@ -137,4 +137,18 @@ class TypoTolerantDecoderTest {
         guesses["ㄐㄧㄤ ㄊㄧㄢ "] = TypoGuess("ㄐㄧㄤ ㄊㄧㄢ", isFirst = false)
         assertEquals(listOf("江天", "江"), texts("ㄐㄧㄤ ㄊㄧㄢ "))
     }
+
+    @Test
+    fun `typing still works when the guesser cannot be loaded`() {
+        val errors = mutableListOf<Exception>()
+        val broken = withTypoTolerance(::personalized, { error("壞掉的字典") }, errors::add)
+        assertEquals(listOf("江天", "江"), broken.input("ㄐㄧㄤ ㄊㄧㄢ ").map { it.text })
+        assertEquals(1, errors.size)
+
+        val working =
+            withTypoTolerance(::personalized, { TypoGuesser { TypoGuess("ㄐㄧㄣ ㄊㄧㄢ", true) } }) {
+                throw it
+            }
+        assertEquals("今天", working.input("ㄐㄧㄤ ㄊㄧㄢ ").first().text)
+    }
 }

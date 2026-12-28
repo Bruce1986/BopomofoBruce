@@ -71,6 +71,28 @@ def mistype(keys, rng):
     return keys[:i] + rng.choice(neighbours(keys[i])) + keys[i + 1:]
 
 
+def kind_of(key):
+    """聲母、介音、韻母、聲調；同類的後打會蓋掉先打的。"""
+    return "聲母" if "ㄅ" <= key <= "ㄙ" else "介音" if "ㄧ" <= key <= "ㄩ" else \
+        "聲調" if key in TONES else "韻母" if "ㄚ" <= key <= "ㄦ" else None
+
+
+def retypings(keys):
+    """所有「按錯一鍵、不退格就補打」的按法：只補那一鍵，或把整個音節重打一次。照打的就是對的。"""
+    found = set()
+    start = 0
+    for i, key in enumerate(keys):
+        if key in ENDS:
+            start = i + 1
+            continue
+        end = next(e for e in range(i, len(keys)) if keys[e] in ENDS)
+        for wrong in neighbours(key):
+            if kind_of(wrong) == kind_of(key):
+                found.add(keys[:i] + wrong + keys[i:])
+                found.add(keys[:i] + wrong + keys[i + 1:end] + keys[start:])
+    return sorted(found)
+
+
 def parse_guesses(output, count):
     """每行 (讀音, 分數差)；空行是沒有猜測。"""
     guesses = []
@@ -125,6 +147,16 @@ def report(name, readings, guess, rng, out):
         f"門檻 {t} 有 {sum(g > t for g in gains)} 處" for t in THRESHOLDS if 12 <= t <= 20))
 
 
+def report_retyped(name, readings, guess, rng, out):
+    typed = []
+    for reading in readings:
+        ways = retypings(keys_of(reading))
+        typed += rng.sample(ways, min(3, len(ways)))
+    gains = [gain for _, gain in guess(typed)[0]]
+    out(f"{name}，按錯後自己補打（{len(typed)} 筆）被改掉：" + "、".join(
+        f"門檻 {t} 有 {sum(g > t for g in gains)} 筆" for t in THRESHOLDS if 12 <= t <= 20))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="量附近鍵預測")
     parser.add_argument("--guesser", required=True)
@@ -144,7 +176,10 @@ def main(argv=None):
         return guess_all(arguments.guesser, arguments.data_dir, typed)
 
     report("回歸集整句", [s.reading for s in sentences], guess, rng, print)
-    report("單獨的兩字詞（依詞頻抽）", list(dict.fromkeys(r for _, r in sample)), guess, rng, print)
+    pairs = list(dict.fromkeys(r for _, r in sample))
+    report("單獨的兩字詞（依詞頻抽）", pairs, guess, rng, print)
+    report_retyped("整句", [s.reading for s in sentences], guess, rng, print)
+    report_retyped("兩字詞", pairs, guess, rng, print)
     print("## Google 注音實測過的輸入")
     for (keys, expected), (reading, gain) in zip(GOOGLE, guess([k for k, _ in GOOGLE])[0]):
         print(f"{keys}  Google：{expected}  猜測：{reading}  分數差 {gain:.1f}")

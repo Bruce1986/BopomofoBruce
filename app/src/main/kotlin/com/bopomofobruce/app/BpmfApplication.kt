@@ -10,7 +10,7 @@ import com.bopomofobruce.common.ZhuyinDecoder
 import com.bopomofobruce.decoder.DecoderModule
 import com.bopomofobruce.decoder.personal.PersonalizedZhuyinDecoder
 import com.bopomofobruce.decoder.personal.RoomPersonalDictionary
-import com.bopomofobruce.decoder.typo.TypoTolerantDecoder
+import com.bopomofobruce.decoder.typo.withTypoTolerance
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -33,10 +33,10 @@ class BpmfApplication : Application(), BpmfDependencyProvider {
                 onDictionaryError = { Log.e("BpmfApp", "個人字典讀寫失敗：${it.javaClass.name}") },
             )
         if (BuildConfig.TYPO_TOLERANCE) {
-            TypoTolerantDecoder(
-                typed = personalized(),
-                corrected = personalized(),
-                DecoderModule.createTypoGuesser(this),
+            withTypoTolerance(
+                ::personalized,
+                createGuesser = { DecoderModule.createTypoGuesser(this) },
+                onError = { Log.e("BpmfApp", "附近鍵預測載入失敗：${it.javaClass.name}") },
             )
         } else {
             personalized()

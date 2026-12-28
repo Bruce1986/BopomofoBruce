@@ -78,3 +78,22 @@ class TypoTolerantDecoder(
         typed.reset()
     }
 }
+
+/**
+ * 用 [createDecoder] 建兩個 decoder 接上猜測。猜測只是附加功能：[createGuesser] 失敗時交給 [onError]，然後照常打字、沒有猜測。
+ * libchewing 會略過壞掉的字典檔繼續用其他的，猜測器則是少一份就不載入，所以真的可能只有它失敗。
+ */
+fun withTypoTolerance(
+    createDecoder: () -> ZhuyinDecoder,
+    createGuesser: () -> TypoGuesser,
+    onError: (Exception) -> Unit,
+): ZhuyinDecoder {
+    val guesser =
+        try {
+            createGuesser()
+        } catch (e: Exception) {
+            onError(e)
+            return createDecoder()
+        }
+    return TypoTolerantDecoder(typed = createDecoder(), corrected = createDecoder(), guesser)
+}

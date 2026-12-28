@@ -35,6 +35,13 @@ class EvalTypoTest(unittest.TestCase):
             self.assertEqual(len(changed), 1)
             self.assertIn(changed[0][1], typo.neighbours(changed[0][0]))
 
+    def test_retypings_repeat_the_key_or_the_whole_syllable(self):
+        found = typo.retypings("ㄕ ㄐㄧㄣ ")
+        self.assertIn("ㄕ ㄑㄐㄧㄣ ", found)
+        self.assertIn("ㄕ ㄑㄧㄣㄐㄧㄣ ", found)
+        self.assertIn("ㄕ ㄐㄨㄣㄐㄧㄣ ", found)  # ㄧ 按成 ㄨ
+        self.assertFalse([keys for keys in found if "ˋ" in keys])  # ㄐ 旁邊的 ˋ 不同類
+
     def test_parses_guesses_and_notices_missing_lines(self):
         self.assertEqual(typo.parse_guesses("ㄕ\t1.5\n\nㄐ\tinf\n", 3),
                          [("ㄕ", 1.5), (None, -math.inf), ("ㄐ", math.inf)])

@@ -140,12 +140,26 @@ fn kind_of(key: char) -> Option<BopomofoKind> {
     Bopomofo::try_from(key).ok().map(|key| key.kind())
 }
 
-/// 按錯後不退格、直接補打：連續兩鍵同類而且相鄰，或同一鍵多按了一下。
+/// 按錯後不退格，直接補打正確的鍵（或同一鍵多按一下）：蓋掉的和被蓋掉的同類，而且相鄰或相同。
+/// 中間隔著介音、韻母時，要連它們也重打了才算（ㄑㄧㄣㄐㄧㄣ）；沒有重打的是聲調按成了注音（ㄔㄨㄓ）。
 fn has_retyped_key(keys: &[char]) -> bool {
-    keys.windows(2).any(|pair| {
-        kind_of(pair[0]).is_some()
-            && kind_of(pair[0]) == kind_of(pair[1])
-            && (pair[0] == pair[1] || neighbours(pair[0]).contains(&pair[1]))
+    (1..keys.len()).any(|i| {
+        let kind = kind_of(keys[i]);
+        let same_syllable = keys[..i]
+            .iter()
+            .rposition(|&key| ends_syllable(key))
+            .map_or(0, |end| if end + 1 == i { end } else { end + 1 });
+        let Some(j) = (same_syllable..i).rfind(|&j| kind.is_some() && kind_of(keys[j]) == kind)
+        else {
+            return false;
+        };
+        (keys[i] == keys[j] || neighbours(keys[i]).contains(&keys[j]))
+            && keys[j + 1..i].iter().all(|&between| {
+                keys[i + 1..]
+                    .iter()
+                    .take_while(|&&key| !ends_syllable(key))
+                    .any(|&key| kind_of(key) == kind_of(between))
+            })
     })
 }
 
@@ -332,6 +346,21 @@ mod tests {
         let guesser = self::guesser(&[("豬", "ㄓㄨ", 500), ("池", "ㄔˊ", 500), ("屋", "ㄨ", 500)]);
         assert_eq!(None, guesser.guess("ㄔㄓㄨ"));
         assert!(!guesser.guess("ㄔㄓㄨ ").unwrap().is_first());
+    }
+
+    #[test]
+    fn retyping_the_whole_syllable_is_not_corrected_again() {
+        let guesser = guesser(&[
+            ("今", "ㄐㄧㄣ", 500),
+            ("沁", "ㄑㄧㄣˋ", 500),
+            ("音", "ㄧㄣ", 500),
+            ("除", "ㄔㄨˊ", 500),
+        ]);
+        assert_eq!(None, guesser.guess("ㄑㄧㄣㄐㄧㄣ"));
+        assert!(!guesser.guess("ㄑㄧㄣㄐㄧㄣ ").unwrap().is_first());
+        // 只蓋掉聲母、沒有重打 ㄨ：ˊ 按成了 ㄓ。
+        let guess = guesser.guess("ㄔㄨㄓ").unwrap();
+        assert_eq!(("ㄔㄨˊ", true), (guess.reading.as_str(), guess.is_first()));
     }
 
     #[test]
