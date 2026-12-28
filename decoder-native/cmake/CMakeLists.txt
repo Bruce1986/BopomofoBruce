@@ -42,6 +42,8 @@ FetchContent_MakeAvailable(Corrosion)
 corrosion_import_crate(
     MANIFEST_PATH "${CMAKE_CURRENT_SOURCE_DIR}/bpmf-native/Cargo.toml"
     CRATES bpmf_native
+    # 測試版也用最佳化的編譯：不指定的話，debug 版的 libchewing 在 Flip 4 上打長句時一鍵要 250 ms。
+    PROFILE release
     NO_DEFAULT_FEATURES
 )
 
