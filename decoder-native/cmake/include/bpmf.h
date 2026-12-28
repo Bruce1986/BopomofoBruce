@@ -1,13 +1,12 @@
 /*
  * BopomofoBruce native decoder wrapper — thin C API on top of libchewing.
  *
- * This is the ONLY public surface `decoder-native` exposes (DEVPLAN W1-A).
- * `:decoder` (W2-A) is expected to JNI-bind exactly these four functions;
+ * This and bpmf_typo.h are the ONLY public surface `decoder-native` exposes.
+ * `:decoder` JNI-binds exactly these functions;
  * nothing else from libchewing is re-exported — enforced (not just intended)
  * by a `--version-script` linker map (cmake/src/bpmf.map.in, applied in
  * cmake/CMakeLists.txt): `nm -D --defined-only` on the release `.so`
- * verifies exactly `bpmf_commit`/`bpmf_free`/`bpmf_init`/`bpmf_input` and
- * nothing else — no `chewing_*` symbol, no Rust-mangled dependency symbol —
+ * verifies exactly the `bpmf_*` functions of the two headers and nothing else — no `chewing_*` symbol, no Rust-mangled dependency symbol —
  * on both shipping ABIs. See the 20260811 devlog entry (R1) for the
  * measured before/after symbol counts; before that fix, `corrosion_import_
  * crate`'s staticlib link had no visibility control and this .so re-exported

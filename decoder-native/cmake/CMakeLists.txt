@@ -89,7 +89,7 @@ if(ANDROID)
     target_link_libraries(bpmf PRIVATE log)
 endif()
 
-# --- Symbol visibility: only export bpmf.h's own 4 functions -------------
+# --- Symbol visibility: only export bpmf.h and bpmf_typo.h ---------------
 # corrosion_import_crate() links chewing_capi's staticlib (and, transitively,
 # its entire Rust dependency tree — regex, aho-corasick, gimli, jiff, std,
 # …) into libbpmf.so with no visibility control of its own: every

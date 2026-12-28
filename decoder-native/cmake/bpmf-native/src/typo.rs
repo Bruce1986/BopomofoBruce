@@ -75,7 +75,7 @@ impl Guesser {
     /// （例如最後的 ˋ 按成 ㄐ）：那一定有問題，不必等。
     pub fn guess(&self, keys: &str) -> Option<Guess> {
         let mut keys: Vec<char> = keys.chars().collect();
-        let own = parse(&keys, Order::Any);
+        let own = parse(&keys);
         if own.is_some() && !keys.last().is_some_and(|&key| ends_syllable(key)) {
             return None;
         }
@@ -84,8 +84,8 @@ impl Guesser {
             let typed = keys[i];
             for other in neighbours(typed) {
                 keys[i] = other;
-                let scored = parse(&keys, Order::Strict)
-                    .and_then(|syllables| Some((self.score(&syllables)?, syllables)));
+                let scored =
+                    parse(&keys).and_then(|syllables| Some((self.score(&syllables)?, syllables)));
                 if let Some(scored) = scored
                     && best.as_ref().is_none_or(|best| scored.0 > best.0)
                 {
@@ -129,8 +129,8 @@ impl Guesser {
 
 /// 一段讀音的鍵，從最後一個音節往前加。64 位元的雜湊；十幾萬個詞撞在一起的機會可以忽略。
 fn key_with(key: u64, syllable: &Syllable) -> u64 {
-    (key.wrapping_add(u64::from(syllable.to_u16()))).wrapping_mul(0x9E37_79B9_7F4A_7C15)
-        ^ (key >> 29)
+    key.wrapping_add(u64::from(syllable.to_u16()))
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
 }
 
 fn ends_syllable(key: char) -> bool {
@@ -160,60 +160,38 @@ fn neighbours(key: char) -> Vec<char> {
     vec![]
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Order {
-    /// 聲母、介音、韻母、聲調照順序。
-    Strict,
-    /// libchewing 也收 ㄥㄐㄧ 這種順序。
-    Any,
-}
-
-/// 拆成音節。有鍵被後面的同類鍵蓋掉（libchewing 會這樣收）就回 None：那一鍵沒有用到，多半是按錯。
-fn parse(keys: &[char], order: Order) -> Option<Vec<Syllable>> {
+/// 拆成音節；同一個音節裡的順序不拘，和 libchewing 一樣。
+///
+/// 有鍵被後面的同類鍵蓋掉（libchewing 會這樣收）就回 None：那一鍵沒有用到，多半是按錯。
+fn parse(keys: &[char]) -> Option<Vec<Syllable>> {
     let mut syllables = vec![];
     let mut pending = Syllable::new();
-    let mut last_kind = None;
     for &key in keys {
         if key == ' ' {
             if !pending.is_empty() {
                 syllables.push(std::mem::take(&mut pending));
             }
-            last_kind = None;
             continue;
         }
         let key = Bopomofo::try_from(key).ok()?;
-        let kind = key.kind();
-        let is_taken = match kind {
+        let is_taken = match key.kind() {
             BopomofoKind::Initial => pending.has_initial(),
             BopomofoKind::Medial => pending.has_medial(),
             BopomofoKind::Rime => pending.has_rime(),
-            BopomofoKind::Tone => pending.is_empty(),
+            BopomofoKind::Tone => false,
         };
-        if is_taken || (order == Order::Strict && last_kind > Some(rank(kind))) {
+        if is_taken {
             return None;
         }
         pending.update(key);
-        last_kind = Some(rank(kind));
-        if kind == BopomofoKind::Tone {
+        if key.kind() == BopomofoKind::Tone {
             syllables.push(std::mem::take(&mut pending));
-            last_kind = None;
         }
     }
     if !pending.is_empty() {
         syllables.push(pending);
     }
-    (1..=MAX_SYLLABLES)
-        .contains(&syllables.len())
-        .then_some(syllables)
-}
-
-fn rank(kind: BopomofoKind) -> u8 {
-    match kind {
-        BopomofoKind::Initial => 0,
-        BopomofoKind::Medial => 1,
-        BopomofoKind::Rime => 2,
-        BopomofoKind::Tone => 3,
-    }
+    (syllables.len() <= MAX_SYLLABLES).then_some(syllables)
 }
 
 /// 一段讀音當成一個詞的機率取對數；與 libchewing 的 `ChewingEngine::find_best_phrases` 相同
@@ -311,15 +289,21 @@ mod tests {
 
     #[test]
     fn keys_out_of_order_are_what_was_typed_not_a_mistake() {
-        let guess = guesser(&[
-            ("精", "ㄐㄧㄥ", 100),
-            ("加", "ㄐㄧㄚ", 100),
-            ("家", "ㄍㄚ", 1),
-        ])
-        .guess("ㄥㄐㄧ ");
-        assert_eq!(None, guess);
-        assert!(parse(&['ㄥ', 'ㄐ', 'ㄧ', ' '], Order::Any).is_some());
-        assert!(parse(&['ㄥ', 'ㄐ', 'ㄧ', ' '], Order::Strict).is_none());
+        let words = [("精", "ㄐㄧㄥ", 100), ("江", "ㄐㄧㄤ", 100)];
+        let guess = guesser(&words).guess("ㄥㄐㄧ ").unwrap();
+        assert_eq!(("ㄐㄧㄤ", 0.0), (guess.reading.as_str(), guess.gain));
+    }
+
+    #[test]
+    fn typing_over_a_slip_is_not_corrected_again() {
+        assert_eq!(None, common().guess("ㄍㄐㄧㄣ ㄊㄧㄢ "));
+    }
+
+    #[test]
+    fn stops_guessing_beyond_what_libchewing_converts() {
+        let typed = |count| format!("ㄍㄧㄣ {}", "ㄊㄧㄢ ".repeat(count - 1));
+        assert!(common().guess(&typed(MAX_SYLLABLES)).is_some());
+        assert_eq!(None, common().guess(&typed(MAX_SYLLABLES + 1)));
     }
 
     #[test]
@@ -338,5 +322,27 @@ mod tests {
         assert_eq!(vec!['ㄤ', 'ㄡ'], neighbours('ㄥ'));
         assert_eq!(vec!['ˋ', 'ㄑ', 'ㄍ', 'ㄔ'], neighbours('ㄐ'));
         assert!(neighbours('ㄦ').is_empty() && neighbours(' ').is_empty());
+    }
+
+    /// 要 `BPMF_DATA_DIR`，沒設就略過。
+    #[test]
+    fn readings_of_the_real_dictionaries_do_not_collide() {
+        let Ok(directory) = std::env::var("BPMF_DATA_DIR") else {
+            return eprintln!("略過：沒有設 BPMF_DATA_DIR");
+        };
+        let names = ["word.dat", "tsi.dat", "bopomola.dat"];
+        let dictionaries = AssetLoader::new().search_path(directory).load(&names);
+        assert_eq!(names.len(), dictionaries.len());
+        let readings: std::collections::HashSet<Vec<Syllable>> = dictionaries
+            .iter()
+            .flat_map(|dictionary| dictionary.entries())
+            .map(|(syllables, _)| syllables)
+            .collect();
+        let keys: std::collections::HashSet<u64> = readings
+            .iter()
+            .map(|syllables| syllables.iter().rev().fold(0, key_with))
+            .collect();
+        assert!(readings.len() > 100_000);
+        assert_eq!(readings.len(), keys.len());
     }
 }

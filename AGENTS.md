@@ -103,7 +103,7 @@
 
 > 與 [`GEMINI.md`](GEMINI.md) 的同名章節保持同步。任何修改請兩邊一起改。
 
-- **語言**：Kotlin 2.x（IME 主程式）+ C/C++（NDK，libchewing JNI 包裝）+ Rust（不是我方程式碼——vendored 的 `chewing_capi` crate，經 Corrosion 交叉編成 staticlib 連進 `libbpmf.so`，見 [ADR-0006](docs/adr/0006-libchewing-rust-build-pipeline.md)）。不要把 Kotlin 程式碼建議改成 Java。
+- **語言**：Kotlin 2.x（IME 主程式）+ C/C++（NDK，libchewing JNI 包裝）+ Rust（vendored 的 `chewing_capi` crate，由我方很小的 `decoder-native/cmake/bpmf-native` 包起來，經 Corrosion 交叉編成 staticlib 連進 `libbpmf.so`，見 [ADR-0006](docs/adr/0006-libchewing-rust-build-pipeline.md)）。不要把 Kotlin 程式碼建議改成 Java。
 - **UI**：Jetpack Compose only。不要在 IME view 引入 XML layout（candidate row、softkey、settings 全 Compose）。
 - **IME 限制**：Android `InputMethodService` 子類禁用 `requireActivity()` 與一般 Activity 生命週期假設；Compose 要透過 `AbstractComposeView` 掛載。
 - **建置**：`./gradlew assembleDebug`（debug APK）、`./gradlew installDebug`（裝到接好的手機）、`./gradlew testDebugUnitTest`（JVM 單測）、`./gradlew connectedDebugAndroidTest`（裝置測試）。風格檢查走 `./gradlew ktfmtCheck`（**不是** ktlint）。

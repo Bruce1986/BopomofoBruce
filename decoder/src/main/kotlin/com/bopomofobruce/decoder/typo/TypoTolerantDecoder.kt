@@ -56,17 +56,17 @@ class TypoTolerantDecoder(
             .map { it.copy(syllableCount = null) }
     }
 
-    private fun isChosenBefore(candidate: Candidate?, buffer: String): Boolean {
-        if (candidate?.source != CandidateSource.PERSONAL) return false
-        val count = candidate.syllableCount ?: return true
-        return count == ZhuyinReading.parse(buffer)?.syllableCount
+    /** 第一候選一定是整段的。有鍵被後面的同類鍵蓋掉時不算：學過的是剩下那些鍵的讀音，不是他打的這一串。 */
+    private fun isChosenBefore(first: Candidate?, buffer: String): Boolean {
+        if (first?.source != CandidateSource.PERSONAL) return false
+        val used = ZhuyinReading.parse(buffer)?.key.orEmpty()
+        return used.count { it != ' ' } == buffer.count { it != ' ' }
     }
 
     override fun commit(candidate: Candidate) {
         if (candidate.text in guessedTexts) {
             guessedTexts = emptySet()
             corrected.commit(candidate)
-            typed.reset() // 整段用完了，前面分段選過的不要再接下去
         } else {
             typed.commit(candidate)
         }

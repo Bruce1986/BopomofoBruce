@@ -114,11 +114,12 @@ class TypoTolerantDecoderTest {
     }
 
     @Test
-    fun `a learned word for only the first syllables does not outrank a guess`() {
-        choose("ㄐㄧㄤ ㄊㄧㄢ ", "江")
-        decoder.reset()
-        guesses["ㄐㄧㄤ ㄊㄧㄢ "] = TypoGuess("ㄐㄧㄣ ㄊㄧㄢ", isFirst = true)
-        assertEquals("今天", texts("ㄐㄧㄤ ㄊㄧㄢ ").first())
+    fun `a learned word does not stay first when one of the keys was not used`() {
+        choose("ㄕㄠ ", "燒")
+        guesses["ㄌㄠㄍㄕ "] = TypoGuess("ㄌㄠˇ ㄕ", isFirst = true) // libchewing 讀成 ㄕㄠ
+        val result = decoder.input("ㄌㄠㄍㄕ ")
+        assertEquals(listOf("老師", "燒", "稍"), result.map { it.text })
+        assertEquals(PERSONAL, result[1].source)
     }
 
     @Test
@@ -131,6 +132,8 @@ class TypoTolerantDecoderTest {
 
     @Test
     fun `a guess that is already listed is not repeated`() {
+        guesses["ㄐㄧㄤ ㄊㄧㄢ "] = TypoGuess("ㄐㄧㄤ ㄊㄧㄢ", isFirst = true)
+        assertEquals(listOf("江天", "江"), texts("ㄐㄧㄤ ㄊㄧㄢ "))
         guesses["ㄐㄧㄤ ㄊㄧㄢ "] = TypoGuess("ㄐㄧㄤ ㄊㄧㄢ", isFirst = false)
         assertEquals(listOf("江天", "江"), texts("ㄐㄧㄤ ㄊㄧㄢ "))
     }
