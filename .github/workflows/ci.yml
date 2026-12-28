@@ -160,6 +160,11 @@ jobs:
           sys.exit(1 if failed else 0)
           EOF
 
+      # 候選的內容與順序取決於 libchewing 與字典，不靠 Android 就能驗；實機測試 CI 不跑，這裡補上。
+      # 放在 assembleDebug 之後：字典檔由那一步下載。
+      - name: Native host test
+        run: ./decoder-native/scripts/run_host_test.sh -fsanitize=address,undefined
+
       - name: Ktfmt check
         run: ./gradlew --no-daemon ktfmtCheck
 

@@ -9,6 +9,14 @@ import org.junit.jupiter.api.Test
 class FakeZhuyinDecoderTest {
 
     @Test
+    fun `a trailing first-tone space does not change the reading`() {
+        val decoder = FakeZhuyinDecoder()
+        assertEquals(decoder.input("ㄇㄚ"), decoder.input("ㄇㄚ "))
+        assertEquals(listOf("ㄓㄨㄤ"), decoder.input("ㄓㄨㄤ ").map { it.text })
+        assertEquals(emptyList<Any>(), decoder.input(" "))
+    }
+
+    @Test
     fun `empty buffer returns empty list`() {
         val decoder = FakeZhuyinDecoder()
         assertTrue(decoder.input("").isEmpty())

@@ -75,15 +75,8 @@ class BpmfNativeSmokeTest {
         val handle = BpmfTestBridge.nativeTestInit(dataPath)
         assertNotEquals(0L, handle)
         try {
-            // "ㄋㄧˇㄏㄠˇ" = "ni3 hao3" = 你好 ("hello"). libchewing's candidate window
-            // (chewing_cand_open, which bpmf_input() uses) reselects the syllable at the
-            // *cursor position* — i.e. the last one typed ("hao3") — not the whole
-            // auto-converted phrase; that matches how a real Zhuyin IME's candidate popup
-            // behaves while still typing. The full intelligently-converted phrase ("你好")
-            // is available separately via chewing_buffer_String(), which bpmf_input() does not
-            // currently expose (see devlog). So this asserts DEVPLAN's literal bar — non-empty,
-            // real Chinese candidates for the "hao" syllable — rather than the two-character
-            // word, which this wrapper doesn't surface yet.
+            // Candidate order is pinned by cmake/test/bpmf_host_test.c; here it only has to be the
+            // real dictionary talking, through a real device.
             val candidates = BpmfTestBridge.nativeTestInput(handle, "ㄋㄧˇㄏㄠˇ")
 
             assertTrue(
@@ -94,15 +87,8 @@ class BpmfNativeSmokeTest {
                 "expected every candidate to be non-blank, got ${candidates.toList()}",
                 candidates.all { it.isNotBlank() },
             )
-            // A wrong-syllable regression (E2: e.g. tone-1 handling silently returning the
-            // *previous* syllable's candidates) would still pass the two assertions above —
-            // every candidate for a wrong syllable is still non-blank. Verified on-device: the
-            // real output for this exact input is [好, 郝, 㚼, 㝀] (see devlog); pin that down so
-            // a mis-wired DaChen table entry or tone regression actually turns this test red.
-            assertTrue(
-                "expected 好 among the candidates for ㄏㄠˇ, got ${candidates.toList()}",
-                candidates.contains("好"),
-            )
+            assertEquals("你好", candidates.first())
+            assertTrue("expected 你 in ${candidates.toList()}", candidates.contains("你"))
 
             // Exercise bpmf_commit() too (part of the acceptance criteria's "no leak" spirit:
             // touch every function in the same handle lifecycle the real :decoder will use).
@@ -169,17 +155,11 @@ class BpmfNativeSmokeTest {
                 "expected at least one candidate for gong1, got ${candidates.toList()}",
                 candidates.isNotEmpty(),
             )
-            // Verified on-device: 工 is libchewing's top candidate for gong1 in this dictionary.
-            assertTrue(
-                "expected 工 (gong1) among the candidates, got ${candidates.toList()}",
-                candidates.contains("工"),
-            )
-            // The silent-failure mode this test guards against returns nǐ's candidates instead —
-            // assert none of the well-known nǐ characters leaked through.
-            assertFalse(
-                "candidates should be for gong1, not the previous syllable (nǐ); got " +
-                    candidates.toList().toString(),
-                candidates.any { it == "你" || it == "妳" },
+            // The sentence must have both syllables: losing gong1 would leave only 你.
+            assertEquals(
+                "expected a two-character sentence, got ${candidates.toList()}",
+                2,
+                candidates.first().length,
             )
         } finally {
             BpmfTestBridge.nativeTestFree(handle)
@@ -204,7 +184,8 @@ class BpmfNativeSmokeTest {
         //                      heap buffer from call 1 must be freed on entry, not leaked)
         //   3. "ㄋㄧˇㄍㄨㄥ" -> real candidates again (must allocate fresh heap memory, not reuse
         //                      or double-free anything from call 1)
-        // Also exercises chewing_Reset(): call 3's candidates must be for gong1 only, proving call
+        // Also exercises chewing_Reset(): call 3's candidates must be for its own two syllables
+        // only, proving call
         // 2 (and call 1's leftover composition state) was actually cleared, not just the buffer.
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val dataPath = getDataPath(context)
@@ -213,10 +194,7 @@ class BpmfNativeSmokeTest {
         assertNotEquals(0L, handle)
         try {
             val first = BpmfTestBridge.nativeTestInput(handle, "ㄋㄧˇㄏㄠˇ")
-            assertTrue(
-                "expected 好 among the candidates for call 1 (ㄋㄧˇㄏㄠˇ), got ${first.toList()}",
-                first.contains("好"),
-            )
+            assertEquals("你好", first.first())
 
             val second = BpmfTestBridge.nativeTestInput(handle, "ㄏㄠˇx")
             assertEquals(
@@ -231,15 +209,14 @@ class BpmfNativeSmokeTest {
                 "expected at least one candidate for call 3 (gong1), got ${third.toList()}",
                 third.isNotEmpty(),
             )
-            assertTrue(
-                "expected 工 (gong1) among the candidates for call 3, got ${third.toList()}",
-                third.contains("工"),
+            assertEquals(
+                "call 3 must be ㄋㄧˇㄍㄨㄥ alone, without the 好 of call 1; got ${third.toList()}",
+                2,
+                third.first().length,
             )
             assertFalse(
-                "call 3's candidates should be for gong1 only — finding a call-1/call-2 leftover " +
-                    "(好/郝) here would mean chewing_Reset() or the buffer recycle didn't actually " +
-                    "clear prior state; got ${third.toList()}",
-                third.any { it == "好" || it == "郝" },
+                "call-1/call-2 leftover in ${third.toList()}",
+                third.any { it.contains('好') || it.contains('郝') },
             )
         } finally {
             BpmfTestBridge.nativeTestFree(handle)
@@ -248,25 +225,13 @@ class BpmfNativeSmokeTest {
 
     @Test
     fun bpmfInput_withIncompleteOrUnknownSyllable_returnsZeroCandidates() {
-        // Two ways a buffer that is not made of complete, known syllables used to produce
-        // misleading candidates, both of which bpmf.h now promises zero for.
-        //
-        // A syllable with no dictionary entry ("ㄖㄨ", "ㄅㄧㄤˋ" below) is discarded by libchewing
-        // without a trace, so before the fix the candidate window opened on the neighbouring
-        // syllable instead (host build against this dictionary: "ㄋㄧˇㄖㄨ" -> the 32 candidates
-        // of ㄋㄧˇ). "ㄋㄧˇㄖㄨˊ" is the same keystrokes one tone mark later and must still work.
-        //
-        // A trailing lone initial (the "ㄏ" of "ㄋㄧˇㄏ" — what a caller feeding a live buffer
-        // sends while the user is mid-syllable) or a bare tone mark is not dropped by libchewing:
-        // it stays in the pre-edit buffer as a literal symbol, and before the fix bpmf_input()
-        // returned that bopomofo letter as the one and only candidate (host build against this
-        // dictionary: "ㄋㄧˇㄏ" -> ["ㄏ"]). bpmf.h promises zero candidates when nothing but raw
-        // symbols is on offer.
-        //
-        // "ㄑ" is the other side of the same check: the dictionary lists the symbol itself next
-        // to a Han character for that tone-1 syllable (host build: ["ㄑ", "胠"]), so the list
-        // must come back whole — a check that zeroed every list containing a raw symbol would
-        // take 胠 away. The last call checks the handle still works after the zero returns.
+        // bpmf.h promises zero candidates when any syllable is unfinished or unknown. The full
+        // table
+        // of such inputs is in cmake/test/bpmf_host_test.c; these are the two kinds libchewing
+        // itself
+        // does not report: a discarded syllable ("ㄖㄨ", "ㄅㄧㄤˋ") and a kept literal symbol ("ㄏ").
+        // "ㄑ" looks like the latter but is a real first-tone syllable (ㄑ, 胠) and must not be
+        // zeroed.
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val dataPath = getDataPath(context)
 
@@ -284,19 +249,11 @@ class BpmfNativeSmokeTest {
             }
 
             val ru = BpmfTestBridge.nativeTestInput(handle, "ㄋㄧˇㄖㄨˊ")
-            assertTrue(
-                "expected 如 among the candidates for ㄋㄧˇㄖㄨˊ, got ${ru.toList()}",
-                ru.contains("如"),
-            )
+            assertEquals("got ${ru.toList()}", 2, ru.first().length)
 
-            // Past libchewing's 39-symbol pre-edit limit the buffer stops growing as syllables
-            // arrive, which is the very signal the discarded-syllable check reads; the check
-            // must stand down there, not report every further syllable as discarded.
+            // Past the 39-syllable limit the sentence covers the first 39 (see bpmf.h).
             val long = BpmfTestBridge.nativeTestInput(handle, "ㄋㄧˇ".repeat(45))
-            assertTrue(
-                "expected 你 among the candidates for a 45-syllable buffer, got ${long.toList()}",
-                long.contains("你"),
-            )
+            assertEquals("got ${long.toList()}", 39, long.first().length)
 
             val qi = BpmfTestBridge.nativeTestInput(handle, "ㄑ")
             assertTrue(
@@ -305,11 +262,7 @@ class BpmfNativeSmokeTest {
             )
 
             val afterwards = BpmfTestBridge.nativeTestInput(handle, "ㄋㄧˇㄏㄠˇ")
-            assertTrue(
-                "expected 好 among the candidates after the zero returns, got " +
-                    afterwards.toList().toString(),
-                afterwards.contains("好"),
-            )
+            assertEquals("你好", afterwards.first())
         } finally {
             BpmfTestBridge.nativeTestFree(handle)
         }
