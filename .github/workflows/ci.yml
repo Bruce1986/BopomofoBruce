@@ -108,6 +108,11 @@ jobs:
           with open("decoder-native/scripts/fetch_chewing_data.sh", encoding="utf-8") as f:
               script = f.read()
 
+          with open("decoder/cmake/src/bpmf_jni.c", encoding="utf-8") as f:
+              wanted_symbols = re.findall(r'dlsym\(lib, "(\w+)"\)', f.read())
+          if len(wanted_symbols) < 7:
+              sys.exit(f"::error::only found {wanted_symbols} in bpmf_jni.c")
+
           failed = False
           with zipfile.ZipFile(apk) as z:
               names = set(z.namelist())
@@ -124,6 +129,11 @@ jobs:
                   if got != want:
                       print(f"::error::{entry} has Machine {got}, expected {want}")
                       failed = True
+                  # bpmf_jni.c 用 dlsym 找的函式，少一個注音就整個載入失敗，而編譯與單元測試都看不出來。
+                  for symbol in wanted_symbols:
+                      if b"\0" + symbol.encode() + b"\0" not in z.read(entry):
+                          print(f"::error::{entry} does not export {symbol}")
+                          failed = True
                   # 16 KB page 支援只適用 64 位元 ABI：每個 PT_LOAD 的 p_align 都要 >= 0x4000。
                   # ELF64 header：e_phoff @32（u64）、e_phentsize @54、e_phnum @56（u16）；
                   # program header：p_type @0（u32，PT_LOAD = 1）、p_align @48（u64）。

@@ -147,6 +147,10 @@ if(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang)$")
     )
     target_link_options(bpmf PRIVATE
         "LINKER:--version-script,${BPMF_VERSION_SCRIPT}"
+        # bpmf_wrapper.c 不呼叫這三個，不點名的話連結器不會從 staticlib 取出來，bpmf_jni.c 就找不到。
+        "LINKER:--undefined=bpmf_typo_init"
+        "LINKER:--undefined=bpmf_typo_guess"
+        "LINKER:--undefined=bpmf_typo_free"
         # Hides symbols originating from statically-linked archives (i.e.
         # chewing_capi's .a and its dependency .rlibs) from the dynamic
         # symbol table too — belt-and-suspenders alongside the version
