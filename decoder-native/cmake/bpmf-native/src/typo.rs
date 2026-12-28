@@ -71,12 +71,14 @@ impl Guesser {
             .then(|| Guesser::new(&dictionaries))
     }
 
-    /// `keys` 是照順序按的注音鍵，一聲是空白。最後一個音節還沒打完時不猜，除非已經有一鍵被蓋掉
-    /// （例如最後的 ˋ 按成 ㄐ）：那一定有問題，不必等。
+    /// `keys` 是照順序按的注音鍵，一聲是空白。最後一個音節還沒打完時不猜，除非已經有一鍵沒用到
+    /// （例如最後的 ˋ 按成 ㄐ，把前面的聲母蓋掉了）。
     pub fn guess(&self, keys: &str) -> Option<Guess> {
         let mut keys: Vec<char> = keys.chars().collect();
-        let own = parse(&keys);
-        if own.is_some() && !keys.last().is_some_and(|&key| ends_syllable(key)) {
+        let own = parse(&keys)?;
+        // 有鍵沒用到，多半就是按錯的那一鍵；但若是按錯後自己補打了正確的，照打的就是他要的。
+        let has_wrong_key = own.has_unused_key && !has_retyped_key(&keys);
+        if !has_wrong_key && !keys.last().is_some_and(|&key| ends_syllable(key)) {
             return None;
         }
         let mut best: Option<(f64, Vec<Syllable>)> = None;
@@ -84,8 +86,9 @@ impl Guesser {
             let typed = keys[i];
             for other in neighbours(typed) {
                 keys[i] = other;
-                let scored =
-                    parse(&keys).and_then(|syllables| Some((self.score(&syllables)?, syllables)));
+                let scored = parse(&keys)
+                    .filter(|parsed| !parsed.has_unused_key)
+                    .and_then(|parsed| Some((self.score(&parsed.syllables)?, parsed.syllables)));
                 if let Some(scored) = scored
                     && best.as_ref().is_none_or(|best| scored.0 > best.0)
                 {
@@ -95,10 +98,10 @@ impl Guesser {
             keys[i] = typed;
         }
         let (score, syllables) = best?;
-        let own = own.and_then(|syllables| self.score(&syllables));
+        let own_score = self.score(&own.syllables).filter(|_| !has_wrong_key);
         Some(Guess {
             reading: join(&syllables),
-            gain: own.map_or(f64::INFINITY, |own| score - own),
+            gain: own_score.map_or(f64::INFINITY, |own| score - own),
         })
     }
 
@@ -133,8 +136,21 @@ fn key_with(key: u64, syllable: &Syllable) -> u64 {
         .wrapping_mul(0x9E37_79B9_7F4A_7C15)
 }
 
+fn kind_of(key: char) -> Option<BopomofoKind> {
+    Bopomofo::try_from(key).ok().map(|key| key.kind())
+}
+
+/// 按錯後不退格、直接補打：連續兩鍵同類而且相鄰，或同一鍵多按了一下。
+fn has_retyped_key(keys: &[char]) -> bool {
+    keys.windows(2).any(|pair| {
+        kind_of(pair[0]).is_some()
+            && kind_of(pair[0]) == kind_of(pair[1])
+            && (pair[0] == pair[1] || neighbours(pair[0]).contains(&pair[1]))
+    })
+}
+
 fn ends_syllable(key: char) -> bool {
-    key == ' ' || Bopomofo::try_from(key).is_ok_and(|key| key.kind() == BopomofoKind::Tone)
+    key == ' ' || kind_of(key) == Some(BopomofoKind::Tone)
 }
 
 fn join(syllables: &[Syllable]) -> String {
@@ -160,12 +176,18 @@ fn neighbours(key: char) -> Vec<char> {
     vec![]
 }
 
-/// 拆成音節；同一個音節裡的順序不拘，和 libchewing 一樣。
-///
-/// 有鍵被後面的同類鍵蓋掉（libchewing 會這樣收）就回 None：那一鍵沒有用到，多半是按錯。
-fn parse(keys: &[char]) -> Option<Vec<Syllable>> {
+struct Parsed {
+    syllables: Vec<Syllable>,
+    /// 有鍵沒有用到：被後面的同類鍵蓋掉，或是前面沒有注音的聲調。
+    has_unused_key: bool,
+}
+
+/// 拆成音節，讀法和 libchewing 相同（`bpmf.h`）：同一個音節裡順序不拘，後打的同類鍵蓋掉先打的，
+/// 前面沒有注音的聲調沒有作用。有別的字、或音節太多時回 None。
+fn parse(keys: &[char]) -> Option<Parsed> {
     let mut syllables = vec![];
     let mut pending = Syllable::new();
+    let mut has_unused_key = false;
     for &key in keys {
         if key == ' ' {
             if !pending.is_empty() {
@@ -174,24 +196,26 @@ fn parse(keys: &[char]) -> Option<Vec<Syllable>> {
             continue;
         }
         let key = Bopomofo::try_from(key).ok()?;
-        let is_taken = match key.kind() {
+        has_unused_key |= match key.kind() {
             BopomofoKind::Initial => pending.has_initial(),
             BopomofoKind::Medial => pending.has_medial(),
             BopomofoKind::Rime => pending.has_rime(),
-            BopomofoKind::Tone => false,
+            BopomofoKind::Tone => pending.is_empty(),
         };
-        if is_taken {
-            return None;
-        }
-        pending.update(key);
-        if key.kind() == BopomofoKind::Tone {
+        if key.kind() != BopomofoKind::Tone {
+            pending.update(key);
+        } else if !pending.is_empty() {
+            pending.update(key);
             syllables.push(std::mem::take(&mut pending));
         }
     }
     if !pending.is_empty() {
         syllables.push(pending);
     }
-    (syllables.len() <= MAX_SYLLABLES).then_some(syllables)
+    (syllables.len() <= MAX_SYLLABLES).then_some(Parsed {
+        syllables,
+        has_unused_key,
+    })
 }
 
 /// 一段讀音當成一個詞的機率取對數；與 libchewing 的 `ChewingEngine::find_best_phrases` 相同
@@ -279,6 +303,9 @@ mod tests {
         let guess = common().guess("ㄐㄧㄣ ㄌㄠㄍ");
         assert_eq!(Some("ㄐㄧㄣ ㄌㄠˇ"), reading(&guess));
         assert!(guess.unwrap().is_first());
+        // ㄩ、ㄝ 相鄰但不同類，不是補打。
+        let guesser = guesser(&[("學", "ㄒㄩㄝˊ", 500), ("老", "ㄌㄠˇ", 500)]);
+        assert!(guesser.guess("ㄒㄩㄝˊㄌㄠㄍ").unwrap().is_first());
     }
 
     #[test]
@@ -297,6 +324,30 @@ mod tests {
     #[test]
     fn typing_over_a_slip_is_not_corrected_again() {
         assert_eq!(None, common().guess("ㄍㄐㄧㄣ ㄊㄧㄢ "));
+        // 誤按 ㄧ 之後補 ㄨ：讀作 ㄌㄨˋ。ㄧ 換成 ㄛ 會變成 ㄌㄨㄛˋ，但只能照分數比。
+        let guesser = guesser(&[("路", "ㄌㄨˋ", 500), ("落", "ㄌㄨㄛˋ", 500)]);
+        assert!(!guesser.guess("ㄌㄧㄨˋ").unwrap().is_first());
+        assert_eq!(None, guesser.guess("ㄌㄧㄨ"));
+        // 誤按 ㄔ 之後補 ㄓ：不要當成 ㄔˊ ㄨ。
+        let guesser = self::guesser(&[("豬", "ㄓㄨ", 500), ("池", "ㄔˊ", 500), ("屋", "ㄨ", 500)]);
+        assert_eq!(None, guesser.guess("ㄔㄓㄨ"));
+        assert!(!guesser.guess("ㄔㄓㄨ ").unwrap().is_first());
+    }
+
+    #[test]
+    fn an_extra_tone_is_read_the_way_libchewing_reads_it() {
+        let guesser = guesser(&[
+            ("不", "ㄅㄨˋ", 500),
+            ("要", "ㄧㄠˋ", 500),
+            ("不要", "ㄅㄨˋ ㄧㄠˋ", 5000),
+            ("叫", "ㄐㄧㄠˋ", 500),
+        ]);
+        let guess = guesser.guess("ㄅㄨˋˋㄧㄠˋ").unwrap();
+        assert_eq!("ㄅㄨˋ ㄐㄧㄠˋ", guess.reading);
+        assert_eq!(guesser.guess("ㄅㄨˋㄧㄠˋ"), None);
+        assert!(guess.gain < 0.0);
+        // 反過來，不能把打對的 ㄐ 猜成多按的聲調。
+        assert_eq!(None, guesser.guess("ㄅㄨˋㄐㄧㄠˋ"));
     }
 
     #[test]

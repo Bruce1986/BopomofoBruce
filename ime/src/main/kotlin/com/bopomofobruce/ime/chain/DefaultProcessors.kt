@@ -165,8 +165,10 @@ internal class CandidateSelectionProcessor(private val decoder: ZhuyinDecoder) :
         // 沒有候選也要問：decoder 可能要等音節結束，才猜得出哪一鍵按錯。
         val closed = composingState(state.composing + " ", decoder)
         if (closed.candidates.isEmpty()) return ProcessResult.StateChanged(state)
-        // 補上一聲不改變讀音，使用者 highlight 的候選通常還在，不要跳回第一個。
-        val cursor = closed.candidates.indexOfFirst { it.text == highlighted?.text }
+        // 使用者移到別的候選時留在那個字上；沒有移過就是要第一個，而第一個可能在這時換成 decoder 的猜測。
+        val cursor =
+            if (state.cursorIndex == 0) 0
+            else closed.candidates.indexOfFirst { it.text == highlighted?.text }
         return ProcessResult.StateChanged(closed.copy(cursorIndex = cursor.coerceAtLeast(0)))
     }
 }

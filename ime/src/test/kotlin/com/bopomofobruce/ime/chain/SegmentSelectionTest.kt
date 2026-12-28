@@ -86,6 +86,24 @@ class SegmentSelectionTest {
     }
 
     @Test
+    fun `a guess that takes over first place when the syllable ends is what space commits`() {
+        val guessing =
+            object : ZhuyinDecoder by decoder {
+                override fun input(buffer: String): List<Candidate> {
+                    val typed = Candidate("漏失", 0.5f, PRIMARY)
+                    return if (buffer.endsWith(' ')) listOf(Candidate("老師", 1f, PRIMARY), typed)
+                    else listOf(typed)
+                }
+
+                override fun commit(candidate: Candidate) = Unit
+            }
+        val c = ProcessorChain(defaultProcessors(guessing, context, ShiftLatch()), context)
+        c.dispatch(InputEvent.KeyPressed(KeyData("k", KeyAction.Zhuyin("ㄕ"))))
+        repeat(2) { c.dispatch(InputEvent.KeyPressed(KeyData("k", KeyAction.Space))) }
+        assertEquals("老師", context.getCommittedText())
+    }
+
+    @Test
     fun `choosing a leading word commits it and keeps composing the rest`() {
         type("ㄐㄧㄣ ㄊㄧㄢ ㄏㄠˇ")
         choose("今")
