@@ -93,7 +93,9 @@ jobs:
       - name: Verify packaged libbpmf.so ABIs
         run: |
           python3 - <<'EOF'
-          import glob, hashlib, json, re, struct, sys, zipfile
+          import glob, hashlib, json, os, re, struct, subprocess, sys, tempfile, zipfile
+
+          READELF = os.environ.get("READELF", "readelf")
 
           # ELF e_machine values (ELF spec): 0x28 = ARM (32-bit), 0xB7 = AArch64.
           MACHINES = {0x28: "ARM", 0xB7: "AArch64"}
@@ -130,8 +132,15 @@ jobs:
                       print(f"::error::{entry} has Machine {got}, expected {want}")
                       failed = True
                   # bpmf_jni.c 用 dlsym 找的函式，少一個注音就整個載入失敗，而編譯與單元測試都看不出來。
+                  with tempfile.TemporaryDirectory() as directory:
+                      table = subprocess.run(
+                          [READELF, "--dyn-syms", "-W", z.extract(entry, directory)],
+                          capture_output=True, text=True, check=True).stdout
+                  # 欄位：編號 位址 大小 型別 綁定 可見性 所在區段 名稱[@@版本]
+                  rows = [line.split() for line in table.splitlines()]
+                  exported = {r[7].split("@")[0] for r in rows if len(r) == 8 and r[6] != "UND"}
                   for symbol in wanted_symbols:
-                      if b"\0" + symbol.encode() + b"\0" not in z.read(entry):
+                      if symbol not in exported:
                           print(f"::error::{entry} does not export {symbol}")
                           failed = True
                   # 16 KB page 支援只適用 64 位元 ABI：每個 PT_LOAD 的 p_align 都要 >= 0x4000。

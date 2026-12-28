@@ -3,7 +3,7 @@
 use std::ffi::{CStr, CString, c_char};
 
 use bpmf_native::{
-    ffi::{bpmf_typo_free, bpmf_typo_guess, bpmf_typo_init},
+    ffi::{bpmf_native_typo_free, bpmf_native_typo_guess, bpmf_native_typo_init},
     typo::Guesser,
 };
 use chewing::{
@@ -71,11 +71,11 @@ fn c_interface_returns_the_reading_and_the_rank() {
     let Some(directory) = data_dir() else { return };
     let directory = CString::new(directory).unwrap();
     unsafe {
-        let handle = bpmf_typo_init(directory.as_ptr(), c"word.dat,tsi.dat".as_ptr());
+        let handle = bpmf_native_typo_init(directory.as_ptr(), c"word.dat,tsi.dat".as_ptr());
         assert!(!handle.is_null());
         let mut out = [0 as c_char; 64];
         let mut guess = |keys: &CStr, size| {
-            let rank = bpmf_typo_guess(handle, keys.as_ptr(), out.as_mut_ptr(), size);
+            let rank = bpmf_native_typo_guess(handle, keys.as_ptr(), out.as_mut_ptr(), size);
             (
                 rank,
                 CStr::from_ptr(out.as_ptr()).to_str().unwrap().to_owned(),
@@ -87,6 +87,6 @@ fn c_interface_returns_the_reading_and_the_rank() {
         // 剛好放得下（含 NUL）與差一個 byte。
         assert_eq!(2, guess(c"ㄍㄧㄣ ㄊㄧㄢ ", today.len() + 1).0);
         assert_eq!(0, guess(c"ㄍㄧㄣ ㄊㄧㄢ ", today.len()).0);
-        bpmf_typo_free(handle);
+        bpmf_native_typo_free(handle);
     }
 }
