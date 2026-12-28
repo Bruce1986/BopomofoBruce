@@ -78,7 +78,8 @@ def kind_of(key):
 
 
 def retypings(keys):
-    """所有「按錯一鍵、不退格就補打」的按法：只補那一鍵，或把整個音節重打一次。照打的就是對的。"""
+    """所有「按錯一鍵、不退格就補打」的按法，照打的就是對的：馬上補那一鍵、把整個音節重打一次，或打完音節才補
+    （補的鍵旁邊有聲調時不算，那和聲調按錯分不出來）。"""
     found = set()
     start = 0
     for i, key in enumerate(keys):
@@ -90,6 +91,8 @@ def retypings(keys):
             if kind_of(wrong) == kind_of(key):
                 found.add(keys[:i] + wrong + keys[i:])
                 found.add(keys[:i] + wrong + keys[i + 1:end] + keys[start:])
+                if not set(neighbours(key)) & set(TONES):
+                    found.add(keys[:i] + wrong + keys[i + 1:end] + key + keys[end:])
     return sorted(found)
 
 

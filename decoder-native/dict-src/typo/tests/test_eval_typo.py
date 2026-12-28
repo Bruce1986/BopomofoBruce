@@ -40,6 +40,8 @@ class EvalTypoTest(unittest.TestCase):
         self.assertIn("ㄕ ㄑㄐㄧㄣ ", found)
         self.assertIn("ㄕ ㄑㄧㄣㄐㄧㄣ ", found)
         self.assertIn("ㄕ ㄐㄨㄣㄐㄧㄣ ", found)  # ㄧ 按成 ㄨ
+        self.assertIn("ㄧㄢㄨ ", typo.retypings("ㄨㄢ "))
+        self.assertNotIn("ㄕ ㄐㄨㄣㄧ ", found)  # ㄧ 旁邊有 ˙
         self.assertFalse([keys for keys in found if "ˋ" in keys])  # ㄐ 旁邊的 ˋ 不同類
 
     def test_parses_guesses_and_notices_missing_lines(self):

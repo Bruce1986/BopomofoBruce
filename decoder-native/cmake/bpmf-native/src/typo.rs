@@ -141,7 +141,7 @@ fn kind_of(key: char) -> Option<BopomofoKind> {
 }
 
 /// 按錯後不退格，直接補打正確的鍵（或同一鍵多按一下）：蓋掉的和被蓋掉的同類，而且相鄰或相同。
-/// 中間隔著介音、韻母時，要連它們也重打了才算（ㄑㄧㄣㄐㄧㄣ）；沒有重打的是聲調按成了注音（ㄔㄨㄓ）。
+/// 補的鍵旁邊有聲調時，也可能是聲調按成了它（ㄔㄨㄓ）：要緊接著補，或中間的鍵也都重打了（ㄑㄧㄣㄐㄧㄣ）才算。
 fn has_retyped_key(keys: &[char]) -> bool {
     (1..keys.len()).any(|i| {
         let kind = kind_of(keys[i]);
@@ -154,12 +154,15 @@ fn has_retyped_key(keys: &[char]) -> bool {
             return false;
         };
         (keys[i] == keys[j] || neighbours(keys[i]).contains(&keys[j]))
-            && keys[j + 1..i].iter().all(|&between| {
-                keys[i + 1..]
-                    .iter()
-                    .take_while(|&&key| !ends_syllable(key))
-                    .any(|&key| kind_of(key) == kind_of(between))
-            })
+            && (!neighbours(keys[i])
+                .iter()
+                .any(|&key| kind_of(key) == Some(BopomofoKind::Tone))
+                || keys[j + 1..i].iter().all(|&between| {
+                    keys[i + 1..]
+                        .iter()
+                        .take_while(|&&key| !ends_syllable(key))
+                        .any(|&key| kind_of(key) == kind_of(between))
+                }))
     })
 }
 
@@ -358,6 +361,9 @@ mod tests {
         ]);
         assert_eq!(None, guesser.guess("ㄑㄧㄣㄐㄧㄣ"));
         assert!(!guesser.guess("ㄑㄧㄣㄐㄧㄣ ").unwrap().is_first());
+        // ㄨ 旁邊沒有聲調，晚一鍵才補也是補打。
+        let taiwan = [("灣", "ㄨㄢ", 500), ("簪", "ㄗㄨㄢ", 500)];
+        assert!(!self::guesser(&taiwan).guess("ㄧㄢㄨ ").unwrap().is_first());
         // 只蓋掉聲母、沒有重打 ㄨ：ˊ 按成了 ㄓ。
         let guess = guesser.guess("ㄔㄨㄓ").unwrap();
         assert_eq!(("ㄔㄨˊ", true), (guess.reading.as_str(), guess.is_first()));
