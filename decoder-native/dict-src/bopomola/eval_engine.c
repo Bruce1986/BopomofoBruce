@@ -8,7 +8,6 @@
  *   no-reset  like shared but without the reset; only there to prove that the
  *             "order" and "fresh context" controls can fail
  *   app       the first candidate of bpmf_input(), i.e. what the app shows
- *             (always the dictionaries bpmf_init() enables)
  *
  * Reads one reading per line (syllables separated by spaces, first tone
  * unmarked) and prints one line each: "<sentence>\t<end of segment>,...".
@@ -26,7 +25,7 @@
 #include <stdio.h>
 
 static ChewingContext* open_context(const char* data_dir, const char* dictionaries) {
-    /* Same arguments and settings as bpmf_init(), except for the dictionary list. */
+    /* Same arguments and settings as bpmf_init(). */
     ChewingContext* ctx = chewing_new3(data_dir, NULL, dictionaries, NULL, NULL);
     if (ctx != NULL) {
         chewing_set_ChiEngMode(ctx, CHINESE_MODE);
@@ -90,7 +89,7 @@ int main(int argc, char** argv) {
         fprintf(stderr, "unknown mode: %s\n", mode);
         return 2;
     }
-    void* app = is_app ? bpmf_init(argv[1]) : NULL;
+    void* app = is_app ? bpmf_init(argv[1], argv[2]) : NULL;
     ChewingContext* ctx = is_app ? NULL : open_context(argv[1], argv[2]);
     if (app == NULL && ctx == NULL) {
         fprintf(stderr, "cannot open the dictionaries\n");

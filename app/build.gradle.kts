@@ -43,6 +43,11 @@ android {
     }
 }
 
+// NoBackupTest 直接讀這兩個檔；不登記的話，只改它們時 Gradle 會沿用上次的測試結果。
+tasks.withType<Test>().configureEach {
+    inputs.files("src/main/AndroidManifest.xml", "src/main/res/xml/data_extraction_rules.xml")
+}
+
 dependencies {
     implementation(project(":common"))
     implementation(project(":ime"))

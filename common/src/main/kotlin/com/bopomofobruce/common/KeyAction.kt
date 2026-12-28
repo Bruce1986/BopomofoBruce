@@ -48,10 +48,10 @@ sealed interface KeyAction {
     /** Shift：切大小寫或注音聲調。 */
     @Serializable @SerialName("shift") data object Shift : KeyAction
 
-    /** 切換到符號鍵盤（vs 注音/字母鍵盤）。 */
+    /** 符號頁與進入前的鍵盤互換：不在符號頁時切到符號頁，已經在符號頁時回到原本的鍵盤。 */
     @Serializable @SerialName("symbol_toggle") data object SymbolToggle : KeyAction
 
-    /** 切換到英文/數字鍵盤。 */
+    /** 注音與英文互換：正在用英文鍵盤時切到注音，其他鍵盤（注音、符號頁…）切到英文。 */
     @Serializable @SerialName("language_toggle") data object LanguageToggle : KeyAction
 
     /**
