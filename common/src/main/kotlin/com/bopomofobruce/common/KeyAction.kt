@@ -39,7 +39,7 @@ sealed interface KeyAction {
     /** 退格。若 composing buffer 非空優先刪 buffer，否則對 IME context 送 DEL 鍵（`sendKey`），交給編輯器刪除。 */
     @Serializable @SerialName("backspace") data object Backspace : KeyAction
 
-    /** 空白鍵；在有候選詞時通常被 :ime 解讀成「選第一個候選」。 */
+    /** 空白鍵。組字中最後一個音節還沒標聲調時是一聲（配列沒有一聲鍵），已經有聲調時是「選目前的候選」，沒有候選時不做事；沒在組字時是空白字元。 */
     @Serializable @SerialName("space") data object Space : KeyAction
 
     /** Enter；在有候選詞時通常被 :ime 解讀成「直接送出 composing buffer」。 */
@@ -48,10 +48,10 @@ sealed interface KeyAction {
     /** Shift：切大小寫或注音聲調。 */
     @Serializable @SerialName("shift") data object Shift : KeyAction
 
-    /** 切換到符號鍵盤（vs 注音/字母鍵盤）。 */
+    /** 符號頁與進入前的鍵盤互換：不在符號頁時切到符號頁，已經在符號頁時回到原本的鍵盤。 */
     @Serializable @SerialName("symbol_toggle") data object SymbolToggle : KeyAction
 
-    /** 切換到英文/數字鍵盤。 */
+    /** 注音與英文互換：正在用英文鍵盤時切到注音，其他鍵盤（注音、符號頁…）切到英文。 */
     @Serializable @SerialName("language_toggle") data object LanguageToggle : KeyAction
 
     /**

@@ -20,10 +20,10 @@ class KeyboardLoaderTest {
 
     @Test
     fun `every catalog keyboard loads without throwing`() {
-        // Keyboards.all itself invoking KeyboardLoader.loadFromResource for all 8 assets is the
+        // Keyboards.all itself invoking KeyboardLoader.loadFromResource for all assets is the
         // assertion: if any resource path is wrong or any JSON fails schema validation, this
         // throws.
-        assertEquals(8, Keyboards.all.size)
+        assertEquals(10, Keyboards.all.size)
     }
 
     @Test
@@ -55,6 +55,8 @@ class KeyboardLoaderTest {
                 "phone-dialpad",
                 "url-qwerty",
                 "datetime-standard",
+                "qwerty-standard-portrait",
+                "qwerty-standard-landscape",
             )
         assertEquals(expected, Keyboards.all.map { it.id }.toSet())
     }
@@ -95,6 +97,8 @@ class KeyboardLoaderTest {
                 "numeric_standard.json",
                 "password_qwerty.json",
                 "phone_dialpad.json",
+                "qwerty_standard_landscape.json",
+                "qwerty_standard_portrait.json",
                 "symbol_standard.json",
                 "url_qwerty.json",
                 "zhuyin_4x10_landscape.json",
