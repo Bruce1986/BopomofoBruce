@@ -37,12 +37,11 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(Corrosion)
 
-# chewing_capi's [lib] crate-type is ["rlib", "staticlib"] (no "cdylib") —
-# see cmake/libchewing/capi/Cargo.toml. We only need the staticlib to link
-# into our own libbpmf.so.
+# bpmf-native 是我們自己的 crate：把 chewing_capi 整個帶進來，再加上附近鍵預測（要用 C API 沒有的詞頻）。
+# 不能另外多連一個 Rust staticlib，兩份 std 會撞符號。
 corrosion_import_crate(
-    MANIFEST_PATH "${LIBCHEWING_DIR}/Cargo.toml"
-    CRATES chewing_capi
+    MANIFEST_PATH "${CMAKE_CURRENT_SOURCE_DIR}/bpmf-native/Cargo.toml"
+    CRATES bpmf_native
     NO_DEFAULT_FEATURES
 )
 
@@ -80,7 +79,7 @@ target_include_directories(bpmf
         include
         "${LIBCHEWING_DIR}/capi/include"
 )
-target_link_libraries(bpmf PRIVATE chewing_capi)
+target_link_libraries(bpmf PRIVATE bpmf_native)
 
 if(ANDROID)
     # env_logger (a chewing_capi dependency) and Rust's panic machinery

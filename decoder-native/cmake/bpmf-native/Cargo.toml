@@ -1,0 +1,25 @@
+[package]
+name = "bpmf_native"
+description = "libbpmf.so 的 Rust 部分：libchewing 的 C API，加上附近鍵預測"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+chewing = { path = "../libchewing" }
+chewing_capi = { path = "../libchewing/capi" }
+
+# 自己一個 workspace，不要併進 libchewing 的。
+[workspace]
+
+# 與 libchewing 的 Cargo.toml 相同：成品的最佳化不因為換了進入點而改變。
+[profile.release]
+lto = true
+opt-level = 3
+panic = "abort"
+codegen-units = 1
+debug = true

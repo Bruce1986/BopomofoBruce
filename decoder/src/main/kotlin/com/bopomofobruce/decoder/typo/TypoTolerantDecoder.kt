@@ -1,0 +1,80 @@
+package com.bopomofobruce.decoder.typo
+
+import com.bopomofobruce.common.Candidate
+import com.bopomofobruce.common.CandidateSource
+import com.bopomofobruce.common.ZhuyinDecoder
+import com.bopomofobruce.decoder.personal.ZhuyinReading
+
+/**
+ * 在照打的候選之外，加上「如果按錯一個鄰鍵」的猜測（docs/IMPROVEMENT_PLAN-20261228-0330-zhuyin-typo.md）。
+ * - 有把握時（[TypoGuess.isFirst]）猜的排最前面，同讀音的其他字也列出來，讓使用者挑。
+ * - 沒把握時只給一個，排第二。
+ * - 照打的整段是使用者選過的詞，就不管多有把握都排第二：他真的打過這個音。
+ *
+ * 猜的候選涵蓋整段 composing，選了就整段上屏。
+ *
+ * [typed] 與 [corrected] 是兩個各自記得「上一次查了什麼」的 decoder，底下可以共用同一個引擎與個人字典；選了猜的字， 只有 [corrected] 收到
+ * [commit]，所以個人字典記的是正確的讀音（owner 2026-12-28 裁決）。分兩個是因為個人字典靠前後兩次的 buffer 判斷是不是接著選，中間插進另一個讀音會讓它認錯。
+ *
+ * 執行緒規則同 [ZhuyinDecoder]。
+ */
+class TypoTolerantDecoder(
+    private val typed: ZhuyinDecoder,
+    private val corrected: ZhuyinDecoder,
+    private val guesser: TypoGuesser,
+) : ZhuyinDecoder {
+    /** 最近一次 [input] 給的候選裡，哪些是猜的。 */
+    private var guessedTexts: Set<String> = emptySet()
+
+    override fun input(buffer: String): List<Candidate> {
+        guessedTexts = emptySet()
+        val guess = guesser.guess(buffer)
+        val guessed = guess?.let(::wholeCandidates).orEmpty()
+        // 後查照打的：共用的引擎要停在使用者打的讀音上。
+        val own = typed.input(buffer)
+        if (guess == null || guessed.isEmpty()) return own
+
+        val merged =
+            if (guess.isFirst && !isChosenBefore(own.firstOrNull(), buffer)) {
+                guessedTexts = guessed.mapTo(HashSet()) { it.text }
+                guessed + own.filter { it.text !in guessedTexts }
+            } else {
+                val best = guessed.first()
+                if (own.any { it.text == best.text }) return own
+                guessedTexts = setOf(best.text)
+                own.take(1) + best + own.drop(1)
+            }
+        return merged.mapIndexed { index, candidate -> candidate.copy(score = 1f / (index + 1)) }
+    }
+
+    /** 猜的讀音整段的候選。`syllableCount` 換成 null（整段）：音節數是照猜的算，和使用者打的可能不同。 */
+    private fun wholeCandidates(guess: TypoGuess): List<Candidate> {
+        val total = guess.reading.count { it == ' ' } + 1
+        return corrected
+            .input(guess.reading)
+            .filter { (it.syllableCount ?: total) == total }
+            .map { it.copy(syllableCount = null) }
+    }
+
+    private fun isChosenBefore(candidate: Candidate?, buffer: String): Boolean {
+        if (candidate?.source != CandidateSource.PERSONAL) return false
+        val count = candidate.syllableCount ?: return true
+        return count == ZhuyinReading.parse(buffer)?.syllableCount
+    }
+
+    override fun commit(candidate: Candidate) {
+        if (candidate.text in guessedTexts) {
+            guessedTexts = emptySet()
+            corrected.commit(candidate)
+            typed.reset() // 整段用完了，前面分段選過的不要再接下去
+        } else {
+            typed.commit(candidate)
+        }
+    }
+
+    override fun reset() {
+        guessedTexts = emptySet()
+        corrected.reset()
+        typed.reset()
+    }
+}

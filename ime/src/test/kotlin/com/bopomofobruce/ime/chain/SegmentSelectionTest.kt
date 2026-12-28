@@ -65,6 +65,27 @@ class SegmentSelectionTest {
     }
 
     @Test
+    fun `space ends a misspelt syllable when that brings up a guess`() {
+        // 附近鍵預測要等音節結束才猜：ㄐㄛㄣ 沒有候選，ㄐㄛㄣ 加空白才有。
+        val guessing =
+            object : ZhuyinDecoder by decoder {
+                override fun input(buffer: String) =
+                    if (buffer == "ㄐㄛㄣ ") listOf(Candidate("今", 1f, PRIMARY)) else emptyList()
+
+                override fun commit(candidate: Candidate) = Unit
+            }
+        val c = ProcessorChain(defaultProcessors(guessing, context, ShiftLatch()), context)
+        for (action in listOf("ㄐ", "ㄛ", "ㄣ").map(KeyAction::Zhuyin) + KeyAction.Space) {
+            c.dispatch(InputEvent.KeyPressed(KeyData("k", action)))
+        }
+        assertEquals("ㄐㄛㄣ ", c.state.value.composing)
+        assertEquals(listOf("今"), c.state.value.candidates.map { it.text })
+        assertEquals("", context.getCommittedText())
+        c.dispatch(InputEvent.KeyPressed(KeyData("k", KeyAction.Space)))
+        assertEquals("今", context.getCommittedText())
+    }
+
+    @Test
     fun `choosing a leading word commits it and keeps composing the rest`() {
         type("ㄐㄧㄣ ㄊㄧㄢ ㄏㄠˇ")
         choose("今")
