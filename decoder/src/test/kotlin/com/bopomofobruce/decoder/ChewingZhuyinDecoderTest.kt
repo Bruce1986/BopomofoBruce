@@ -45,9 +45,16 @@ class ChewingZhuyinDecoderTest {
 
         assertEquals(listOf("你", "妳", "擬"), result.map { it.text })
         assertEquals(listOf(1f, 0.5f, 1f / 3), result.map { it.score })
-        assertTrue(result.all { it.source == CandidateSource.PRIMARY })
+        assertTrue(result.all { it.source == CandidateSource.PRIMARY && it.syllableCount == 1 })
         assertEquals("input(42,ㄋㄧˇ)", native.calls.last())
         assertEquals(emptyList<Candidate>(), ChewingZhuyinDecoder(native, "/d").input("ㄏ"))
+    }
+
+    @Test
+    fun `syllableCount is the number of characters, not of UTF-16 units`() {
+        val native = FakeNative(outputs = mapOf("ㄋㄧˇㄏㄠˇ" to "你好\n𠀀好\n你"))
+        val result = ChewingZhuyinDecoder(native, "/data").input("ㄋㄧˇㄏㄠˇ")
+        assertEquals(listOf(2, 2, 1), result.map { it.syllableCount })
     }
 
     @Test
@@ -87,9 +94,9 @@ class ChewingZhuyinDecoderTest {
 
         decoder.commit(stale)
         // 與最新結果第 0 個同字同分、只差來源：不是這個 decoder 給的候選，不能被當成它。
-        decoder.commit(Candidate("好", 1f, CandidateSource.PERSONAL))
+        decoder.commit(Candidate("好", 1f, CandidateSource.PERSONAL, 1))
         // 與最新結果第 1 個（郝 0.5f PRIMARY）同字同來源、只差分數：例如被重新計分過的物件。
-        decoder.commit(Candidate("郝", 0.25f, CandidateSource.PRIMARY))
+        decoder.commit(Candidate("郝", 0.25f, CandidateSource.PRIMARY, 1))
         assertTrue(native.calls.none { it.startsWith("commit") }, native.calls.toString())
     }
 
