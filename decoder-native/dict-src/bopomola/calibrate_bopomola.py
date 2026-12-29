@@ -105,9 +105,8 @@ class Bench:
         self.words = [sentence_of(key) for key in self.keys]
         cache = fetch_sources.cache_root() / fetch_sources.COMMIT
         _, self.sentences = evaluation.load_regression(cache)
-        evaluation.check_sha256(cache / STORES, fetch_sources.SOURCES[STORES])
-        with open(cache / STORES, encoding="utf-8") as stream:
-            stores = set(evaluation.parse_sentences(stream, STORES))
+        stores = set(evaluation.parse_sentences(
+            evaluation.read_verified(cache / STORES, fetch_sources.SOURCES[STORES]), STORES))
         self.is_store = [word in stores for word in self.words]
         self.baseline_regression = self.convert(None, self.sentences)
         self.baseline_words = self.convert(None, self.words)
@@ -120,6 +119,11 @@ class Bench:
 
     def convert(self, dictionary, sentences):
         return self.engine(dictionary).convert([sentence.reading for sentence in sentences])
+
+    def convert_all(self, dictionary, *batches):
+        """同一個行程跑完幾批。字典載入失敗時不報錯，但其中一批看得出來，其他批就一定也看得出來。"""
+        results = iter(self.convert(dictionary, list(itertools.chain(*batches))))
+        return [tuple(itertools.islice(results, len(batch))) for batch in batches]
 
     def check_context(self, dictionary, outputs):
         """句序反轉、每句新建 context，都必須和共用 context 相同。回傳抽樣的句數。"""
@@ -141,8 +145,7 @@ class Bench:
 
     def run(self, frequencies, name="extra"):
         dat_path = self.make(frequencies, name)
-        return Outputs(tuple(self.convert(dat_path.name, self.sentences)),
-                       tuple(self.convert(dat_path.name, self.words)),
+        return Outputs(*self.convert_all(dat_path.name, self.sentences, self.words),
                        fetch_sources.sha256_of(dat_path), dat_path.stat().st_size)
 
     def frequencies(self, calibration, interfering, is_ordered=True):
@@ -154,13 +157,16 @@ class Bench:
         def is_common(syllables):
             return (self.inputs.tsi.best_by_reading.get(tuple(syllables), 0)
                     >= evaluation.COMMON_FREQUENCY)
+        # 順序和 evaluation.classify_collisions() 相同。
+        rarest = min(self.tsi_frequencies.get(segment, 0)
+                     for segment in evaluation._segments(old, word.reading))
+        if rarest >= evaluation.COMMON_FREQUENCY:
+            return "每段都常用"
         syllables = word.reading.split()
         if len(syllables) == 3 and any(is_common(syllables[:cut]) and is_common(syllables[cut:])
                                        for cut in (1, 2)):
             return "3 音節可拆"
-        rarest = min(self.tsi_frequencies.get(segment, 0)
-                     for segment in evaluation._segments(old, word.reading))
-        return "每段都常用" if rarest >= evaluation.COMMON_FREQUENCY else "有一段不常用"
+        return "有一段不常用"
 
     def broken(self, outputs):
         return evaluation.regressions(self.sentences, self.baseline_regression, outputs.regression)
@@ -189,6 +195,14 @@ def write_interfering(bench, path):
     lines = [build.scope_line(bench.inputs.kept), *(f"{w.text}\t{w.reading}" for w in words)]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"干擾常用詞串 {len(words)} 個 → {path}")
+
+
+def check_interfering(bench, interfering):
+    """檔頭只證明收詞範圍沒變，少一列看不出來，所以重算一次比對。"""
+    expected = {key_of(word) for word in bench.classify().interfering}
+    if interfering != expected:
+        raise EvaluationError(f"干擾名單和重算的差 {len(interfering ^ expected)} 個詞，"
+                              "先重跑 interfering")
 
 
 # --- 對照組（§5「驗證要能失敗」）------------------------------------------------
@@ -261,8 +275,9 @@ def check_gate_two(bench, start, unordered, interfering):
             routes[direction, bench.route(word, old)] += 1
     for direction in map("→".join, sorted(VARIANTS)):
         require(any(found == direction for found, _ in routes), f"門檻 2 對照：有「{direction}」的例子")
-    require({route for _, route in routes} == {"有一段不常用", "每段都常用", "3 音節可拆"},
-            "門檻 2 對照：三條路徑都有例子")
+    # 「3 音節可拆」在這份資料裡沒有例子，只有單元測試守著。
+    require({route for _, route in routes} >= {"有一段不常用", "每段都常用"},
+            "門檻 2 對照：「有一段不常用」「每段都常用」都有例子")
     for (direction, route), count in sorted(routes.items()):
         print(f"    {direction}、{route}：{count}")
     print(f"  門檻 2 清單共 {len(changed)} 個")
@@ -340,11 +355,19 @@ def run_grid(bench, interfering):
     check_hashes([(tuple(candidate[3].items()), outputs.sha256)
                   for candidate, outputs in zip(candidates, results)])
     print(f"基準組打得出的店名：{bench.stores(bench.baseline_words)}")
+    dictionaries = {outputs.sha256: f"grid{i}.dat" for i, outputs in enumerate(results)}
+    chosen = {}
     for pack in START:
-        report_pack(pack, [
+        point = report_pack(pack, [
             Point(pack, cap, gamma, outputs, len(bench.broken(outputs)),
                   bench.stores(outputs.words), len(bench.changed(outputs)))
             for (name, cap, gamma, *_), outputs in zip(candidates, results) if name == pack])
+        if point:
+            chosen[point.outputs.sha256] = point.outputs
+    # 每個格點都重跑一次太慢，只驗選中的；別的格點若有殘留，頂多是沒被選到。
+    for sha256, outputs in chosen.items():
+        count = bench.check_context(dictionaries[sha256], outputs)
+        print(f"選中的 {sha256[:12]}：新建 context 與句序對照通過（{count} 句）")
 
 
 def check_hashes(built):
@@ -357,6 +380,7 @@ def check_hashes(built):
 
 
 def report_pack(pack, points):
+    """印出一個詞包的格點，回傳選中的那一個；都沒通過時回傳 None。"""
     kinds = len({point.outputs.regression for point in points})
     print(f"{pack}：{len(points)} 個格點通過自檢，回歸集輸出有 {kinds} 種")
     reference = points[0].outputs if points else None
@@ -368,10 +392,11 @@ def report_pack(pack, points):
     chosen = choose(points)
     if chosen is None:
         print("  沒有格點通過，要回頭檢查過濾規則")
-        return
+        return None
     point, is_measured = chosen
     print(f"  選 CAP={point.cap} gamma={point.gamma}"
           f"（{'評測選出' if is_measured else '受影響句數並列，只是預設'}）")
+    return point
 
 
 def main(arguments=None):
@@ -388,6 +413,7 @@ def main(arguments=None):
                 write_interfering(bench, build.INTERFERING)
             else:
                 interfering = build.read_interfering(build.INTERFERING, bench.inputs.kept)
+                check_interfering(bench, interfering)
                 {"controls": run_controls, "grid": run_grid}[options.action](bench, interfering)
     except (EvaluationError, build.BuildError, OSError, subprocess.SubprocessError) as error:
         print(f"停止：{error}", file=sys.stderr)

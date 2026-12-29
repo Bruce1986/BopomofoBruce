@@ -333,6 +333,7 @@ def build(libchewing, output):
     commit = check_libchewing(libchewing)
     tsi, kept, dropped, scores = load(libchewing)
     levels = check_levels(scores, CALIBRATION)
+    list_sha256 = fetch_sources.sha256_of(INTERFERING)
     interfering = read_interfering(INTERFERING, kept)
     result, adjusted = frequencies(kept, scores, tsi, CALIBRATION, interfering)
 
@@ -359,11 +360,14 @@ def build(libchewing, output):
             "dropped": dropped,
             "words": len({word for word, _ in result}),
             "adjusted": adjusted,
-            "interfering_sha256": fetch_sources.sha256_of(INTERFERING),
+            "interfering_sha256": list_sha256,
             "csv_sha256": fetch_sources.sha256_of(csv_path),
             "dat_sha256": fetch_sources.sha256_of(dat_path),
             "entry_fields": ["詞", "讀音", "來源標籤，第一個是採用分數的那個"],
         }
+        # 讀名單前算的雜湊到現在還一樣，讀到的才確定是 manifest 記的那一份。
+        if fetch_sources.sha256_of(INTERFERING) != list_sha256:
+            raise BuildError(f"建字典的期間 {INTERFERING.name} 被改過，要重建")
         entries = [[word, " ".join(reading), *dict.fromkeys(row.label for row in rows)]
                    for (word, reading), rows in sorted(kept.items(), key=lambda i: i[0][::-1])]
         output.mkdir(parents=True, exist_ok=True)

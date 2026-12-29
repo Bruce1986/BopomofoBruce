@@ -185,9 +185,10 @@ class ControlTest(unittest.TestCase):
 
     def test_gate_two_needs_every_direction_and_route(self):
         for word, message in (("台北橋站", "臺→台"), ("周邊電源", "週→周"), ("週經文", "周→週"),
-                              ("臺中站", "三條路徑"), ("臺北電台", "三條路徑"), ("臺中車站", "三條路徑")):
+                              ("臺北電台", "都有例子"), ("臺中車站", ""), ("臺中站", "")):
             with self.subTest(word):
-                if word == "臺中車站":  # 剩下的「有一段不常用」由週／周的例子代表
+                # 車站：剩下的「有一段不常用」由週／周的例子代表。臺中站：真實資料沒有「3 音節可拆」的例子，不要求。
+                if not message:
                     self.gate_two(ordered=[word])
                 else:
                     with self.assert_fails(message):
@@ -233,6 +234,28 @@ class ControlTest(unittest.TestCase):
         for reading, route in (("ㄅ ㄆ ㄇ", "3 音節可拆"), ("ㄅ ㄆ ㄇ ㄈ", "有一段不常用")):
             word = Sentence("一二三四"[:len(reading.split())], reading)
             self.assertEqual(route, bench.route(word, Conversion(word.text, (len(word.text),))))
+        # 兩個條件都符合時，分流先看的是每段常不常用。
+        bench.tsi_frequencies = {("一二三", "ㄅ ㄆ ㄇ"): 7617}
+        self.assertEqual("每段都常用", bench.route(Sentence("一二三", "ㄅ ㄆ ㄇ"),
+                                              Conversion("一二三", (3,))))
+
+    def test_everything_scored_together_comes_from_one_engine_run(self):
+        bench, runs = FakeBench(), []
+        convert = bench.convert
+        bench.dictionaries = {"extra.dat": {}}
+
+        def counted(dictionary, sentences):
+            runs.append(dictionary)
+            return convert(dictionary, sentences)
+        bench.convert = counted
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory, "extra.dat")
+            path.write_bytes(b"dat")
+            bench.make = lambda *_: path
+            result = calibrate.Bench.run(bench, {})
+        self.assertEqual(["extra.dat"], runs)
+        self.assertEqual((bench.baseline_regression, bench.baseline_words),
+                         (list(result.regression), list(result.words)))
 
     def test_the_context_checks_run_on_sentences_and_words(self):
         class Engine:
@@ -268,6 +291,29 @@ class FlowTest(unittest.TestCase):
             path = pathlib.Path(directory, "interfering.tsv")
             calibrate.write_interfering(bench, path)
             self.assertEqual({("乙", ("ㄧˇ",))}, build.read_interfering(path, kept))
+
+    def test_a_list_with_a_missing_row_is_refused(self):
+        words = [Sentence("甲", "ㄐㄧㄚˇ"), Sentence("乙", "ㄧˇ")]
+        bench = SimpleNamespace(classify=lambda: evaluation.Collisions([], [], words, []))
+        keys = set(map(calibrate.key_of, words))
+        calibrate.check_interfering(bench, keys)
+        with self.assertRaisesRegex(EvaluationError, "差 1 個"):
+            calibrate.check_interfering(bench, set(list(keys)[:1]))
+
+    def test_the_chosen_grid_points_get_the_context_checks(self):
+        checked = []
+        bench = SimpleNamespace(
+            inputs=SimpleNamespace(scores={pack: {-3.0, -4.0} for pack in calibrate.START}),
+            frequencies=lambda calibration, _: str(calibration), baseline_words=[],
+            run=lambda values, name: outputs()._replace(sha256=values, size=int(name[4:])),
+            broken=lambda _: [], changed=lambda _: [], stores=lambda _: (1, 1),
+            check_context=lambda name, result: checked.append((name, result.size)) or 0)
+        with mock.patch.object(calibrate, "report_pack", lambda pack, points: points[0]), \
+                contextlib.redirect_stdout(io.StringIO()):
+            calibrate.run_grid(bench, frozenset())
+        self.assertEqual(len(calibrate.START), len(checked))
+        for name, size in checked:  # 驗的是產生那份輸出的字典
+            self.assertEqual(f"grid{size}.dat", name)
 
     def test_the_grid_tries_every_valid_point_of_one_pack_at_a_time(self):
         scores = {pack: {-3.0, -4.0} for pack in calibrate.START} | {"slang": {-3.0, -9.0, -9.2}}

@@ -306,10 +306,14 @@ class BuildTest(unittest.TestCase):
         self.root = pathlib.Path(directory.name)
         self.output = self.root / "output"
         self.missing, self.contents = [], [b"dat", b"dat"]
+        self.lists = [self.root / "interfering.tsv"]
+        for path in self.lists:
+            path.write_text("名單", encoding="utf-8")
 
     def fakes(self):
         levels = collections.defaultdict(int)
-        return {"frequencies": lambda *_: ({self.KEY: 5}, 0, 0), "check_levels": lambda *_: levels}
+        return {"frequencies": lambda *_: ({self.KEY: 5}, {}), "check_levels": lambda *_: levels,
+                "read_interfering": lambda *_: set(), "INTERFERING": self.lists[0]}
 
     def build(self):
         remaining = iter(self.contents)
@@ -331,6 +335,14 @@ class BuildTest(unittest.TestCase):
         for name in ("csv", "dat"):
             self.assertEqual(manifest[f"{name}_sha256"],
                              fetch_sources.sha256_of(self.output / f"bopomola.{name}"))
+
+    def test_a_list_rewritten_during_the_build_is_noticed(self):
+        for path in self.lists:
+            self.contents = (path.write_text(text, encoding="utf-8") and b"dat"
+                             for text in ("換過", "又換過"))
+            with self.subTest(path.name), self.assertRaisesRegex(BuildError, f"{path.name} 被改過"):
+                self.build()
+            self.assertFalse(self.output.exists())
 
     def test_nothing_is_written_when_a_check_fails(self):
         for expected, missing, contents in (("來源檔", ["names"], [b"a", b"a"]),
