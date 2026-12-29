@@ -237,7 +237,10 @@ def output_of(*command, **options):
 def check_clean(directory):
     # 未追蹤的檔也算：多一個 .cargo/config.toml 或 build.rs 就會改變建出來的工具。
     # 要明寫 all：使用者的 git 設定可能不列未追蹤的檔。
-    if output_of("git", "status", "--porcelain", "--untracked-files=all", cwd=directory):
+    # 被忽略的也要列：cargo 照樣會讀。只有 cargo 自己的輸出目錄例外。
+    status = output_of("git", "status", "--porcelain", "--untracked-files=all",
+                       "--ignored=matching", cwd=directory)
+    if set(status.splitlines()) - {"!! target/"}:
         raise BuildError(f"libchewing 有未提交的改動：{directory}")
 
 
@@ -262,7 +265,8 @@ def build_tool(libchewing):
     target = REPOSITORY / "decoder-native/build/chewing-cli"
     messages = output_of("cargo", "build", "--locked", "--release", "-p", "chewing-cli",
                          "--message-format=json-render-diagnostics", cwd=libchewing,
-                         env={**os.environ, "CARGO_TARGET_DIR": str(target)})
+                         # 指定 RUSTC：設定檔可以叫 cargo 用別的，manifest 記的是 PATH 上這一個。
+                         env={**os.environ, "CARGO_TARGET_DIR": str(target), "RUSTC": "rustc"})
     # 不自己拼路徑：設了 build.target 時會多一層目錄，拼錯會用到以前建的舊工具。
     for message in map(json.loads, messages.splitlines()):
         if message.get("executable") and message["target"]["name"] == "chewing-cli":
@@ -340,6 +344,7 @@ def load(libchewing, removed=REMOVED):
 
 def build(libchewing, output):
     commit = check_libchewing(libchewing)
+    lists = {path: fetch_sources.sha256_of(path) for path in (INTERFERING, REMOVED)}
     tsi, kept, dropped, scores = load(libchewing)
     levels = check_levels(scores, CALIBRATION)
     interfering = read_list(INTERFERING, kept)
@@ -368,12 +373,16 @@ def build(libchewing, output):
             "dropped": dropped,
             "words": len({word for word, _ in result}),
             "adjusted": adjusted,
-            "interfering_sha256": fetch_sources.sha256_of(INTERFERING),
-            "removed_sha256": fetch_sources.sha256_of(REMOVED),
+            "interfering_sha256": lists[INTERFERING],
+            "removed_sha256": lists[REMOVED],
             "csv_sha256": fetch_sources.sha256_of(csv_path),
             "dat_sha256": fetch_sources.sha256_of(dat_path),
             "entry_fields": ["詞", "讀音", "來源標籤，第一個是採用分數的那個"],
         }
+        # 讀名單前算的雜湊到現在還一樣，讀到的才確定是 manifest 記的那一份。
+        for path, sha256 in lists.items():
+            if fetch_sources.sha256_of(path) != sha256:
+                raise BuildError(f"建字典的期間 {path.name} 被改過，要重建")
         entries = [[word, " ".join(reading), *dict.fromkeys(row.label for row in rows)]
                    for (word, reading), rows in sorted(kept.items(), key=lambda i: i[0][::-1])]
         output.mkdir(parents=True, exist_ok=True)
