@@ -101,6 +101,19 @@ class InputControllerTest {
     }
 
     @Test
+    fun `a zhuyin key pressed before the password keyboard shows up does nothing`() {
+        controller.start()
+        isPaused = true
+        val field = controller.start(text.copy(type = ImeInputType.PASSWORD, mayLearn = false))
+        controller.type("ㄇㄟˊ") // 畫面還沒換，手指按到的是舊的注音鍵
+        controller.press(KeyAction.Character('a'))
+        isPaused = false
+        queue.forEach { it.run() }
+        assertEquals(InputState.EMPTY, state.input)
+        assertEquals(listOf("a"), field.log)
+    }
+
+    @Test
     fun `a new field starts clean`() {
         val old = controller.start()
         controller.type("ㄇㄟˊ")
