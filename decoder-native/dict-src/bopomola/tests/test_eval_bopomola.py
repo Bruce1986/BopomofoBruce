@@ -42,6 +42,16 @@ class ParseTest(unittest.TestCase):
         with tempfile.NamedTemporaryFile() as file, self.assertRaises(EvaluationError):
             ev.check_sha256(file.name, ev.TSI_CSV_SHA256)
 
+    def test_what_is_parsed_is_what_was_verified(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "file"
+            path.write_text("對的\n第二列\n", encoding="utf-8")
+            lines = ev.read_verified(path, hashlib.sha256(path.read_bytes()).hexdigest())
+            path.write_text("換掉了\n", encoding="utf-8")
+            self.assertEqual(["對的\n", "第二列\n"], list(lines))
+            with self.assertRaises(EvaluationError):
+                ev.read_verified(path, ev.TSI_CSV_SHA256)
+
     def test_frequencies_keep_the_highest_of_a_repeated_entry(self):
         content = "# 詞,詞頻,讀音\n天天,3,ㄊㄧㄢ ㄊㄧㄢ\n天天,9,ㄊㄧㄢ ㄊㄧㄢ\n天天,5,ㄊㄧㄢ ㄊㄧㄢ\n添,2,ㄊㄧㄢ\n"
         with tempfile.TemporaryDirectory() as directory:

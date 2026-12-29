@@ -1,5 +1,6 @@
 """轉檔規則的測試（假輸入），以及進版控的產物彼此相符。不連網、不建字典。"""
 
+import collections
 import json
 import pathlib
 import re
@@ -250,15 +251,51 @@ class LibchewingTest(unittest.TestCase):
             with self.assertRaisesRegex(build.BuildError, "未提交"):
                 build.check_clean(repository)
 
+    def test_an_ignored_file_that_cargo_reads_is_found(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repository = pathlib.Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=repository, check=True)
+            (repository / ".git/info/exclude").write_text(".cargo\ntarget\n", encoding="utf-8")
+            (repository / "target").mkdir()
+            (repository / "target/output").touch()
+            build.check_clean(repository)
+            (repository / ".cargo").mkdir()
+            (repository / ".cargo/config.toml").touch()
+            with self.assertRaisesRegex(build.BuildError, "未提交"):
+                build.check_clean(repository)
+
+    def test_the_checkout_must_be_the_pinned_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            libchewing = pathlib.Path(directory)
+            csv = libchewing / build.TSI_CSV
+            csv.parent.mkdir(parents=True)
+            csv.write_text("內容", encoding="utf-8")
+            digest = fetch_sources.sha256_of(csv)
+
+            def check(actual="釘的", tsi=digest, changes=""):
+                answers = {"ls-tree": "釘的", "rev-parse": actual, "status": changes}
+                with mock.patch.object(build, "output_of", lambda *c, **_: answers[c[1]]), \
+                        mock.patch.object(build, "TSI_SHA256", tsi):
+                    return build.check_libchewing(libchewing)
+
+            self.assertEqual("釘的", check())
+            for expected, wrong in (("submodule 釘的是", {"actual": "別的"}),
+                                    ("SHA-256", {"tsi": "0" * 64}),
+                                    ("未提交", {"changes": " M src/lib.rs"})):
+                with self.subTest(expected), self.assertRaisesRegex(BuildError, expected):
+                    check(**wrong)
+
     def test_the_tool_is_where_cargo_says(self):
         def message(name, executable):
             return json.dumps({"target": {"name": name}, "executable": executable})
         lines = [message("chewing", None), message("other", "/x/other"),
                  message("chewing-cli", "/x/triple/release/chewing-cli"),
                  '{"reason": "build-finished"}']
-        with mock.patch.object(build, "output_of", return_value="\n".join(lines)):
+        with mock.patch.object(build, "output_of", return_value="\n".join(lines)) as output_of:
             self.assertEqual(pathlib.Path("/x/triple/release/chewing-cli"),
                              build.build_tool(pathlib.Path("x")))
+            # manifest 另外問 PATH 上的 rustc 版本，cargo 要用同一個。
+            self.assertEqual("rustc", output_of.call_args.kwargs["env"]["RUSTC"])
         with mock.patch.object(build, "output_of", return_value=lines[0]), \
                 self.assertRaisesRegex(build.BuildError, "chewing-cli"):
             build.build_tool(pathlib.Path("x"))
@@ -278,6 +315,65 @@ class LibchewingTest(unittest.TestCase):
                     else:
                         with self.assertRaisesRegex(build.BuildError, "兩次"):
                             build.build_dat_twice("tool", "csv", dat_path)
+
+
+class BuildTest(unittest.TestCase):
+    """build() 有沒有真的用上各個檢查；來源與工具都是假的。"""
+
+    KEY = ("甲乙", ("ㄐㄧㄚˇ", "ㄧˇ"))
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = pathlib.Path(directory.name)
+        self.output = self.root / "output"
+        self.missing, self.contents = [], [b"dat", b"dat"]
+        self.lists = [self.root / "interfering.tsv", self.root / "removed.tsv"]
+        for path in self.lists:
+            path.write_text("名單", encoding="utf-8")
+
+    def fakes(self):
+        levels = collections.defaultdict(int)
+        return {"frequencies": lambda *_: ({self.KEY: 5}, {}), "check_levels": lambda *_: levels,
+                "read_list": lambda *_: set(), "INTERFERING": self.lists[0],
+                "REMOVED": self.lists[1], "remove": lambda kept, dropped, _: (kept, dropped)}
+
+    def build(self):
+        remaining = iter(self.contents)
+        fetcher = mock.Mock(root=self.root, commit="source", missing=lambda: self.missing)
+        with mock.patch.object(fetch_sources, "Fetcher", lambda _: fetcher), \
+                mock.patch.multiple(
+                    build, check_libchewing=lambda _: "commit", build_tool=lambda _: "tool",
+                    output_of=lambda *_, **__: "", read_lines=lambda _: [], parse_tsi=lambda _: TSI,
+                    parse_offensive=lambda _: set(), pack_scores=lambda _: {},
+                    select=lambda *_: ({self.KEY: [row(self.KEY[0], "ㄐㄧㄚˇ ㄧˇ")]}, {}),
+                    build_dat=lambda tool, csv, dat, **_: dat.write_bytes(next(remaining)),
+                    **self.fakes()):
+            return build.build(self.root, self.output)
+
+    def test_writes_what_the_manifest_says(self):
+        manifest, count = self.build()
+        self.assertEqual(1, count)
+        self.assertIn("甲乙,5,ㄐㄧㄚˇ ㄧˇ", (self.output / "bopomola.csv").read_text("utf-8"))
+        for name in ("csv", "dat"):
+            self.assertEqual(manifest[f"{name}_sha256"],
+                             fetch_sources.sha256_of(self.output / f"bopomola.{name}"))
+
+    def test_a_list_rewritten_during_the_build_is_noticed(self):
+        for path in self.lists:
+            self.contents = (path.write_text(text, encoding="utf-8") and b"dat"
+                             for text in ("換過", "又換過"))
+            with self.subTest(path.name), self.assertRaisesRegex(BuildError, f"{path.name} 被改過"):
+                self.build()
+            self.assertFalse(self.output.exists())
+
+    def test_nothing_is_written_when_a_check_fails(self):
+        for expected, missing, contents in (("來源檔", ["names"], [b"a", b"a"]),
+                                            ("兩次", [], [b"a", b"b"])):
+            self.missing, self.contents = missing, contents
+            with self.subTest(expected), self.assertRaisesRegex(BuildError, expected):
+                self.build()
+            self.assertFalse(self.output.exists())
 
 
 class CommittedFilesTest(unittest.TestCase):
