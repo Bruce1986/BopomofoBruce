@@ -56,7 +56,7 @@ class EmojiCatalogTest {
                 val codePoints = emoji.codePoints().toArray().toList()
                 when (codePoints.size) {
                     1 -> codePoints[0] !in REGIONAL_INDICATORS
-                    2 -> codePoints[1] == VS16 || codePoints.all { it in REGIONAL_INDICATORS }
+                    2 -> codePoints[1] == VS16 || emoji in FLAGS
                     else -> false
                 }
             }
@@ -125,6 +125,9 @@ class EmojiCatalogTest {
         const val VS16 = 0xFE0F
 
         val REGIONAL_INDICATORS = 0x1F1E6..0x1F1FF
+
+        /** 逐面列出：任兩個 regional indicator 都放行的話，新版才有的旗子也會通過。 */
+        val FLAGS = setOf("🇹🇼", "🇯🇵", "🇰🇷", "🇺🇸", "🇬🇧")
 
         /**
          * Unicode 屬性 `Emoji` 為真、`Emoji_Presentation` 為假、且 Unicode 11 以前就有的全部碼位（Perl 5.34 產生）。 不含
