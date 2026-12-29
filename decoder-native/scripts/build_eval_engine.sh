@@ -9,7 +9,9 @@ CHEWING_DIR="${CHEWING_DIR:-${MODULE_DIR}/cmake/libchewing}"
 OUT_DIR="${MODULE_DIR}/build/host-test"
 
 mkdir -p "${OUT_DIR}"
-cargo build --locked --release --manifest-path "${CHEWING_DIR}/Cargo.toml" -p chewing_capi \
+# 明寫 --target：使用者設了別的預設 target 時，輸出路徑才不會變。
+HOST="$(rustc -vV | sed -n 's/^host: //p')"
+cargo build --locked --release --target "${HOST}" --manifest-path "${CHEWING_DIR}/Cargo.toml" -p chewing_capi \
     --target-dir "${OUT_DIR}/cargo" >&2
 
 LIBS=(-lpthread -ldl -lm)
@@ -19,5 +21,5 @@ fi
 "${CC:-cc}" -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g \
     -I "${MODULE_DIR}/cmake/include" -I "${CHEWING_DIR}/capi/include" \
     "${MODULE_DIR}/dict-src/bopomola/eval_engine.c" \
-    "${OUT_DIR}/cargo/release/libchewing_capi.a" "${LIBS[@]}" -o "${OUT_DIR}/eval_engine"
+    "${OUT_DIR}/cargo/${HOST}/release/libchewing_capi.a" "${LIBS[@]}" -o "${OUT_DIR}/eval_engine"
 echo "${OUT_DIR}/eval_engine"
