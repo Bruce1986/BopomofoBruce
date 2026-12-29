@@ -69,7 +69,7 @@ Solo dev 階段：自己 review、留 24 小時冷卻再 merge。
 - 不留死 code、不留 TODO 在 main 分支（改用 GitHub issue）
 - 每個 decoder/keyboard 邏輯都要對應 unit test
 - 不寫註解描述「做了什麼」；只有「為何這樣做」才寫
-- IME view 任何 layout 變動必須在 Pixel 4a + Pixel 8 兩支實機測過
+- IME view 任何 layout 變動必須在至少一支 Android 手機實機測過
 
 ### PR Review 確認清單
 
