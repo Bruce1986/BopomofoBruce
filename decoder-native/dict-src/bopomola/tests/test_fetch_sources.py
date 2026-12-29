@@ -407,6 +407,18 @@ class FetchTest(unittest.TestCase):
                         self.assertEqual(1, fetch_sources.main([]))
                     self.assertIn("repo 裡面", error.getvalue())
 
+    def test_another_case_of_the_same_directory_is_still_inside(self):
+        with tempfile.TemporaryDirectory() as parent:
+            repository = pathlib.Path(parent) / "Repo"
+            repository.mkdir()
+            other = pathlib.Path(parent) / "rEPO"
+            if not other.exists():
+                self.skipTest("這個檔案系統分大小寫")
+            with mock.patch.object(fetch_sources, "REPOSITORY", repository), \
+                    mock.patch.dict("os.environ", XDG_CACHE_HOME=str(other / "cache")):
+                with self.assertRaisesRegex(OSError, "repo 裡面"):
+                    fetch_sources.cache_root()
+
     def test_the_pinned_table(self):
         self.assertEqual(13, len(fetch_sources.SOURCES))
         self.assertRegex(fetch_sources.COMMIT, r"^[0-9a-f]{40}$")

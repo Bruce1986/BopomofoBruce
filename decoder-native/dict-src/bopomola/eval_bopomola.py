@@ -15,6 +15,8 @@
 
 import argparse
 import collections
+import hashlib
+import io
 import os
 import pathlib
 import random
@@ -54,6 +56,15 @@ def check_sha256(path, expected):
         raise EvaluationError(f"{path} 的 SHA-256 是 {actual}，應為 {expected}")
 
 
+def read_verified(path, expected):
+    """核對過的那一份內容，逐列；不再重新開檔，中間換了檔也不會用到沒核對過的。"""
+    data = pathlib.Path(path).read_bytes()
+    actual = hashlib.sha256(data).hexdigest()
+    if actual != expected:
+        raise EvaluationError(f"{path} 的 SHA-256 是 {actual}，應為 {expected}")
+    return io.StringIO(data.decode("utf-8"))
+
+
 def parse_sentences(lines, source):
     """每列 `前文|句子|讀音`；libchewing 沒有前文能力，前文不用。"""
     sentences = []
@@ -82,27 +93,24 @@ def load_regression(cache):
     sentences = []
     for name in REGRESSION_FILES:
         path = f"eval/dev/{name}"
-        check_sha256(cache / path, fetch_sources.SOURCES[path])
-        with open(cache / path, encoding="utf-8") as stream:
-            sentences += parse_sentences(stream, name)
+        lines = read_verified(cache / path, fetch_sources.SOURCES[path])
+        sentences += parse_sentences(lines, name)
     return len(sentences), unique_by_text(sentences)
 
 
 def load_frequencies(path):
     """tsi.csv 的 {(詞, 讀音): 詞頻}。"""
-    check_sha256(path, TSI_CSV_SHA256)
     frequencies = {}
-    with open(path, encoding="utf-8") as stream:
-        for number, line in enumerate(stream, 1):
-            if line.startswith("#"):
-                continue
-            try:
-                word, text, reading = line.rstrip("\n").split(",")
-                frequency = int(text)
-            except ValueError as error:
-                raise EvaluationError(f"tsi.csv:{number} 讀不懂：{line!r}") from error
-            key = word, reading
-            frequencies[key] = max(frequency, frequencies.get(key, 0))
+    for number, line in enumerate(read_verified(path, TSI_CSV_SHA256), 1):
+        if line.startswith("#"):
+            continue
+        try:
+            word, text, reading = line.rstrip("\n").split(",")
+            frequency = int(text)
+        except ValueError as error:
+            raise EvaluationError(f"tsi.csv:{number} 讀不懂：{line!r}") from error
+        key = word, reading
+        frequencies[key] = max(frequency, frequencies.get(key, 0))
     return frequencies
 
 
