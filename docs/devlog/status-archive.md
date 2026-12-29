@@ -13,3 +13,5 @@
 - W2-B1b  feat/w2-segment-selection  PR [#22](https://github.com/Bruce1986/BopomofoBruce/pull/22)  merged 2026-12-25 by Bruce1986 (squash)  commit=75156df
 - W2-A1  feat/w2-sentence-conversion  PR [#21](https://github.com/Bruce1986/BopomofoBruce/pull/21)  merged 2026-12-25 by Bruce1986 (squash)  commit=74be280
 - W2-A1  feat/w2-decoder-jni  PR [#16](https://github.com/Bruce1986/BopomofoBruce/pull/16)  merged 2026-12-25 by Bruce1986 (squash)  commit=abd567d
+- W2-A2  feat/w2-personal-dictionary  PR [#20](https://github.com/Bruce1986/BopomofoBruce/pull/20)  merged 2026-12-25 by Bruce1986 (squash)  commit=f92b5fb
+- W2-B1b  feat/w2-chain-rulings  PR [#29](https://github.com/Bruce1986/BopomofoBruce/pull/29)  merged 2026-12-25 by Bruce1986 (squash)  commit=6d58df9
