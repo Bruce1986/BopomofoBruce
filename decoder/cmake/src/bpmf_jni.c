@@ -1,6 +1,7 @@
 /*
  * :decoder 的 JNI glue（Kotlin 端 JniBpmfNative）。不連結 libbpmf.so，JNI_OnLoad 以 dlopen/dlsym 取 bpmf.h
- * 與 bpmf_typo.h 的函式（指標型別取自標頭），缺符號就回 JNI_ERR，System.loadLibrary 當場丟 UnsatisfiedLinkError。
+ * 與 bpmf_typo.h 的函式（指標型別取自標頭）。bpmf.h 的缺任何一個就回 JNI_ERR，System.loadLibrary 當場丟
+ * UnsatisfiedLinkError；bpmf_typo.h 的缺了只是沒有附近鍵預測。
  * 為何這樣放：docs/devlog/W2-A1-decoder-jni-20261120.md。
  */
 
@@ -34,8 +35,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     p_typo_init = (__typeof__(p_typo_init))dlsym(lib, "bpmf_typo_init");
     p_typo_guess = (__typeof__(p_typo_guess))dlsym(lib, "bpmf_typo_guess");
     p_typo_free = (__typeof__(p_typo_free))dlsym(lib, "bpmf_typo_free");
-    if (p_init == NULL || p_input == NULL || p_commit == NULL || p_free == NULL ||
-        p_typo_init == NULL || p_typo_guess == NULL || p_typo_free == NULL) {
+    if (p_init == NULL || p_input == NULL || p_commit == NULL || p_free == NULL) {
         return JNI_ERR;
     }
     return JNI_VERSION_1_6;
@@ -69,6 +69,10 @@ JNIEXPORT jlong JNICALL Java_com_bopomofobruce_decoder_JniBpmfNative_init(
 JNIEXPORT jlong JNICALL Java_com_bopomofobruce_decoder_typo_JniTypoNative_init(
     JNIEnv* env, jobject thiz, jstring data_path, jstring dictionaries) {
     (void)thiz;
+    /* 猜測只是附加功能：缺符號時只有它不能用，不要讓整個注音載入失敗。handle 是 0，下面兩個就不會被呼叫。 */
+    if (p_typo_init == NULL || p_typo_guess == NULL || p_typo_free == NULL) {
+        return 0;
+    }
     return open_handle(env, p_typo_init, data_path, dictionaries);
 }
 

@@ -20,6 +20,8 @@ class TypoTolerantDecoderTest {
                 "ㄐㄧㄤ ㄊㄧㄢ" to listOf("江天", "江"),
                 "ㄌㄠˇ ㄕ" to listOf("老師", "老"),
                 "ㄕㄠ" to listOf("燒", "稍"),
+                "ㄏㄠˋ" to listOf("號", "浩", "好"),
+                "ㄏㄠˇ" to listOf("好", "郝"),
                 "ㄇㄟˊ ㄐㄧㄤ ㄊㄧㄢ" to listOf("沒江天", "沒"),
             )
 
@@ -128,6 +130,16 @@ class TypoTolerantDecoderTest {
         guesses["ㄐㄧㄤ ㄊㄧㄢ "] = TypoGuess("ㄐㄧㄣ ㄊㄧㄢ", isFirst = false)
         choose("ㄐㄧㄤ ㄊㄧㄢ ", "江天")
         assertEquals(1, dictionary.words["ㄇㄟˊ ㄐㄧㄤ ㄊㄧㄢ" to "沒江天"])
+    }
+
+    @Test
+    fun `an unsure guess further down the typed candidates moves up to second place`() {
+        guesses["ㄏㄠˋ"] = TypoGuess("ㄏㄠˇ", isFirst = false)
+        val result = decoder.input("ㄏㄠˋ")
+        assertEquals(listOf("號", "好", "浩"), result.map { it.text })
+        assertEquals(result, result.sortedByDescending { it.score })
+        choose("ㄏㄠˋ", "好") // 好 也念 ㄏㄠˋ，照打的就對了
+        assertEquals(setOf("ㄏㄠˋ" to "好"), dictionary.words.keys)
     }
 
     @Test

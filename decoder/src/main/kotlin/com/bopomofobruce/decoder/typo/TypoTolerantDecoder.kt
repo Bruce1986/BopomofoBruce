@@ -8,7 +8,7 @@ import com.bopomofobruce.decoder.personal.ZhuyinReading
 /**
  * 在照打的候選之外，加上「如果按錯一個鄰鍵」的猜測（docs/IMPROVEMENT_PLAN-20261228-0330-zhuyin-typo.md）。
  * - 有把握時（[TypoGuess.isFirst]）猜的排最前面，同讀音的其他字也列出來，讓使用者挑。
- * - 沒把握時只給一個，排第二。
+ * - 沒把握時只給一個，排第二；照打的候選裡已經有這個字，就把它搬到第二。
  * - 照打的整段是使用者選過的詞，就不管多有把握都排第二：他真的打過這個音。
  *
  * 猜的候選涵蓋整段 composing，選了就整段上屏。
@@ -40,9 +40,10 @@ class TypoTolerantDecoder(
                 guessed + own.filter { it.text !in guessedTexts }
             } else {
                 val best = guessed.first()
-                if (own.any { it.text == best.text }) return own
-                guessedTexts = setOf(best.text)
-                own.take(1) + best + own.drop(1)
+                // 照打的候選裡就有這個字時只是往前搬，選了記照打的讀音：它本來就念這個音。
+                val listed = own.find { it.text == best.text }
+                if (listed == null) guessedTexts = setOf(best.text)
+                (own.take(1) + (listed ?: best) + own.drop(1)).distinctBy { it.text }
             }
         return merged.mapIndexed { index, candidate -> candidate.copy(score = 1f / (index + 1)) }
     }
