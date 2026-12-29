@@ -71,7 +71,8 @@ def cache_root():
         base = os.path.join(os.path.expanduser("~"), ".cache")
     root = pathlib.Path(base) / "bopomofobruce" / "bopomola"
     # 原檔不進版控，冷卻檔要由所有 worktree 共用，所以不可以落在這個 checkout 裡。
-    if REPOSITORY in root.resolve().parents:
+    # 比對目錄本身而不是路徑字串：macOS 不分大小寫，換個大小寫就比不出來。
+    if any(parent.exists() and parent.samefile(REPOSITORY) for parent in root.resolve().parents):
         raise OSError(f"快取目錄在 repo 裡面，請改設 XDG_CACHE_HOME：{root}")
     return root
 
