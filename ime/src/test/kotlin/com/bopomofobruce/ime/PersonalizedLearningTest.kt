@@ -25,7 +25,9 @@ class PersonalizedLearningTest {
                 "數字" to 0x2,
                 "小數、正負號" to 0x3002,
                 "電話" to 0x3,
+                "日期時間" to 0x4,
                 "日期" to 0x14,
+                "時間" to 0x24,
             )
         assertEquals(allowed.keys, allowed.filterValues { allowsPersonalizedLearning(it, 0) }.keys)
     }
@@ -45,6 +47,8 @@ class PersonalizedLearningTest {
                 "未知的類型" to 0xF,
                 "網頁密碼和網址疊在一起" to 0xF1,
                 "未知的數字欄位" to 0x22,
+                "未知的電話欄位" to 0x13,
+                "未知的日期欄位" to 0x34,
             )
         assertEquals(
             emptySet<String>(),
