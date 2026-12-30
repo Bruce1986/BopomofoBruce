@@ -8,7 +8,7 @@ plugins {
 android {
     namespace = "com.bopomofobruce.decoder"
     compileSdk = 35
-    ndkVersion = "27.2.12479018"
+    ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
         minSdk = 28
