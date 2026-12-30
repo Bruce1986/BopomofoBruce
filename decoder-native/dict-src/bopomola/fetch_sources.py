@@ -49,7 +49,6 @@ MIN_COOLDOWN_SECONDS = 60
 MAX_COOLDOWN_SECONDS = 366 * 24 * 60 * 60
 REQUEST_INTERVAL_SECONDS = 2
 TIMEOUT_SECONDS = 60
-REPOSITORY = pathlib.Path(__file__).resolve().parents[3]
 TAIPEI = datetime.timezone(datetime.timedelta(hours=8))
 
 
@@ -70,9 +69,9 @@ def cache_root():
     if not os.path.isabs(base):
         base = os.path.join(os.path.expanduser("~"), ".cache")
     root = pathlib.Path(base) / "bopomofobruce" / "bopomola"
-    # 原檔不進版控，冷卻檔要由所有 worktree 共用，所以不可以落在這個 checkout 裡。
-    # 比對目錄本身而不是路徑字串：macOS 不分大小寫，換個大小寫就比不出來。
-    if any(parent.exists() and parent.samefile(REPOSITORY) for parent in root.resolve().parents):
+    # 原檔不進版控，冷卻檔要由所有 worktree 共用，所以不可以落在任何 checkout 裡。
+    # worktree 的 .git 是檔案，所以只看存不存在。
+    if any((parent / ".git").exists() for parent in root.resolve().parents):
         raise OSError(f"快取目錄在 repo 裡面，請改設 XDG_CACHE_HOME：{root}")
     return root
 
