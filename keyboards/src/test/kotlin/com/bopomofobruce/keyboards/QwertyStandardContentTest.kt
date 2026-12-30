@@ -25,6 +25,35 @@ class QwertyStandardContentTest {
     }
 
     @Test
+    fun `letters are where a QWERTY typist expects them`() {
+        for (keyboard in both) {
+            val letterRows =
+                keyboard.rows
+                    .map { row ->
+                        row.mapNotNull { (it.action as? KeyAction.Character)?.char }
+                            .filter { it.isLetter() }
+                            .joinToString("")
+                    }
+                    .filter { it.isNotEmpty() }
+            assertEquals(listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"), letterRows, keyboard.id)
+        }
+    }
+
+    @Test
+    fun `holding the top letter row types the digits in portrait`() {
+        val topRow = Keyboards.qwertyStandardPortrait.rows.first()
+        val held = topRow.mapNotNull { (it.longPress?.action as? KeyAction.Character)?.char }
+        assertEquals("1234567890", held.joinToString(""))
+    }
+
+    @Test
+    fun `holding the top letter row types the extra symbols in landscape`() {
+        val letterRow = Keyboards.qwertyStandardLandscape.rows[1]
+        val held = letterRow.mapNotNull { (it.longPress?.action as? KeyAction.Character)?.char }
+        assertEquals("~^+[]{}<>|", held.joinToString(""))
+    }
+
+    @Test
     fun `no character is offered twice`() {
         for (keyboard in both) {
             val all = shortChars(keyboard) + longChars(keyboard)
