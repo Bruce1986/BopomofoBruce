@@ -343,7 +343,7 @@ class FlowTest(unittest.TestCase):
             calibrate.write_interfering(bench, path)
             self.assertEqual({("乙", ("ㄧˇ",))}, build.read_list(path, kept))
 
-    def write_removed(self, baseline, outputs_of, kept, is_loaded=True):
+    def write_removed(self, baseline, outputs_of, kept, is_loaded=True, is_steady=True):
         """`baseline` 是 {讀音: 基準輸出}；`outputs_of(讀音, 還在字典裡的詞)` 是實驗組輸出。
 
         輸出寫成用空白分段的字串。
@@ -377,16 +377,26 @@ class FlowTest(unittest.TestCase):
             bench.convert(f"{name}.dat", bench.all_words))
         bench.use(bench.inputs.kept)
         bench.all_words, bench.all_baseline = bench.words, bench.baseline_words
+        checked = []
+
+        def check_context(name, result):
+            self.assertEqual("extra.dat", name)
+            self.assertEqual(len(bench.all_words), len(result.all_words))
+            checked.append(name)
+            if not is_steady:
+                raise EvaluationError("句序對照")
+        bench.check_context = check_context
         with tempfile.TemporaryDirectory() as directory, \
                 contextlib.redirect_stdout(io.StringIO()):
             path = pathlib.Path(directory, "removed.tsv")
-            if not is_loaded:
+            if not (is_loaded and is_steady):
                 path.write_text("原本的名單", encoding="utf-8")
-                with self.assertRaisesRegex(EvaluationError, "沒有載入"):
+                with self.assertRaisesRegex(EvaluationError, "沒有載入|句序對照"):
                     calibrate.write_removed(bench, path)
                 self.assertEqual("原本的名單", path.read_text(encoding="utf-8"))
                 return None
             calibrate.write_removed(bench, path)
+            self.assertEqual(len(interfering), len(checked))  # 每一輪都驗
             # 檔頭是移出前的範圍。
             return build.read_list(path, dict.fromkeys(kept)), interfering
 
@@ -419,6 +429,10 @@ class FlowTest(unittest.TestCase):
 
     def test_the_list_survives_a_dictionary_that_did_not_load(self):
         self.write_removed({"ㄅ ㄅ": "台南"}, None, [("臺南", ("ㄅ", "ㄅ"))], is_loaded=False)
+
+    def test_the_list_survives_left_overs_between_sentences(self):
+        self.write_removed({"ㄅ ㄅ": "台南"}, lambda *_: "臺南", [("臺南", ("ㄅ", "ㄅ"))],
+                           is_steady=False)
 
     def test_a_change_no_supplement_word_explains_stops(self):
         with self.assertRaisesRegex(EvaluationError, "拼出來"):
@@ -457,12 +471,15 @@ class FlowTest(unittest.TestCase):
                 encoding="utf-8")
             lists = {name.upper(): here / f"{name}.tsv" for name in ("interfering", "removed")}
             for name, path in lists.items():
-                path.write_text("改過" if name == stale else "名單", encoding="utf-8")
+                path.write_text("名單", encoding="utf-8")
             bench = calibrate.Bench.__new__(calibrate.Bench)
             first, removed, school = (Sentence("甲", "ㄐㄧㄚˇ"), Sentence("乙", "ㄧˇ"),
                                       Sentence("臺大", "ㄊㄞˊ ㄉㄚˋ"))
             sentence = Sentence("我在", "ㄨㄛˇ ㄗㄞˋ")
             bench.work, bench.sentences = work, [sentence]
+            # 比的是解析時的那一份；檔案之後就算被重建成一致的，也不算數。
+            bench.list_sha256 = {path: digest("舊的" if name == stale else "名單")
+                                 for name, path in lists.items()}
             bench.baseline_regression = [Conversion("我在", (2,))]
             bench.inputs = build.Inputs(None, {("我再", ("ㄨㄛˇ", "ㄗㄞˋ")): []}, {}, {})
             bench.words, bench.all_words = [first], [first, removed, school]
@@ -533,25 +550,28 @@ class FlowTest(unittest.TestCase):
 
     def test_the_details(self):
         words = [Sentence("甲乙", "ㄐ ㄧ"), Sentence("臺南", "ㄊ ㄋ"), Sentence("丙丁", "ㄅ ㄉ"),
-                 Sentence("戊己庚", "ㄨ ㄐ ㄍ"), Sentence("甲乙", "ㄐ ㄧˇ")]
+                 Sentence("戊己庚", "ㄨ ㄐ ㄍ"), Sentence("甲乙", "ㄐ ㄧˇ"),
+                 Sentence("辛壬", "ㄒ ㄖ"), Sentence("辛壬", "ㄒ ㄖˊ")]
 
         def conversions(*texts):
             return [Conversion(text, (len(text),)) for text in texts]
         bench = SimpleNamespace(
             sentences=[Sentence("酷澎", "ㄎ ㄆ")], baseline_regression=conversions("酷朋"),
-            words=words, baseline_words=conversions("假以", "台南", "並釘", "戊己庚", "假以"),
+            words=words, baseline_words=conversions(
+                "假以", "台南", "並釘", "戊己庚", "假以", "辛壬", "心人"),
             classify=lambda _: evaluation.Collisions([words[3]], [], [words[2]], words[:2]),
             inputs=SimpleNamespace(tsi=SimpleNamespace(
                 best_by_reading={("ㄊ", "ㄋ"): 1, ("ㄨ", "ㄐ", "ㄍ"): 1})))
-        experiment = Outputs(conversions("酷澎"), conversions("甲乙", "臺南", "並釘", "戊己庚", "甲乙"),
-                             "", 0)
+        experiment = Outputs(conversions("酷澎"), conversions(
+            "甲乙", "臺南", "並釘", "戊己庚", "甲乙", "辛壬", "辛壬"), "", 0)
         with contextlib.redirect_stdout(io.StringIO()) as printed:
             calibrate.report_details(bench, experiment, {calibrate.key_of(words[2])})
         # 臺南：只差台／臺，基準就算打得出，不算增量，但算翻動。
+        # 辛壬：基準用另一個讀音就打得出，不是新的詞。
         self.assertEqual([
             "基準答錯而輸出改變：酷澎：酷朋 → 酷澎", "分流：same 1、changed 0、interfering 1、accepted 2",
-            "覆蓋增量：2 個（詞、讀音），相異的詞 1 個（共 5 個）", "與內建詞同讀音的詞翻動：1/2", "干擾常用詞串翻動：0/1",
-            "2 音節翻動：3/4", "3 音節翻動：0/1"],
+            "覆蓋增量：3 個（詞、讀音），基準用哪個讀音都打不出的詞 1 個（共 7 個）", "與內建詞同讀音的詞翻動：1/2", "干擾常用詞串翻動：0/1",
+            "2 音節翻動：4/6", "3 音節翻動：0/1"],
             [line.strip() for line in printed.getvalue().splitlines()])
 
     def test_the_command_line(self):
@@ -561,7 +581,7 @@ class FlowTest(unittest.TestCase):
 
             def bench(options, work, is_full):
                 made.append(is_full)
-                return SimpleNamespace(inputs=SimpleNamespace(kept={}),
+                return SimpleNamespace(inputs=SimpleNamespace(kept={}), list_sha256={},
                                        classify=lambda: evaluation.Collisions([], [], [], []))
             names = ("write_removed", "write_interfering", "run_controls", "run_grid", "run_gates")
             with mock.patch.multiple(calibrate, Bench=bench, **{n: mock.DEFAULT for n in names}) \
@@ -602,9 +622,9 @@ class FlowTest(unittest.TestCase):
         checked = []
         bench = SimpleNamespace(
             inputs=SimpleNamespace(scores={pack: {-3.0, -4.0} for pack in calibrate.START}),
-            frequencies=lambda calibration, _: str(calibration), baseline_words=[],
+            frequencies=lambda calibration, _: str(calibration), all_baseline=[],
             run=lambda values, name: outputs()._replace(sha256=values, size=int(name[4:])),
-            broken=lambda _: [], changed=lambda _: [], stores=lambda _: (1, 1),
+            broken=lambda _: [], changed=lambda _: [], all_stores=lambda _: (1, 1),
             check_context=lambda name, result: checked.append((name, result.size)) or 0)
         with mock.patch.object(calibrate, "report_pack", lambda pack, points: points[0]), \
                 contextlib.redirect_stdout(io.StringIO()):
@@ -622,9 +642,9 @@ class FlowTest(unittest.TestCase):
             tried.append(calibration)
             return {("甲", ("ㄐㄧㄚˇ",)): len(tried)}
         bench = SimpleNamespace(
-            inputs=SimpleNamespace(scores=scores), frequencies=frequencies, baseline_words=[],
+            inputs=SimpleNamespace(scores=scores), frequencies=frequencies, all_baseline=[],
             run=lambda values, name: outputs()._replace(sha256=str(values)),
-            broken=lambda _: [], changed=lambda _: [], stores=lambda _: (1, 1))
+            broken=lambda _: [], changed=lambda _: [], all_stores=lambda _: (1, 1))
         with mock.patch.object(calibrate, "report_pack", reported.__setitem__), \
                 contextlib.redirect_stdout(io.StringIO()):
             calibrate.run_grid(bench, {"名單"})
@@ -652,6 +672,12 @@ class FlowTest(unittest.TestCase):
                                 words=[Sentence(text, "") for text in "甲乙丙"])
         conversions = [Conversion(text, ()) for text in "甲壞丙"]
         self.assertEqual((1, 2), calibrate.Bench.stores(bench, conversions))
+
+    def test_removed_stores_stay_in_the_full_count(self):
+        words = [Sentence(text, "") for text in "甲乙丙"]
+        bench = SimpleNamespace(store_list={words[0], words[1]}, all_words=words, words=words[:1])
+        conversions = [Conversion(text, ()) for text in "甲壞丙"]
+        self.assertEqual((1, 2), calibrate.Bench.all_stores(bench, conversions))
 
 
 if __name__ == "__main__":

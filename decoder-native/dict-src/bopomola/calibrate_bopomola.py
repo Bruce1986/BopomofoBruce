@@ -121,9 +121,10 @@ class Bench:
         self.use(self.inputs.kept)
         # 移出前的完整範圍。門檻 2 一律用它：只看留下的詞，就看不到移出的讀音後來變成什麼。
         self.all_words, self.all_baseline = self.words, self.baseline_words
+        self.list_sha256 = {}  # 解析的那一份名單的雜湊
         if not is_full:
             kept, _ = build.remove(self.inputs.kept, self.inputs.dropped,
-                                   build.read_list(build.REMOVED, self.inputs.kept))
+                                   build.read_list(build.REMOVED, self.inputs.kept, self.list_sha256))
             self.use(kept)
         self.check_context(None, Outputs(self.baseline_regression, self.baseline_words, None, 0,
                                          self.all_baseline))
@@ -215,6 +216,12 @@ class Bench:
                    in zip(self.is_store, self.words, conversions) if is_store]
         return sum(results), len(results)
 
+    def all_stores(self, conversions):
+        """同上，但含已移出的店名：移出再多，門檻也不會變鬆。`conversions` 是 all_words 的。"""
+        results = [new.text == word.text for word, new in zip(self.all_words, conversions)
+                   if word in self.store_list]
+        return sum(results), len(results)
+
     def changed_results(self, outputs):
         """門檻 2：基準輸出已等於某個補充詞（含已移出的），加了字典卻改變。"""
         experiment = outputs.all_words
@@ -272,6 +279,8 @@ def write_removed(bench, path):
         if not is_loaded(*bench.stores(outputs.words)):
             # 沒載入時什麼都不會變，會把名單覆寫成空的。
             raise EvaluationError("補充字典沒有載入，不寫移出名單")
+        # 句與句之間有殘留時，會把無辜的詞也移出，之後的評測看不出來。
+        bench.check_context("extra.dat", outputs)
         changes = bench.changed_results(outputs)
         if not changes:
             break
@@ -439,13 +448,13 @@ def run_grid(bench, interfering):
             enumerate(candidates)))
     check_hashes([(tuple(candidate[3].items()), outputs.sha256)
                   for candidate, outputs in zip(candidates, results)])
-    print(f"基準組打得出的店名：{bench.stores(bench.baseline_words)}")
+    print(f"基準組打得出的店名：{bench.all_stores(bench.all_baseline)}")
     dictionaries = {outputs.sha256: f"grid{i}.dat" for i, outputs in enumerate(results)}
     chosen = {}
     for pack in START:
         point = report_pack(pack, [
             Point(pack, cap, gamma, outputs, len(bench.broken(outputs)),
-                  bench.stores(outputs.words), len(bench.changed(outputs)))
+                  bench.all_stores(outputs.all_words), len(bench.changed(outputs)))
             for (name, cap, gamma, *_), outputs in zip(candidates, results) if name == pack])
         if point:
             chosen[point.outputs.sha256] = point.outputs
@@ -494,23 +503,20 @@ def run_gates(bench, interfering):
     final_path = bench.work / "final.dat"
     shutil.copyfile(dat_path, final_path)
     for name, path in (("interfering", build.INTERFERING), ("removed", build.REMOVED)):
-        if fetch_sources.sha256_of(path) != manifest[f"{name}_sha256"]:
+        if bench.list_sha256[path] != manifest[f"{name}_sha256"]:
             raise EvaluationError(f"{path.name} 和建字典時不同，先重建")
     outputs = bench.outputs_of(final_path)  # 評測的是副本，原檔可能剛好在這時被重建
     print(f"{dat_path.name}  {outputs.sha256}")
     print(f"新建 context 與句序對照通過（{bench.check_context('final.dat', outputs)} 句）")
-    # 分母含被移出的店名，移出再多也不會讓門檻變鬆。
-    stores = [(word.text, old.text, new.text) for word, old, new
-              in zip(bench.all_words, bench.all_baseline, outputs.all_words)
-              if word in bench.store_list]
-    missed = [f"{text}→{new}" for text, _, new in stores if new != text]
-    correct = len(stores) - len(missed)
-    before = sum(old == text for text, old, _ in stores)
+    correct, total = bench.all_stores(outputs.all_words)
+    before, _ = bench.all_stores(bench.all_baseline)
+    missed = [f"{word.text}→{new.text}" for word, new in zip(bench.all_words, outputs.all_words)
+              if word in bench.store_list and new.text != word.text]
     broken = bench.broken(outputs)
     changed = [f"{old.text}→{new.text}" for _, old, new in bench.changed_results(outputs)]
     gates = {
-        f"門檻 0：雜湊等於 manifest，店名 {correct}/{len(stores)}（基準組 {before}）":
-            outputs.sha256 == manifest["dat_sha256"] and is_loaded(correct, len(stores)),
+        f"門檻 0：雜湊等於 manifest，店名 {correct}/{total}（基準組 {before}）":
+            outputs.sha256 == manifest["dat_sha256"] and is_loaded(correct, total),
         f"門檻 1：變錯 {len(broken)} 句": not broken,
         f"門檻 2：改掉原本正確結果的詞 {len(changed)} 個": not changed,
         f"門檻 3：{outputs.size} bytes": outputs.size <= MAX_DAT_BYTES,
@@ -544,8 +550,10 @@ def report_details(bench, outputs, interfering):
     rows = list(zip(bench.words, bench.baseline_words, outputs.words))
     key = evaluation.comparison_key
     gained = [key(w.text) for w, old, new in rows if key(old.text) != key(w.text) == key(new.text)]
-    # 同一個詞可能有好幾個讀音，或兩個字形都收，所以相異的詞另外數。
-    print(f"  覆蓋增量：{len(gained)} 個（詞、讀音），相異的詞 {len(set(gained))} 個（共 {len(rows)} 個）")
+    # 同一個詞可能有好幾個讀音，或兩個字形都收；基準用其中一個就打得出的，不是新的詞。
+    known = {key(w.text) for w, old, _ in rows if key(old.text) == key(w.text)}
+    print(f"  覆蓋增量：{len(gained)} 個（詞、讀音），"
+          f"基準用哪個讀音都打不出的詞 {len(set(gained) - known)} 個（共 {len(rows)} 個）")
     shared = [old.text != new.text for w, old, new in rows
               if key_of(w)[1] in bench.inputs.tsi.best_by_reading]
     print(f"  與內建詞同讀音的詞翻動：{sum(shared)}/{len(shared)}")
@@ -576,7 +584,8 @@ def main(arguments=None):
             elif options.action == "controls":
                 run_controls(bench, {key_of(word) for word in bench.classify().interfering})
             else:
-                interfering = build.read_list(build.INTERFERING, bench.inputs.kept)
+                interfering = build.read_list(build.INTERFERING, bench.inputs.kept,
+                                              bench.list_sha256)
                 check_interfering(bench, interfering)
                 if options.action == "grid":
                     run_grid(bench, interfering)

@@ -130,7 +130,7 @@ class SelectTest(unittest.TestCase):
             path = pathlib.Path(directory, "removed.tsv")
             path.write_text(f"{build.scope_line(kept)}\n甲\tㄐㄧㄚˇ\n", encoding="utf-8")
             with mock.patch.multiple(
-                    build, read_lines=lambda p: path.read_text().splitlines() if p == path else [],
+                    build, read_source=lambda *_: [],
                     parse_tsi=mock.DEFAULT, parse_rows=mock.DEFAULT, parse_offensive=mock.DEFAULT,
                     pack_scores=mock.DEFAULT, select=lambda *_: (kept, {"門檻 2 移出": 0})), \
                     mock.patch.object(fetch_sources.Fetcher, "missing", return_value=[]):
@@ -207,6 +207,9 @@ class FrequencyTest(unittest.TestCase):
             path = pathlib.Path(directory, "interfering.tsv")
             path.write_text(f"{build.scope_line(kept)}\n甲乙\tㄐㄧㄚˇ ㄧˇ\n", encoding="utf-8")
             self.assertEqual({first}, build.read_list(path, dict(reversed(kept.items()))))
+            hashes = {}
+            build.read_list(path, kept, hashes)
+            self.assertEqual({path: fetch_sources.sha256_of(path)}, hashes)
             # 多收、少收、換讀音都算變了，就算名單裡的詞還在。
             for changed in ({**kept, ("丁", ("ㄉㄧㄥ",)): []}, {first: []},
                             {first: [], ("丙", ("ㄅㄧㄥˋ",)): []}):
@@ -459,14 +462,14 @@ class CommittedFilesTest(unittest.TestCase):
 
     def test_removed_words_are_not_in_the_dictionary(self):
         self.assertEqual(self.manifest["removed_sha256"], fetch_sources.sha256_of(build.REMOVED))
-        removed = build.parse_keys(build.read_lines(build.REMOVED)[1:], "removed.tsv")
+        removed = build.parse_keys(build.split_lines(build.REMOVED.read_text(encoding="utf-8"))[1:], "removed.tsv")
         self.assertEqual(self.manifest["dropped"]["門檻 2 移出"], len(removed))
         entries = {(word, tuple(reading.split()))
                    for word, reading, *_ in self.manifest["entries"]}
         self.assertEqual(set(), removed & entries)
         # 兩者合起來就是移出前的範圍；檔頭對得上，代表名單沒有過期。
         scope = build.scope_line(dict.fromkeys(removed | entries))
-        self.assertEqual(scope, build.read_lines(build.REMOVED)[0])
+        self.assertEqual(scope, build.split_lines(build.REMOVED.read_text(encoding="utf-8"))[0])
         self.assertIn(("臺中車站", ("ㄊㄞˊ", "ㄓㄨㄥ", "ㄔㄜ", "ㄓㄢˋ")), removed)
 
     def test_offensive_words_were_dropped(self):

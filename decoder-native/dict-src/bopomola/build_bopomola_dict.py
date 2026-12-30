@@ -317,9 +317,15 @@ def parse_keys(lines, name):
     return keys
 
 
-def read_list(path, kept):
-    """第一列是 scope_line()，之後每列 `詞<tab>讀音`。收詞範圍變了就停，要重算名單。"""
-    scope, *lines = split_lines(path.read_text(encoding="utf-8"))
+def read_list(path, kept, hashes=None):
+    """第一列是 scope_line()，之後每列 `詞<tab>讀音`。收詞範圍變了就停，要重算名單。
+
+    給 `hashes` 時，把解析的這一份內容的 SHA-256 記進去。
+    """
+    data = path.read_bytes()
+    if hashes is not None:
+        hashes[path] = hashlib.sha256(data).hexdigest()
+    scope, *lines = split_lines(data.decode("utf-8"))
     if scope != scope_line(kept):
         raise BuildError(f"{path.name} 是用別的收詞範圍算的，先用 calibrate_bopomola.py 重算")
     return parse_keys(lines, path.name)
