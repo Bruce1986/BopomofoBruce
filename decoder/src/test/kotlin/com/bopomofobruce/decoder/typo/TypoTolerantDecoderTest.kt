@@ -22,6 +22,8 @@ class TypoTolerantDecoderTest {
                 "ㄕㄠ" to listOf("燒", "稍"),
                 "ㄏㄠˋ" to listOf("號", "浩", "好"),
                 "ㄏㄠˇ" to listOf("好", "郝"),
+                "ㄋㄧˇ ㄑ" to listOf("你ㄑ", "你"),
+                "ㄋㄧˇ ㄏㄠˇ" to listOf("你ㄏ", "你好", "你"),
                 "ㄇㄟˊ ㄐㄧㄤ ㄊㄧㄢ" to listOf("沒江天", "沒"),
             )
 
@@ -70,6 +72,24 @@ class TypoTolerantDecoderTest {
     fun `an unsure guess is one candidate in second place`() {
         guesses["ㄐㄧㄤ ㄊㄧㄢ "] = TypoGuess("ㄐㄧㄣ ㄊㄧㄢ", isFirst = false)
         assertEquals(listOf("江天", "今天", "江"), texts("ㄐㄧㄤ ㄊㄧㄢ "))
+    }
+
+    @Test
+    fun `an unsure guess does not become the first candidate when what was typed has none`() {
+        guesses["ㄐㄧㄣ ㄊㄧㄢˋˋ"] = TypoGuess("ㄐㄧㄣ ㄊㄧㄢ", isFirst = false)
+        assertEquals(emptyList<String>(), texts("ㄐㄧㄣ ㄊㄧㄢˋˋ"))
+        guesses["ㄐㄧㄣ ㄊㄧㄢˋˋ"] = TypoGuess("ㄐㄧㄣ ㄊㄧㄢ", isFirst = true)
+        assertEquals(listOf("今天", "金天"), texts("ㄐㄧㄣ ㄊㄧㄢˋˋ"))
+    }
+
+    @Test
+    fun `candidates with bare zhuyin in them are never guessed`() {
+        for (isFirst in listOf(true, false)) {
+            guesses["ㄕㄠ "] = TypoGuess("ㄋㄧˇ ㄑ", isFirst)
+            assertEquals(listOf("燒", "稍"), texts("ㄕㄠ "))
+        }
+        guesses["ㄕㄠ "] = TypoGuess("ㄋㄧˇ ㄏㄠˇ", isFirst = true)
+        assertEquals(listOf("你好", "燒", "稍"), texts("ㄕㄠ "))
     }
 
     @Test
@@ -152,10 +172,12 @@ class TypoTolerantDecoderTest {
 
     @Test
     fun `typing still works when the guesser cannot be loaded`() {
-        val errors = mutableListOf<Exception>()
-        val broken = withTypoTolerance(::personalized, { error("壞掉的字典") }, errors::add)
-        assertEquals(listOf("江天", "江"), broken.input("ㄐㄧㄤ ㄊㄧㄢ ").map { it.text })
-        assertEquals(1, errors.size)
+        for (failure in listOf(IllegalStateException("壞掉的字典"), UnsatisfiedLinkError("缺符號"))) {
+            val errors = mutableListOf<Throwable>()
+            val broken = withTypoTolerance(::personalized, { throw failure }, errors::add)
+            assertEquals(listOf("江天", "江"), broken.input("ㄐㄧㄤ ㄊㄧㄢ ").map { it.text })
+            assertEquals(listOf<Throwable>(failure), errors)
+        }
 
         val working =
             withTypoTolerance(::personalized, { TypoGuesser { TypoGuess("ㄐㄧㄣ ㄊㄧㄢ", true) } }) {

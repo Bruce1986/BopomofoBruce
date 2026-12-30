@@ -9,6 +9,7 @@ import com.bopomofobruce.decoder.personal.ZhuyinReading
  * 在照打的候選之外，加上「如果按錯一個鄰鍵」的猜測（docs/IMPROVEMENT_PLAN-20261228-0330-zhuyin-typo.md）。
  * - 有把握時（[TypoGuess.isFirst]）猜的排最前面，同讀音的其他字也列出來，讓使用者挑。
  * - 沒把握時只給一個，排第二；照打的候選裡已經有這個字，就把它搬到第二。
+ * - 沒把握而照打的沒有候選時不猜：只有它一個就成了第一候選，按空白會上屏（例如聲調多按一下）。
  * - 照打的整段是使用者選過的詞，就不管多有把握都排第二：他真的打過這個音。
  *
  * 猜的候選涵蓋整段 composing，選了就整段上屏。
@@ -32,7 +33,7 @@ class TypoTolerantDecoder(
         val guessed = guess?.let(::wholeCandidates).orEmpty()
         // 後查照打的：共用的引擎要停在使用者打的讀音上。
         val own = typed.input(buffer)
-        if (guess == null || guessed.isEmpty()) return own
+        if (guess == null || guessed.isEmpty() || (own.isEmpty() && !guess.isFirst)) return own
 
         val merged =
             if (guess.isFirst && !isChosenBefore(own.firstOrNull(), buffer)) {
@@ -48,12 +49,16 @@ class TypoTolerantDecoder(
         return merged.mapIndexed { index, candidate -> candidate.copy(score = 1f / (index + 1)) }
     }
 
-    /** 猜的讀音整段的候選。`syllableCount` 換成 null（整段）：音節數是照猜的算，和使用者打的可能不同。 */
+    /**
+     * 猜的讀音整段的候選。含注音符號的不要：猜的讀音有單獨一個聲母時，引擎會把符號本身當成字（「你ㄑ」）。
+     *
+     * `syllableCount` 換成 null（整段）：音節數是照猜的算，和使用者打的可能不同。
+     */
     private fun wholeCandidates(guess: TypoGuess): List<Candidate> {
         val total = guess.reading.count { it == ' ' } + 1
         return corrected
             .input(guess.reading)
-            .filter { (it.syllableCount ?: total) == total }
+            .filter { (it.syllableCount ?: total) == total && it.text.none(BOPOMOFO::contains) }
             .map { it.copy(syllableCount = null) }
     }
 
@@ -62,6 +67,10 @@ class TypoTolerantDecoder(
         if (first?.source != CandidateSource.PERSONAL) return false
         val used = ZhuyinReading.parse(buffer)?.key.orEmpty()
         return used.count { it != ' ' } == buffer.count { it != ' ' }
+    }
+
+    private companion object {
+        val BOPOMOFO = '\u3105'..'\u312F'
     }
 
     override fun commit(candidate: Candidate) {
@@ -87,12 +96,15 @@ class TypoTolerantDecoder(
 fun withTypoTolerance(
     createDecoder: () -> ZhuyinDecoder,
     createGuesser: () -> TypoGuesser,
-    onError: (Exception) -> Unit,
+    onError: (Throwable) -> Unit,
 ): ZhuyinDecoder {
     val guesser =
         try {
             createGuesser()
         } catch (e: Exception) {
+            onError(e)
+            return createDecoder()
+        } catch (e: LinkageError) { // `.so` 缺符號
             onError(e)
             return createDecoder()
         }
