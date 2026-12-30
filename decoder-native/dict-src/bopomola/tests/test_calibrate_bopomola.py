@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import itertools
 import pathlib
 import sys
 import tempfile
@@ -108,9 +109,13 @@ class FakeBench(calibrate.Bench):
         return [Conversion(fakes[s.reading], (len(s.text),)) if s.reading in fakes
                 else baseline.get(s, Conversion("", ())) for s in sentences]
 
-    def run(self, frequencies, name="extra"):
+    def make(self, frequencies, name="extra"):
         self.dictionaries[f"{name}.dat"] = {" ".join(reading): word for word, reading in frequencies
                                             if word not in self.ignored}
+        return pathlib.Path(f"{name}.dat")
+
+    def run(self, frequencies, name="extra"):
+        self.make(frequencies, name)
         return Outputs(tuple(self.convert(f"{name}.dat", self.sentences)),
                        tuple(self.convert(f"{name}.dat", self.words)), "sha", 1000)
 
@@ -154,17 +159,31 @@ class ControlTest(unittest.TestCase):
         calibrate.check_unrelated_dictionary(FakeBench())
         with self.assert_fails("打得出來"):
             calibrate.check_unrelated_dictionary(FakeBench(ignored=["甲乙丙"]))
-        for field in ("regression", "words"):
+        for batch in range(2):  # 回歸集、補充詞
             bench = FakeBench()
-            run = bench.run
+            convert_all = bench.convert_all
 
-            def broken_run(frequencies, name, run=run, field=field):
-                outputs = run(frequencies, name)
-                return outputs._replace(
-                    **{field: (Conversion("壞", (1,)), *getattr(outputs, field)[1:])})
-            bench.run = broken_run
-            with self.subTest(field), self.assert_fails("逐句相同"):
+            def broken(*arguments, convert_all=convert_all, batch=batch):
+                results = convert_all(*arguments)
+                results[batch] = (Conversion("壞", (1,)), *results[batch][1:])
+                return results
+            bench.convert_all = broken
+            with self.subTest(batch), self.assert_fails("逐句相同"):
                 calibrate.check_unrelated_dictionary(bench)
+
+    def test_an_unrelated_dictionary_missing_from_any_run_is_noticed(self):
+        bench, runs = FakeBench(), []
+        convert = bench.convert
+
+        def lost_once(dictionary, sentences):
+            runs.append(dictionary)
+            if len(runs) == 1:
+                bench.dictionaries["none"] = {}
+                return convert("none", sentences)
+            return convert(dictionary, sentences)
+        bench.convert = lost_once
+        with self.assert_fails("打得出來"):
+            calibrate.check_unrelated_dictionary(bench)
 
     def gate_two(self, bench=None, interfering=frozenset(), ordered=(), unordered=()):
         """`ordered`／`unordered` 是要從字典拿掉的詞。"""
@@ -206,7 +225,7 @@ class ControlTest(unittest.TestCase):
         bench = SimpleNamespace(
             words=[], baseline_words=[], broken=lambda _: [], check_context=lambda *_: 0,
             frequencies=lambda calibration, *_, **__: used.append(calibration),
-            run=lambda *_: outputs(), classify=lambda _: evaluation.Collisions([], [], [], []))
+            run=lambda *_: outputs(), stores=lambda _: (1, 1), classify=lambda _: evaluation.Collisions([], [], [], []))
         with mock.patch.multiple(calibrate, check_poison=mock.DEFAULT, check_gate_two=mock.DEFAULT,
                                  check_unrelated_dictionary=mock.DEFAULT,
                                  report_coverage=mock.DEFAULT):
@@ -217,6 +236,21 @@ class ControlTest(unittest.TestCase):
                   for calibration in used]
         self.assertEqual([set(), set(), set(calibrate.START), set(),
                           *({pack} for pack in calibrate.START)], raised)
+
+    def test_a_control_whose_dictionary_did_not_load_stops(self):
+        # 起始、不排序、全部拉到上限、起始但不設下限，再加各詞包。
+        for lost in range(4 + len(calibrate.START)):
+            runs = itertools.count()
+            bench = SimpleNamespace(
+                words=[], baseline_words=[], broken=lambda _: [], check_context=lambda *_: 0,
+                frequencies=lambda *_, **__: None, stores=lambda words: (len(words), 1),
+                run=lambda *_, runs=runs, lost=lost: outputs(words=() if next(runs) == lost else "店"),
+                classify=lambda _: evaluation.Collisions([], [], [], []))
+            with mock.patch.multiple(calibrate, check_poison=mock.DEFAULT, check_gate_two=mock.DEFAULT,
+                                     check_unrelated_dictionary=mock.DEFAULT,
+                                     report_coverage=mock.DEFAULT), \
+                    self.subTest(lost), self.assert_fails("沒有載入"):
+                calibrate.run_controls(bench, frozenset())
 
     def test_gate_two_checks_words_with_both_forms_before_ordering(self):
         with self.assert_fails("排序前"):
