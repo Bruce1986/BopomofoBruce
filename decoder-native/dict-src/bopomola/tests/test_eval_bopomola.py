@@ -290,6 +290,15 @@ class EvaluateTest(unittest.TestCase):
         self.assertEqual(2, status, text)
         self.assertIn("沒載入", text)
 
+    def test_a_directory_libchewing_would_split_is_refused(self):
+        # libchewing 用冒號切路徑，找不到字典就默默改用內建的小字典。
+        temporary = self.root / "a:b"
+        temporary.mkdir()
+        with mock.patch.object(tempfile, "tempdir", str(temporary)):
+            status, text = self.run_main()
+        self.assertEqual(2, status, text)
+        self.assertIn("冒號", text)
+
     def test_the_hashes_are_those_of_the_evaluated_copies(self):
         copy = ev.shutil.copyfile
 

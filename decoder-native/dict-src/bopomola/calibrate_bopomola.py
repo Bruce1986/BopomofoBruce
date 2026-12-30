@@ -319,13 +319,12 @@ def check_unrelated_dictionary(bench):
     """多掛一份讀音都用不到的字典，輸出不可以改變。"""
     readings = [s.reading for s in [*bench.sentences, *bench.words]]
     fakes = [Sentence("甲乙丙", reading) for reading in unused_readings(readings, 20)]
-    outputs = bench.run({(s.text, tuple(s.reading.split())): MAX_FREQUENCY for s in fakes},
-                        "unrelated")
-    # 先確認真的有載入，否則「輸出不變」什麼都沒證明。
-    require([c.text for c in bench.convert("unrelated.dat", fakes)] == [s.text for s in fakes],
-            "正向對照：假詞自己打得出來")
-    require(list(outputs.regression) == bench.baseline_regression
-            and list(outputs.words) == bench.baseline_words,
+    dat_path = bench.make({key_of(s): MAX_FREQUENCY for s in fakes}, "unrelated")
+    # 假詞和要比的兩批在同一個行程跑，才證明得了比的那一次有載入；沒載入時「輸出不變」什麼都沒證明。
+    regression, words, probes = bench.convert_all(
+        dat_path.name, bench.sentences, bench.words, fakes)
+    require([c.text for c in probes] == [s.text for s in fakes], "正向對照：假詞自己打得出來")
+    require(list(regression) == bench.baseline_regression and list(words) == bench.baseline_words,
             "正向對照：加了無關的字典，輸出和基準組逐句相同")
 
 
@@ -387,24 +386,30 @@ def report_coverage(bench, interfering):
 
 
 def run_controls(bench, interfering):
+    def run(*arguments):
+        outputs = bench.run(*arguments)
+        if not is_loaded(*bench.stores(outputs.words)):
+            # 沒載入時輸出等於基準組，會印出「0 句」這種假結論。
+            raise EvaluationError("對照失敗：補充字典沒有載入")
+        return outputs
+
     check_poison(bench)
     check_unrelated_dictionary(bench)
-    start = bench.run(bench.frequencies(START, interfering), "start")
-    unordered = bench.run(bench.frequencies(START, interfering, is_ordered=False))
+    start = run(bench.frequencies(START, interfering), "start")
+    unordered = run(bench.frequencies(START, interfering, is_ordered=False))
     check_gate_two(bench, start, unordered, interfering)
     print(f"  起始參數：新建 context 與句序對照通過（{bench.check_context('start.dat', start)} 句）")
     # 以下只記錄，不設門檻；都不套干擾名單的下限。
     report_coverage(bench, interfering)
     # 只換 CAP、不動 gamma，才量得到詞頻上限本身的影響。
     highest = {pack: (MAX_FREQUENCY, gamma) for pack, (_, gamma) in START.items()}
-    broken = bench.broken(bench.run(bench.frequencies(highest, frozenset())))
+    broken = bench.broken(run(bench.frequencies(highest, frozenset())))
     print(f"  全部詞包拉到上限：門檻 1 變錯 {len(broken)} 句")
     for sentence, actual in broken:
         print(f"    {sentence.text}  →  {actual}")
-    plain = bench.run(bench.frequencies(START, frozenset()))
+    plain = run(bench.frequencies(START, frozenset()))
     for pack in START:
-        outputs = bench.run(bench.frequencies(
-            {**START, pack: highest[pack]}, frozenset()))
+        outputs = run(bench.frequencies({**START, pack: highest[pack]}, frozenset()))
         count = sum(a.text != b.text for a, b in zip(plain.regression, outputs.regression))
         print(f"  只把 {pack} 拉到上限：回歸集 {count} 句輸出改變")
     collisions = bench.classify(start.words)
