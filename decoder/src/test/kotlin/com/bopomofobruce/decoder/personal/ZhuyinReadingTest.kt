@@ -51,4 +51,12 @@ class ZhuyinReadingTest {
             assertNull(keyOf(buffer), "'$buffer'")
         }
     }
+
+    @Test
+    fun `readings can be split and joined by syllable`() {
+        val reading = ZhuyinReading.parse("ㄊㄞˊㄅㄟˇㄓㄢˋ")!!
+        assertEquals("ㄊㄞˊ ㄅㄟˇ", reading.take(2).key)
+        assertEquals("ㄓㄢˋ", reading.drop(2).key)
+        assertEquals(reading, reading.take(1) + reading.drop(1))
+    }
 }

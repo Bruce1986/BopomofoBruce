@@ -169,6 +169,7 @@ private fun Key(
 ) {
     val currentOnKey by rememberUpdatedState(onKey)
     val currentOnRepeat by rememberUpdatedState(onRepeat)
+    // 第一次組合時就找得到：`ComposeView` 要等接上視窗（onAttachedToWindow）才開始組合。
     val lifecycle = LocalView.current.findViewTreeLifecycleOwner()?.lifecycle
     var isPressed by remember { mutableStateOf(false) }
     val isAccented = isPressed || isCurrentTab || (isShifted && data.action == KeyAction.Shift)
