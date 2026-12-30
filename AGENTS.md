@@ -50,7 +50,7 @@
 - 複雜任務先在 `docs/` 下開 `IMPROVEMENT_PLAN-YYYYMMDD-HHMM.md` 制定計畫再動手
 - 重要決策記錄到 `docs/adr/`（ADR）；每週進度記錄到 `docs/devlog/`
 - 撰寫新 function 時，為其撰寫對應 unit test；若不可行，在 PR 說明原因
-- IME 對外行為（鍵盤布局、候選順序）的變更必須在實機（至少一支 Pixel）錄影 demo 後才能 merge
+- IME 對外行為（鍵盤布局、候選順序）的變更必須在實機（至少一支 Android 手機）錄影 demo 後才能 merge
 
 
 ---
