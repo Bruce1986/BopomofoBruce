@@ -36,7 +36,7 @@
 | W2-B | W2 | `:ime` InputMethodService + Compose IME view | 🔵 Backlog | — | — | — | — | — |
 | W2-C | W2 | `:settings` 設定頁 + FirstRun | 🔵 Backlog | — | — | — | — | — |
 | W2-D | W2 | emoji 鍵盤 + 簡繁／字串工具（`:common` 例外擴充） | 🔵 Backlog | — | — | — | — | — |
-| W2-E | W2 | 善解補充字典：取檔、評測、轉檔與啟用（`decoder-native/dict-src/bopomola/`、`decoder-native/scripts/build_eval_engine.sh`；[計畫](IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md)） | 🟣 In review | claude | ../BopomofoBruce-dict-eval | feat/bopomola-dict-eval | [#24](https://github.com/Bruce1986/BopomofoBruce/pull/24)（第 1 步） | 2026-12-25 12:15 |
+| W2-E | W2 | 善解補充字典：取檔、評測、轉檔與啟用（`decoder-native/dict-src/bopomola/`、`decoder-native/scripts/build_eval_engine.sh`；[計畫](IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md)） | 🟣 In review | claude | ../BopomofoBruce-dict-eval | feat/bopomola-dict-eval | [#24](https://github.com/Bruce1986/BopomofoBruce/pull/24)（第 1 步）；第 2 步在 `feat/bopomola-dict-build`，等 #24 合併 | 2026-12-25 12:15 |
 | W3-1 | W3 | `:app` wiring（手動 DI、Manifest 補完、整合） | 🔵 Backlog | — | — | — | — | — |
 | W3-2 | W3 | Beta 5 人試打 + P0 修 | 🔵 Backlog | — | — | — | — | — |
 | W4-A | W4 | Privacy policy、README 上線版、Play 截圖／資料安全表 | 🔵 Backlog | — | — | — | — | — |
