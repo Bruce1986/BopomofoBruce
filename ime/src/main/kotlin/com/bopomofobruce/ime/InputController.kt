@@ -94,7 +94,9 @@ class InputController(
             } else {
                 // 先試著清掉舊欄位的東西，再開放學習（清除失敗時只回報）。
                 learningGate.isAllowed = false
-                val navigator = old?.navigator ?: KeyboardNavigator(field.type, field.isAsciiOnly)
+                val navigator =
+                    old?.navigator
+                        ?: KeyboardNavigator(field.type, field.isAsciiOnly, field.isPassword)
                 // 先換頁再碰 decoder：這一欄碰上第一次載入字典時要等一段時間，等的時候就要是它自己的鍵盤。
                 // 載入中才排進來的換欄位管不到，要等載入完才換頁。
                 session = null
@@ -125,13 +127,13 @@ class InputController(
     fun press(key: KeyData) =
         worker.execute {
             session?.let {
-                it.pressed += key
+                if (key.action == KeyAction.Backspace) it.pressed += key
                 handle(it) { press(it, key) }
             }
         }
 
     /**
-     * 按住 [key] 不放時的重複輸入。前一次還沒處理完就略過，否則放開之後，排隊中的退格還會繼續刪。
+     * 按住 [key] 不放時的重複輸入；只有退格會重複，其他鍵略過。前一次還沒處理完就略過，否則放開之後，排隊中的退格還會繼續刪。
      *
      * 不是在這一欄按下的也略過：按住退格時 App 可能自己換到別欄（例如一格一格的驗證碼），不可以接著刪那一欄。看不出換了欄位時擋不到。
      */
@@ -243,7 +245,7 @@ class InputController(
         var info: FieldInfo,
         var connection: FieldConnection,
         val navigator: KeyboardNavigator,
-        /** 在這一欄按過的鍵。有些 App 每刪一個字就重新連線，所以可能是同一欄時要沿用，連刪才不會中斷。 */
+        /** 在這一欄按過的退格鍵；其他鍵不記，否則密碼會照順序留在記憶體裡。有些 App 每刪一個字就重新連線，所以可能是同一欄時要沿用，連刪才不會中斷。 */
         val pressed: MutableSet<KeyData>,
     ) : ImeContextProvider {
         val shift = ShiftLatch()
