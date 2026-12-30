@@ -20,6 +20,7 @@ import tempfile
 import unicodedata
 
 import fetch_sources
+from eval_bopomola import EvaluationError, read_verified
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPOSITORY = HERE.parents[2]
@@ -233,8 +234,11 @@ def check_libchewing(directory):
 
 def build_tool(libchewing):
     target = REPOSITORY / "decoder-native/build/chewing-cli"
-    messages = output_of("cargo", "build", "--locked", "--release", "-p", "chewing-cli",
-                         "--message-format=json-render-diagnostics", cwd=libchewing,
+    # 明寫這台的 --target：使用者的預設 target 可能是 Android，建出來的工具在這台跑不動。
+    host = re.search("^host: (.+)$", output_of("rustc", "-vV"), re.M)[1]
+    messages = output_of("cargo", "build", "--locked", "--release", "--target", host,
+                         "-p", "chewing-cli", "--message-format=json-render-diagnostics",
+                         cwd=libchewing,
                          # 指定 RUSTC：設定檔可以叫 cargo 用別的，manifest 記的是 PATH 上這一個。
                          env={**os.environ, "CARGO_TARGET_DIR": str(target), "RUSTC": "rustc"})
     # 不自己拼路徑：設了 build.target 時會多一層目錄，拼錯會用到以前建的舊工具。
@@ -257,9 +261,9 @@ def build_dat_twice(tool, csv_path, dat_path):
         raise BuildError("同一份 CSV 建兩次的 .dat 不同")
 
 
-def read_lines(path):
+def read_source(path, expected):
     # 只在 \n 換行；splitlines() 還會切其他字元。
-    return path.read_text(encoding="utf-8").removesuffix("\n").split("\n")
+    return read_verified(path, expected).read().removesuffix("\n").split("\n")
 
 
 def build(libchewing, output):
@@ -268,9 +272,12 @@ def build(libchewing, output):
     if fetcher.missing():
         raise BuildError("來源檔不齊或雜湊不符，先跑 fetch_sources.py")
     source = fetcher.root / fetcher.commit
-    tsi = parse_tsi(read_lines(libchewing / TSI_CSV))
-    rows_by_file = {name: parse_rows(read_lines(source / name), name) for name in ALLOWED_LABELS}
-    offensive = parse_offensive(read_lines(source / MEME_CLASSES))
+    tsi = parse_tsi(read_source(libchewing / TSI_CSV, TSI_SHA256))
+    rows_by_file = {
+        name: parse_rows(read_source(source / name, fetch_sources.SOURCES[name]), name)
+        for name in ALLOWED_LABELS}
+    offensive = parse_offensive(
+        read_source(source / MEME_CLASSES, fetch_sources.SOURCES[MEME_CLASSES]))
 
     kept, dropped = select(rows_by_file, offensive, tsi)
     scores = pack_scores(rows_by_file)
@@ -322,7 +329,7 @@ def main(arguments=None):
     options = parser.parse_args(arguments)
     try:
         manifest, count = build(options.libchewing.resolve(), options.output)
-    except BuildError as error:
+    except (BuildError, EvaluationError) as error:
         print(f"停止：{error}", file=sys.stderr)
         return 1
     print(json.dumps({key: manifest[key] for key in ("dropped", "words", "calibration",
