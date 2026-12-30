@@ -407,15 +407,25 @@ class FetchTest(unittest.TestCase):
                         self.assertEqual(1, fetch_sources.main([]))
                     self.assertIn("repo 裡面", error.getvalue())
 
+    def test_a_cache_inside_any_checkout_is_refused(self):
+        with tempfile.TemporaryDirectory() as parent:
+            for name, make in (("checkout", pathlib.Path.mkdir), ("worktree", pathlib.Path.touch)):
+                other = pathlib.Path(parent, name)
+                other.mkdir()
+                make(other / ".git")  # worktree 的 .git 是檔案
+                with self.subTest(name), \
+                        mock.patch.dict("os.environ", XDG_CACHE_HOME=str(other / "cache")), \
+                        self.assertRaisesRegex(OSError, "repo 裡面"):
+                    fetch_sources.cache_root()
+
     def test_another_case_of_the_same_directory_is_still_inside(self):
         with tempfile.TemporaryDirectory() as parent:
             repository = pathlib.Path(parent) / "Repo"
-            repository.mkdir()
+            (repository / ".git").mkdir(parents=True)
             other = pathlib.Path(parent) / "rEPO"
             if not other.exists():
                 self.skipTest("這個檔案系統分大小寫")
-            with mock.patch.object(fetch_sources, "REPOSITORY", repository), \
-                    mock.patch.dict("os.environ", XDG_CACHE_HOME=str(other / "cache")):
+            with mock.patch.dict("os.environ", XDG_CACHE_HOME=str(other / "cache")):
                 with self.assertRaisesRegex(OSError, "repo 裡面"):
                     fetch_sources.cache_root()
 

@@ -21,6 +21,7 @@ import tempfile
 import unicodedata
 
 import fetch_sources
+from eval_bopomola import EvaluationError, read_verified
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPOSITORY = HERE.parents[2]
@@ -263,8 +264,11 @@ def check_libchewing(directory):
 
 def build_tool(libchewing):
     target = REPOSITORY / "decoder-native/build/chewing-cli"
-    messages = output_of("cargo", "build", "--locked", "--release", "-p", "chewing-cli",
-                         "--message-format=json-render-diagnostics", cwd=libchewing,
+    # 明寫這台的 --target：使用者的預設 target 可能是 Android，建出來的工具在這台跑不動。
+    host = re.search("^host: (.+)$", output_of("rustc", "-vV"), re.M)[1]
+    messages = output_of("cargo", "build", "--locked", "--release", "--target", host,
+                         "-p", "chewing-cli", "--message-format=json-render-diagnostics",
+                         cwd=libchewing,
                          # 指定 RUSTC：設定檔可以叫 cargo 用別的，manifest 記的是 PATH 上這一個。
                          env={**os.environ, "CARGO_TARGET_DIR": str(target), "RUSTC": "rustc"})
     # 不自己拼路徑：設了 build.target 時會多一層目錄，拼錯會用到以前建的舊工具。
@@ -287,9 +291,13 @@ def build_dat_twice(tool, csv_path, dat_path):
         raise BuildError("同一份 CSV 建兩次的 .dat 不同")
 
 
-def read_lines(path):
+def split_lines(text):
     # 只在 \n 換行；splitlines() 還會切其他字元。
-    return path.read_text(encoding="utf-8").removesuffix("\n").split("\n")
+    return text.removesuffix("\n").split("\n")
+
+
+def read_source(path, expected):
+    return split_lines(read_verified(path, expected).read())
 
 
 def scope_line(kept):
@@ -309,9 +317,15 @@ def parse_keys(lines, name):
     return keys
 
 
-def read_list(path, kept):
-    """第一列是 scope_line()，之後每列 `詞<tab>讀音`。收詞範圍變了就停，要重算名單。"""
-    scope, *lines = read_lines(path)
+def read_list(path, kept, hashes=None):
+    """第一列是 scope_line()，之後每列 `詞<tab>讀音`。收詞範圍變了就停，要重算名單。
+
+    給 `hashes` 時，把解析的這一份內容的 SHA-256 記進去。
+    """
+    data = path.read_bytes()
+    if hashes is not None:
+        hashes[path] = hashlib.sha256(data).hexdigest()
+    scope, *lines = split_lines(data.decode("utf-8"))
     if scope != scope_line(kept):
         raise BuildError(f"{path.name} 是用別的收詞範圍算的，先用 calibrate_bopomola.py 重算")
     return parse_keys(lines, path.name)
@@ -331,9 +345,12 @@ def load(libchewing, removed=REMOVED):
     if fetcher.missing():
         raise BuildError("來源檔不齊或雜湊不符，先跑 fetch_sources.py")
     source = fetcher.root / fetcher.commit
-    tsi = parse_tsi(read_lines(libchewing / TSI_CSV))
-    rows_by_file = {name: parse_rows(read_lines(source / name), name) for name in ALLOWED_LABELS}
-    offensive = parse_offensive(read_lines(source / MEME_CLASSES))
+    tsi = parse_tsi(read_source(libchewing / TSI_CSV, TSI_SHA256))
+    rows_by_file = {
+        name: parse_rows(read_source(source / name, fetch_sources.SOURCES[name]), name)
+        for name in ALLOWED_LABELS}
+    offensive = parse_offensive(
+        read_source(source / MEME_CLASSES, fetch_sources.SOURCES[MEME_CLASSES]))
 
     kept, dropped = select(rows_by_file, offensive, tsi)
     if removed is not None:
@@ -400,7 +417,7 @@ def main(arguments=None):
     options = parser.parse_args(arguments)
     try:
         manifest, count = build(options.libchewing.resolve(), options.output)
-    except BuildError as error:
+    except (BuildError, EvaluationError) as error:
         print(f"停止：{error}", file=sys.stderr)
         return 1
     print(json.dumps({key: manifest[key] for key in ("dropped", "words", "calibration",
