@@ -16,3 +16,4 @@ gradle/wrapper/gradle-wrapper.jar  binary
 decoder-native/dict-src/bopomola/bopomola.csv  text eol=lf
 decoder-native/dict-src/bopomola/bopomola.dat  binary
 decoder-native/dict-src/bopomola/interfering.tsv  text eol=lf
+decoder-native/dict-src/bopomola/removed.tsv  text eol=lf
