@@ -121,6 +121,9 @@ class Engine:
     """跑 eval_engine；`directory` 裡放好要啟用的字典檔。"""
 
     def __init__(self, program, directory, dictionaries):
+        if ":" in str(directory):
+            # libchewing 會從冒號切開，找不到字典就默默改用內建的小字典，結束碼仍是 0。
+            raise EvaluationError(f"字典目錄不可以含冒號，請改設 TMPDIR：{directory}")
         self.program = program
         self.directory = directory
         self.dictionaries = dictionaries
