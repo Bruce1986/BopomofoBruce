@@ -102,15 +102,18 @@ class InputControllerTest {
 
     @Test
     fun `a zhuyin key pressed before the password keyboard shows up does nothing`() {
-        controller.start()
-        isPaused = true
-        val field = controller.start(text.copy(type = ImeInputType.PASSWORD, mayLearn = false))
-        controller.type("ㄇㄟˊ") // 畫面還沒換，手指按到的是舊的注音鍵
-        controller.press(KeyAction.Character('a'))
-        isPaused = false
-        queue.forEach { it.run() }
-        assertEquals(InputState.EMPTY, state.input)
-        assertEquals(listOf("a"), field.log)
+        for ((inputType, page) in
+            listOf(0x81 to KeyboardPage.PASSWORD, 0x12 to KeyboardPage.NUMBER)) {
+            controller.start()
+            isPaused = true
+            val field = controller.start(fieldInfo(inputType, 0, mayLearn = false, id = null))
+            controller.type("ㄇㄟˊ") // 畫面還沒換，手指按到的是舊的注音鍵
+            controller.press(KeyAction.Character('1'))
+            isPaused = false
+            while (queue.isNotEmpty()) queue.removeFirst().run()
+            assertEquals(ImeUiState(page, hasZhuyin = false), state)
+            assertEquals(listOf("1"), field.log)
+        }
     }
 
     @Test
@@ -298,6 +301,15 @@ class InputControllerTest {
         assertEquals(0, queue.size)
         controller.repeat(delete)
         assertEquals(listOf("key 67", "key 67"), field.log)
+    }
+
+    @Test
+    fun `only backspace is remembered as held, so what was typed does not stay in memory`() {
+        val field = controller.start()
+        val key = KeyData("4", KeyAction.Character('4'))
+        controller.press(key)
+        controller.repeat(key)
+        assertEquals(listOf("4"), field.log)
     }
 
     @Test
