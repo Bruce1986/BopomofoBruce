@@ -47,6 +47,22 @@ class FieldInfoTest {
     }
 
     @Test
+    fun `numeric passwords count as passwords too`() {
+        val expected =
+            mapOf(
+                0x81 to true,
+                0x91 to true,
+                0x12 to true, // PIN
+                0x3012 to true, // 帶旗標
+                0x2 to false,
+                0x1 to false,
+                0x11 to false, // 網址：variation 的數字和 PIN 一樣
+                0x14 to false, // 日期
+            )
+        assertEquals(expected, expected.mapValues { fieldInfo(it.key, 0, false, null).isPassword })
+    }
+
+    @Test
     fun `fields that cannot be the same`() {
         val field = fieldInfo(0x1, 0x3, mayLearn = true, id = "a")
         assertEquals(true, field.mayBeSameAs(fieldInfo(0x1, 0x6, mayLearn = true, id = "a")))
@@ -56,6 +72,7 @@ class FieldInfoTest {
                 fieldInfo(0x1, 0x3, mayLearn = true, id = "b"),
                 fieldInfo(0x80001, 0x3, mayLearn = true, id = "a"),
                 fieldInfo(0x1, 0x3 or Int.MIN_VALUE, mayLearn = true, id = "a"), // 只收英數
+                field.copy(isPin = true),
             )) {
             assertEquals(false, field.mayBeSameAs(other), "$other")
         }
