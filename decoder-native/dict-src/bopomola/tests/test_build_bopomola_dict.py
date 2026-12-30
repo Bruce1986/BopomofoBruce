@@ -1,6 +1,7 @@
 """轉檔規則的測試（假輸入），以及進版控的產物彼此相符。不連網、不建字典。"""
 
 import collections
+import hashlib
 import json
 import pathlib
 import re
@@ -14,6 +15,7 @@ DIRECTORY = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DIRECTORY))
 import build_bopomola_dict as build  # noqa: E402
 import fetch_sources  # noqa: E402
+from eval_bopomola import EvaluationError  # noqa: E402
 from build_bopomola_dict import NAMES, OVERLAY, BuildError, Row  # noqa: E402
 
 MEME = "data/packs/meme-add.tsv"
@@ -128,7 +130,7 @@ class SelectTest(unittest.TestCase):
             path = pathlib.Path(directory, "removed.tsv")
             path.write_text(f"{build.scope_line(kept)}\n甲\tㄐㄧㄚˇ\n", encoding="utf-8")
             with mock.patch.multiple(
-                    build, read_lines=lambda p: path.read_text().splitlines() if p == path else [],
+                    build, read_source=lambda *_: [],
                     parse_tsi=mock.DEFAULT, parse_rows=mock.DEFAULT, parse_offensive=mock.DEFAULT,
                     pack_scores=mock.DEFAULT, select=lambda *_: (kept, {"門檻 2 移出": 0})), \
                     mock.patch.object(fetch_sources.Fetcher, "missing", return_value=[]):
@@ -205,6 +207,9 @@ class FrequencyTest(unittest.TestCase):
             path = pathlib.Path(directory, "interfering.tsv")
             path.write_text(f"{build.scope_line(kept)}\n甲乙\tㄐㄧㄚˇ ㄧˇ\n", encoding="utf-8")
             self.assertEqual({first}, build.read_list(path, dict(reversed(kept.items()))))
+            hashes = {}
+            build.read_list(path, kept, hashes)
+            self.assertEqual({path: fetch_sources.sha256_of(path)}, hashes)
             # 多收、少收、換讀音都算變了，就算名單裡的詞還在。
             for changed in ({**kept, ("丁", ("ㄉㄧㄥ",)): []}, {first: []},
                             {first: [], ("丙", ("ㄅㄧㄥˋ",)): []}):
@@ -291,12 +296,19 @@ class LibchewingTest(unittest.TestCase):
         lines = [message("chewing", None), message("other", "/x/other"),
                  message("chewing-cli", "/x/triple/release/chewing-cli"),
                  '{"reason": "build-finished"}']
-        with mock.patch.object(build, "output_of", return_value="\n".join(lines)) as output_of:
+
+        def outputs(*cargo):
+            return mock.patch.object(build, "output_of", side_effect=lambda program, *_, **__: (
+                "rustc 1.0\nhost: a-b-c\nrelease: 1.0" if program == "rustc" else "\n".join(cargo)))
+        with outputs(*lines) as output_of:
             self.assertEqual(pathlib.Path("/x/triple/release/chewing-cli"),
                              build.build_tool(pathlib.Path("x")))
             # manifest 另外問 PATH 上的 rustc 版本，cargo 要用同一個。
             self.assertEqual("rustc", output_of.call_args.kwargs["env"]["RUSTC"])
-        with mock.patch.object(build, "output_of", return_value=lines[0]), \
+            # 使用者的預設 target 可能是 Android，建出來的工具在這台跑不動。
+            command = output_of.call_args.args
+            self.assertEqual("a-b-c", command[command.index("--target") + 1])
+        with outputs(lines[0]), \
                 self.assertRaisesRegex(build.BuildError, "chewing-cli"):
             build.build_tool(pathlib.Path("x"))
 
@@ -344,7 +356,7 @@ class BuildTest(unittest.TestCase):
         with mock.patch.object(fetch_sources, "Fetcher", lambda _: fetcher), \
                 mock.patch.multiple(
                     build, check_libchewing=lambda _: "commit", build_tool=lambda _: "tool",
-                    output_of=lambda *_, **__: "", read_lines=lambda _: [], parse_tsi=lambda _: TSI,
+                    output_of=lambda *_, **__: "", read_source=lambda *_: [], parse_tsi=lambda _: TSI,
                     parse_offensive=lambda _: set(), pack_scores=lambda _: {},
                     select=lambda *_: ({self.KEY: [row(self.KEY[0], "ㄐㄧㄚˇ ㄧˇ")]}, {}),
                     build_dat=lambda tool, csv, dat, **_: dat.write_bytes(next(remaining)),
@@ -366,6 +378,33 @@ class BuildTest(unittest.TestCase):
             with self.subTest(path.name), self.assertRaisesRegex(BuildError, f"{path.name} 被改過"):
                 self.build()
             self.assertFalse(self.output.exists())
+
+    def test_a_source_file_that_was_not_the_verified_one_is_refused(self):
+        # 核對之後、解析之前被換掉。
+        fetcher = mock.Mock(root=self.root, commit="source", missing=lambda: [])
+        files = {name: b"" for name in (*build.ALLOWED_LABELS, build.MEME_CLASSES)}
+        hashes = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+        tsi = "甲,1,ㄐㄧㄚˇ\n".encode()
+        for name, data in files.items():
+            path = self.root / "source" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        (self.root / build.TSI_CSV).parent.mkdir(parents=True)
+        (self.root / build.TSI_CSV).write_bytes(tsi)
+        with mock.patch.object(fetch_sources, "Fetcher", lambda _: fetcher), \
+                mock.patch.dict(fetch_sources.SOURCES, hashes), \
+                mock.patch.multiple(build, TSI_SHA256=hashlib.sha256(tsi).hexdigest(),
+                                    check_libchewing=lambda _: "commit",
+                                    parse_rows=lambda *_: [], parse_offensive=lambda _: set(),
+                                    select=mock.Mock(side_effect=BuildError("讀完了"))):
+            with self.assertRaisesRegex(BuildError, "讀完了"):
+                build.build(self.root, self.output)
+            for path in (self.root / build.TSI_CSV, *(self.root / "source" / name for name in files)):
+                original = path.read_bytes()
+                path.write_bytes("乙,1,ㄧˇ\n".encode())
+                with self.subTest(path.name), self.assertRaisesRegex(EvaluationError, "SHA-256"):
+                    build.build(self.root, self.output)
+                path.write_bytes(original)
 
     def test_nothing_is_written_when_a_check_fails(self):
         for expected, missing, contents in (("來源檔", ["names"], [b"a", b"a"]),
@@ -423,14 +462,14 @@ class CommittedFilesTest(unittest.TestCase):
 
     def test_removed_words_are_not_in_the_dictionary(self):
         self.assertEqual(self.manifest["removed_sha256"], fetch_sources.sha256_of(build.REMOVED))
-        removed = build.parse_keys(build.read_lines(build.REMOVED)[1:], "removed.tsv")
+        removed = build.parse_keys(build.split_lines(build.REMOVED.read_text(encoding="utf-8"))[1:], "removed.tsv")
         self.assertEqual(self.manifest["dropped"]["門檻 2 移出"], len(removed))
         entries = {(word, tuple(reading.split()))
                    for word, reading, *_ in self.manifest["entries"]}
         self.assertEqual(set(), removed & entries)
         # 兩者合起來就是移出前的範圍；檔頭對得上，代表名單沒有過期。
         scope = build.scope_line(dict.fromkeys(removed | entries))
-        self.assertEqual(scope, build.read_lines(build.REMOVED)[0])
+        self.assertEqual(scope, build.split_lines(build.REMOVED.read_text(encoding="utf-8"))[0])
         self.assertIn(("臺中車站", ("ㄊㄞˊ", "ㄓㄨㄥ", "ㄔㄜ", "ㄓㄢˋ")), removed)
 
     def test_offensive_words_were_dropped(self):

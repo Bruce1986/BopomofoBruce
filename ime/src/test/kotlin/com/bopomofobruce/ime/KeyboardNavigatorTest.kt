@@ -103,6 +103,11 @@ class KeyboardNavigatorTest {
         for (type in ImeInputType.entries) {
             assertEquals(type != ImeInputType.PASSWORD, KeyboardNavigator(type).hasZhuyin, "$type")
         }
+        val pin = KeyboardNavigator(ImeInputType.NUMBER, isPassword = true)
+        for (action in listOf(LanguageToggle, LanguageToggle, SymbolToggle, toZhuyin)) {
+            pin.handle(action)
+            assertFalse(pin.current == ZHUYIN, "$action")
+        }
     }
 
     @Test
