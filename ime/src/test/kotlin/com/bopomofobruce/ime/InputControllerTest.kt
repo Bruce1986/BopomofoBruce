@@ -101,6 +101,22 @@ class InputControllerTest {
     }
 
     @Test
+    fun `a zhuyin key pressed before the password keyboard shows up does nothing`() {
+        for ((inputType, page) in
+            listOf(0x81 to KeyboardPage.PASSWORD, 0x12 to KeyboardPage.NUMBER)) {
+            controller.start()
+            isPaused = true
+            val field = controller.start(fieldInfo(inputType, 0, mayLearn = false, id = null))
+            controller.type("ㄇㄟˊ") // 畫面還沒換，手指按到的是舊的注音鍵
+            controller.press(KeyAction.Character('1'))
+            isPaused = false
+            while (queue.isNotEmpty()) queue.removeFirst().run()
+            assertEquals(ImeUiState(page, hasZhuyin = false), state)
+            assertEquals(listOf("1"), field.log)
+        }
+    }
+
+    @Test
     fun `a new field starts clean`() {
         val old = controller.start()
         controller.type("ㄇㄟˊ")
@@ -231,20 +247,21 @@ class InputControllerTest {
             controller.press(KeyAction.Character('a'), KeyAction.SymbolToggle)
             controller.type("ㄇㄟˊ")
             controller.start(other, isRestart = true)
-            assertEquals(ImeUiState(KeyboardNavigator(other.type).current), state)
+            val fresh = KeyboardNavigator(other.type)
+            assertEquals(ImeUiState(fresh.current, hasZhuyin = fresh.hasZhuyin), state)
         }
     }
 
     @Test
     fun `the right keyboard is shown before the dictionary is loaded`() {
-        val seen = mutableListOf<KeyboardPage>()
+        val seen = mutableListOf<ImeUiState>()
         lateinit var slow: InputController
         slow = controllerWith {
-            seen += slow.state.value.page
+            seen += slow.state.value
             decoder
         }
         slow.start(text.copy(type = ImeInputType.PASSWORD))
-        assertEquals(listOf(KeyboardPage.PASSWORD), seen)
+        assertEquals(listOf(ImeUiState(KeyboardPage.PASSWORD, hasZhuyin = false)), seen)
     }
 
     @Test
@@ -257,6 +274,8 @@ class InputControllerTest {
     fun `held keys do not pile up`() {
         val field = controller.start()
         val delete = KeyData("⌫", KeyAction.Backspace)
+        controller.press(delete)
+        field.log.clear()
         isPaused = true
         repeat(5) { controller.repeat(delete) }
         isPaused = false
@@ -270,6 +289,8 @@ class InputControllerTest {
     fun `a held key is not queued again while the previous one is still being handled`() {
         val field = controller.start()
         val delete = KeyData("⌫", KeyAction.Backspace)
+        controller.press(delete)
+        field.log.clear()
         field.onSendKey = {
             field.onSendKey = null
             isPaused = true
@@ -280,6 +301,45 @@ class InputControllerTest {
         assertEquals(0, queue.size)
         controller.repeat(delete)
         assertEquals(listOf("key 67", "key 67"), field.log)
+    }
+
+    @Test
+    fun `only backspace is remembered as held, so what was typed does not stay in memory`() {
+        val field = controller.start()
+        val key = KeyData("4", KeyAction.Character('4'))
+        controller.press(key)
+        controller.repeat(key)
+        assertEquals(listOf("4"), field.log)
+    }
+
+    @Test
+    fun `a key held while the field changes does not go on in the new field`() {
+        val delete = KeyData("⌫", KeyAction.Backspace)
+        for ((next, isRestart) in listOf(text to false, text.copy(id = "next") to true)) {
+            val old = controller.start()
+            controller.press(delete)
+            val new = controller.start(next, isRestart)
+            controller.repeat(delete)
+            controller.press(KeyData("a", KeyAction.Character('a'))) // 別的手指按別的鍵也不算
+            controller.repeat(delete)
+            assertEquals(listOf("key 67"), old.log)
+            assertEquals(listOf("a"), new.log)
+            controller.press(delete)
+            controller.repeat(delete)
+            assertEquals(listOf("a", "key 67", "key 67"), new.log)
+        }
+    }
+
+    @Test
+    fun `a held key goes on when the app reconnects the same field after every deletion`() {
+        val delete = KeyData("⌫", KeyAction.Backspace)
+        controller.start()
+        controller.press(delete)
+        repeat(2) {
+            val again = controller.start(isRestart = true)
+            controller.repeat(delete)
+            assertEquals(listOf("key 67"), again.log)
+        }
     }
 
     @Test
