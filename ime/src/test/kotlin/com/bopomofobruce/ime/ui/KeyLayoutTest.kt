@@ -52,6 +52,9 @@ class KeyLayoutTest {
             }
         }
         assertEquals(0f, keyHeightDp(dimens, rowCount = 6, screenHeightDp = 50, 0f)) // 不可以是負的
+        // 沒有任何一排、又剛好沒有剩餘高度時，0 / 0 會是 NaN。
+        val empty = KeyboardDimens(48f, rowGapDp = 0f, keyGapDp = 0f, candidateRowHeightDp = 0f)
+        assertEquals(0f, keyHeightDp(empty, rowCount = 0, screenHeightDp = 0, 0f))
     }
 
     @Test
