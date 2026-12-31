@@ -90,6 +90,7 @@ internal fun keyHeightDp(
     screenHeightDp: Int,
     navigationBarDp: Float,
 ): Float {
+    if (rowCount <= 0) return 0f
     // SoftKeyboard 上下各留一個 keyGap，列與列之間是 rowGap。
     val gaps = dimens.rowGapDp * (rowCount - 1) + dimens.keyGapDp * 2
     val available =
