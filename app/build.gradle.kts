@@ -26,7 +26,10 @@ android {
     }
 
     buildTypes {
+        // 附近鍵預測：owner 2026-12-28 裁決先只放測試版。
+        debug { buildConfigField("boolean", "TYPO_TOLERANCE", "true") }
         release {
+            buildConfigField("boolean", "TYPO_TOLERANCE", "false")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -37,6 +40,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {

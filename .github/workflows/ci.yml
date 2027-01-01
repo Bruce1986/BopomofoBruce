@@ -96,7 +96,9 @@ jobs:
       - name: Verify packaged libbpmf.so ABIs
         run: |
           python3 - <<'EOF'
-          import glob, hashlib, json, re, struct, sys, zipfile
+          import glob, hashlib, json, os, re, struct, subprocess, sys, tempfile, zipfile
+
+          READELF = os.environ.get("READELF", "readelf")
 
           # ELF e_machine values (ELF spec): 0x28 = ARM (32-bit), 0xB7 = AArch64.
           MACHINES = {0x28: "ARM", 0xB7: "AArch64"}
@@ -110,6 +112,11 @@ jobs:
 
           with open("decoder-native/scripts/fetch_chewing_data.sh", encoding="utf-8") as f:
               script = f.read()
+
+          with open("decoder/cmake/src/bpmf_jni.c", encoding="utf-8") as f:
+              wanted_symbols = re.findall(r'dlsym\(lib, "(\w+)"\)', f.read())
+          if len(wanted_symbols) < 7:
+              sys.exit(f"::error::only found {wanted_symbols} in bpmf_jni.c")
 
           failed = False
           with zipfile.ZipFile(apk) as z:
@@ -127,6 +134,18 @@ jobs:
                   if got != want:
                       print(f"::error::{entry} has Machine {got}, expected {want}")
                       failed = True
+                  # bpmf_jni.c 用 dlsym 找的函式，少一個注音就整個載入失敗，而編譯與單元測試都看不出來。
+                  with tempfile.TemporaryDirectory() as directory:
+                      table = subprocess.run(
+                          [READELF, "--dyn-syms", "-W", z.extract(entry, directory)],
+                          capture_output=True, text=True, check=True).stdout
+                  # 欄位：編號 位址 大小 型別 綁定 可見性 所在區段 名稱[@@版本]
+                  rows = [line.split() for line in table.splitlines()]
+                  exported = {r[7].split("@")[0] for r in rows if len(r) == 8 and r[6] != "UND"}
+                  for symbol in wanted_symbols:
+                      if symbol not in exported:
+                          print(f"::error::{entry} does not export {symbol}")
+                          failed = True
                   # 16 KB page 支援只適用 64 位元 ABI：每個 PT_LOAD 的 p_align 都要 >= 0x4000。
                   # ELF64 header：e_phoff @32（u64）、e_phentsize @54、e_phnum @56（u16）；
                   # program header：p_type @0（u32，PT_LOAD = 1）、p_align @48（u64）。
@@ -219,6 +238,7 @@ jobs:
           EVAL_ENGINE="$(./decoder-native/scripts/build_eval_engine.sh)"
           export EVAL_ENGINE DATA_DIR="${PWD}/decoder-native/src/main/assets/chewing"
           python3 -m unittest discover -v -s decoder-native/dict-src/bopomola/tests
+          python3 -m unittest discover -v -s decoder-native/dict-src/typo/tests
 
       - name: Ktfmt check
         run: ./gradlew --no-daemon ktfmtCheck

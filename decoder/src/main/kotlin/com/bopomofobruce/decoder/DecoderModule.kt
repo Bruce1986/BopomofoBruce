@@ -3,6 +3,8 @@ package com.bopomofobruce.decoder
 import android.content.Context
 import com.bopomofobruce.decoder.nativ.CHEWING_DICTIONARIES
 import com.bopomofobruce.decoder.nativ.getDataPath
+import com.bopomofobruce.decoder.typo.JniTypoNative
+import com.bopomofobruce.decoder.typo.NativeTypoGuesser
 
 /**
  * :decoder 的手動 DI 入口（ADR-0004：不用 Hilt）。:app 的 `BpmfApplication` 呼叫 [create] 並持有結果（ADR-0004 的
@@ -24,6 +26,14 @@ object DecoderModule {
     fun create(context: Context): ChewingZhuyinDecoder =
         ChewingZhuyinDecoder(
             JniBpmfNative,
+            getDataPath(context.applicationContext),
+            CHEWING_DICTIONARIES,
+        )
+
+    /** 附近鍵預測。磁碟 I/O 與例外同 [create]；由呼叫者負責 `close`。 */
+    fun createTypoGuesser(context: Context): NativeTypoGuesser =
+        NativeTypoGuesser(
+            JniTypoNative,
             getDataPath(context.applicationContext),
             CHEWING_DICTIONARIES,
         )

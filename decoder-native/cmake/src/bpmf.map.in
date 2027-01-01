@@ -23,6 +23,9 @@ BPMF_LOCAL {
     bpmf_input;
     bpmf_commit;
     bpmf_free;
+    bpmf_typo_init;
+    bpmf_typo_guess;
+    bpmf_typo_free;
 @BPMF_TESTBRIDGE_SYMBOLS_BLOCK@
   local:
     *;

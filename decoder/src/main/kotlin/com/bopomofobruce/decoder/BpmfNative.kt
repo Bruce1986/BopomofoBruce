@@ -1,7 +1,7 @@
 package com.bopomofobruce.decoder
 
 /**
- * `libbpmf.so` 四個 C 函式（`decoder-native/cmake/include/bpmf.h`）的 Kotlin 端 seam。
+ * `bpmf.h`（`decoder-native/cmake/include/`）四個 C 函式的 Kotlin 端 seam。
  *
  * 正式實作是 [JniBpmfNative]；JVM 單元測試注入 fake，讓 [ChewingZhuyinDecoder] 的候選轉換、handle 生命週期與錯誤處理不必載入 native
  * library 就能測。語意照 `bpmf.h`：

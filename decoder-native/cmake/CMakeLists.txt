@@ -37,12 +37,13 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(Corrosion)
 
-# chewing_capi's [lib] crate-type is ["rlib", "staticlib"] (no "cdylib") —
-# see cmake/libchewing/capi/Cargo.toml. We only need the staticlib to link
-# into our own libbpmf.so.
+# bpmf-native 是我們自己的 crate：把 chewing_capi 整個帶進來，再加上附近鍵預測（要用 C API 沒有的詞頻）。
+# 不能另外多連一個 Rust staticlib，兩份 std 會撞符號。
 corrosion_import_crate(
-    MANIFEST_PATH "${LIBCHEWING_DIR}/Cargo.toml"
-    CRATES chewing_capi
+    MANIFEST_PATH "${CMAKE_CURRENT_SOURCE_DIR}/bpmf-native/Cargo.toml"
+    CRATES bpmf_native
+    # 測試版也用最佳化的編譯：不指定的話，debug 版的 libchewing 在 Flip 4 上打長句時一鍵要 250 ms。
+    PROFILE release
     NO_DEFAULT_FEATURES
 )
 
@@ -70,7 +71,7 @@ corrosion_import_crate(
 #
 # Verify with `nm -D libbpmf.so | grep nativeTest` on the release output
 # whenever this gate changes (see devlog A5/A10).
-set(BPMF_SOURCES src/bpmf_wrapper.c)
+set(BPMF_SOURCES src/bpmf_wrapper.c src/bpmf_typo.c)
 if(BPMF_BUILD_TEST_BRIDGE)
     list(APPEND BPMF_SOURCES src/bpmf_test_jni.c)
 endif()
@@ -80,7 +81,7 @@ target_include_directories(bpmf
         include
         "${LIBCHEWING_DIR}/capi/include"
 )
-target_link_libraries(bpmf PRIVATE chewing_capi)
+target_link_libraries(bpmf PRIVATE bpmf_native)
 
 if(ANDROID)
     # env_logger (a chewing_capi dependency) and Rust's panic machinery
@@ -88,7 +89,7 @@ if(ANDROID)
     target_link_libraries(bpmf PRIVATE log)
 endif()
 
-# --- Symbol visibility: only export bpmf.h's own 4 functions -------------
+# --- Symbol visibility: only export bpmf.h and bpmf_typo.h ---------------
 # corrosion_import_crate() links chewing_capi's staticlib (and, transitively,
 # its entire Rust dependency tree — regex, aho-corasick, gimli, jiff, std,
 # …) into libbpmf.so with no visibility control of its own: every

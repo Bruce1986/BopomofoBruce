@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-28 — 附近鍵預測接進測試版（Claude Code）
+
+- 做法、數字與限制在 [docs/IMPROVEMENT_PLAN-20261228-0330-zhuyin-typo.md](docs/IMPROVEMENT_PLAN-20261228-0330-zhuyin-typo.md)。
+- **第一次裝上手機時注音整個載入失敗**：`libbpmf.so` 沒有匯出新函式，而建置與全部單元測試都是綠的。原因有兩層：
+  C 端沒人呼叫就不會從 staticlib 取出來；取出來之後，`--exclude-libs,ALL` 又會把它藏起來。改成由
+  `bpmf_typo.c` 轉出去。CI 現在核對 `bpmf_jni.c` 要找的每個符號都在動態符號表裡（用壞掉的那個 APK 試過會紅）。
+- 測試版的 Rust 一直是沒最佳化的編譯，Flip 4 上打 20 個音節的句子，一鍵最長 511 ms；改用最佳化後 27 ms。
+
 ## 2026-12-07 — W1-A #8 收尾：四條未回覆的 Gemini 意見（Claude Code）
 
 - **T11 已修**（`bpmf_wrapper.c`）：候選串接改用 `joined_len` 累計，不再每圈 `strlen(joined)`。

@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * |插字的 `Custom`（`.com`、`AM`、`PM`）              |上屏那段文字                       |上屏「composing 原文 + 那段文字」             |
  * |`SymbolToggle`／`LanguageToggle`／切頁的 `Custom`|`Unhandled`，交給上層             |同左，composing 保留                     |
  *
- * **空白鍵**（組字中）：最後一個音節還沒標聲調時當一聲，結束那個音節、不上屏；已經有聲調時才上屏 highlight 候選。沒有候選時什麼都不做：
+ * **空白鍵**（組字中）：最後一個音節還沒標聲調時當一聲，結束那個音節、不上屏；已經有聲調時才上屏 highlight 候選。結束音節之後還是沒有候選時什麼都不做：
  * 一個打錯的音節就會讓整串沒有候選，這時上屏原文等於把整串注音倒進輸入欄。要送原文用 Enter。
  *
  * **只選一部分**：候選的 `syllableCount` 比 composing 的音節少時，只上屏那一段，剩下的音節留在 composing 重新查候選。`Character`
@@ -157,15 +157,20 @@ internal class CandidateSelectionProcessor(private val decoder: ZhuyinDecoder) :
         if (event.keyAction() != KeyAction.Space || state.composing.isEmpty()) {
             return ProcessResult.Unhandled
         }
-        val highlighted =
-            state.candidates.getOrNull(state.cursorIndex)
-                ?: return ProcessResult.StateChanged(state)
+        val highlighted = state.candidates.getOrNull(state.cursorIndex)
         if (!endsWithOpenSyllable(state.composing)) {
-            return select(highlighted, state.composing, decoder)
+            return highlighted?.let { select(it, state.composing, decoder) }
+                ?: ProcessResult.StateChanged(state)
         }
+        // 沒有候選也要問：decoder 可能要等音節結束，才猜得出哪一鍵按錯。
         val closed = composingState(state.composing + " ", decoder)
-        // 補上一聲不改變讀音，使用者 highlight 的候選通常還在，不要跳回第一個。
-        val cursor = closed.candidates.indexOfFirst { it.text == highlighted.text }
+        if (highlighted == null && closed.candidates.isEmpty()) {
+            return ProcessResult.StateChanged(state)
+        }
+        // 使用者移到別的候選時留在那個字上；沒有移過就是要第一個，而第一個可能在這時換成 decoder 的猜測。
+        val cursor =
+            if (state.cursorIndex == 0) 0
+            else closed.candidates.indexOfFirst { it.text == highlighted?.text }
         return ProcessResult.StateChanged(closed.copy(cursorIndex = cursor.coerceAtLeast(0)))
     }
 }

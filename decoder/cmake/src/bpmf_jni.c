@@ -1,10 +1,12 @@
 /*
  * :decoder 的 JNI glue（Kotlin 端 JniBpmfNative）。不連結 libbpmf.so，JNI_OnLoad 以 dlopen/dlsym 取 bpmf.h
- * 的四個函式（指標型別取自 bpmf.h），缺符號就回 JNI_ERR，System.loadLibrary 當場丟 UnsatisfiedLinkError。
+ * 與 bpmf_typo.h 的函式（指標型別取自標頭）。bpmf.h 的缺任何一個就回 JNI_ERR，System.loadLibrary 當場丟
+ * UnsatisfiedLinkError；bpmf_typo.h 的缺了只是沒有附近鍵預測。
  * 為何這樣放：docs/devlog/W2-A1-decoder-jni-20261120.md。
  */
 
 #include "bpmf.h"
+#include "bpmf_typo.h"
 
 #include <dlfcn.h>
 #include <jni.h>
@@ -15,6 +17,9 @@ static __typeof__(bpmf_init)* p_init;
 static __typeof__(bpmf_input)* p_input;
 static __typeof__(bpmf_commit)* p_commit;
 static __typeof__(bpmf_free)* p_free;
+static __typeof__(bpmf_typo_init)* p_typo_init;
+static __typeof__(bpmf_typo_guess)* p_typo_guess;
+static __typeof__(bpmf_typo_free)* p_typo_free;
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     (void)vm;
@@ -27,16 +32,18 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     p_input = (__typeof__(p_input))dlsym(lib, "bpmf_input");
     p_commit = (__typeof__(p_commit))dlsym(lib, "bpmf_commit");
     p_free = (__typeof__(p_free))dlsym(lib, "bpmf_free");
+    p_typo_init = (__typeof__(p_typo_init))dlsym(lib, "bpmf_typo_init");
+    p_typo_guess = (__typeof__(p_typo_guess))dlsym(lib, "bpmf_typo_guess");
+    p_typo_free = (__typeof__(p_typo_free))dlsym(lib, "bpmf_typo_free");
     if (p_init == NULL || p_input == NULL || p_commit == NULL || p_free == NULL) {
         return JNI_ERR;
     }
     return JNI_VERSION_1_6;
 }
 
-JNIEXPORT jlong JNICALL
-Java_com_bopomofobruce_decoder_JniBpmfNative_init(
-    JNIEnv* env, jobject thiz, jstring data_path, jstring dictionaries) {
-    (void)thiz;
+/* bpmf_init() 與 bpmf_typo_init() 的參數相同。 */
+static jlong open_handle(
+    JNIEnv* env, void* (*init)(const char*, const char*), jstring data_path, jstring dictionaries) {
     if (data_path == NULL || dictionaries == NULL) {
         return 0;
     }
@@ -45,12 +52,58 @@ Java_com_bopomofobruce_decoder_JniBpmfNative_init(
         return 0; /* OutOfMemoryError pending：不再呼叫其他 JNI 函式。 */
     }
     const char* names = (*env)->GetStringUTFChars(env, dictionaries, NULL);
-    void* handle = names != NULL ? p_init(path, names) : NULL;
+    void* handle = names != NULL ? init(path, names) : NULL;
     if (names != NULL) {
         (*env)->ReleaseStringUTFChars(env, dictionaries, names);
     }
     (*env)->ReleaseStringUTFChars(env, data_path, path);
     return (jlong)(intptr_t)handle;
+}
+
+JNIEXPORT jlong JNICALL Java_com_bopomofobruce_decoder_JniBpmfNative_init(
+    JNIEnv* env, jobject thiz, jstring data_path, jstring dictionaries) {
+    (void)thiz;
+    return open_handle(env, p_init, data_path, dictionaries);
+}
+
+JNIEXPORT jlong JNICALL Java_com_bopomofobruce_decoder_typo_JniTypoNative_init(
+    JNIEnv* env, jobject thiz, jstring data_path, jstring dictionaries) {
+    (void)thiz;
+    /* 猜測只是附加功能：缺符號時只有它不能用，不要讓整個注音載入失敗。handle 是 0，下面兩個就不會被呼叫。 */
+    if (p_typo_init == NULL || p_typo_guess == NULL || p_typo_free == NULL) {
+        return 0;
+    }
+    return open_handle(env, p_typo_init, data_path, dictionaries);
+}
+
+/* 第一個 byte 是 bpmf_typo_guess() 的回傳值，後面是讀音（標準 UTF-8）；沒有猜測時是空陣列。 */
+JNIEXPORT jbyteArray JNICALL Java_com_bopomofobruce_decoder_typo_JniTypoNative_guess(
+    JNIEnv* env, jobject thiz, jlong handle, jstring keys) {
+    (void)thiz;
+    char result[1024]; /* 39 個音節，每個最多 4 個符號、3 bytes，加空白：不到 512。 */
+    int rank = 0;
+    if (keys != NULL) {
+        const char* utf = (*env)->GetStringUTFChars(env, keys, NULL);
+        if (utf == NULL) {
+            return NULL; /* OutOfMemoryError pending */
+        }
+        rank = p_typo_guess((void*)(intptr_t)handle, utf, result + 1, sizeof(result) - 1);
+        (*env)->ReleaseStringUTFChars(env, keys, utf);
+    }
+    result[0] = (char)rank;
+    jsize len = rank > 0 ? (jsize)(1 + strlen(result + 1)) : 0;
+    jbyteArray out = (*env)->NewByteArray(env, len);
+    if (out != NULL && len > 0) {
+        (*env)->SetByteArrayRegion(env, out, 0, len, (const jbyte*)result);
+    }
+    return out; /* NULL 時 OutOfMemoryError 已 pending */
+}
+
+JNIEXPORT void JNICALL Java_com_bopomofobruce_decoder_typo_JniTypoNative_free(
+    JNIEnv* env, jobject thiz, jlong handle) {
+    (void)env;
+    (void)thiz;
+    p_typo_free((void*)(intptr_t)handle);
 }
 
 /*
