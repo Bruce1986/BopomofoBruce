@@ -11,7 +11,7 @@
 import argparse
 import datetime
 import email.utils
-import fcntl
+import fcntl  # 只支援 macOS／Linux；沒有 flock 就不該執行，見 run() 的說明。
 import hashlib
 import http.client
 import json
@@ -71,6 +71,8 @@ def cache_root():
     root = pathlib.Path(base) / "bopomofobruce" / "bopomola"
     # 原檔不進版控，冷卻檔要由所有 worktree 共用，所以不可以落在任何 checkout 裡。
     # worktree 的 .git 是檔案，所以只看存不存在。
+    # 不可以只比對這支腳本所在的 repo：放進另一個 worktree 或主 checkout 就漏掉了。家目錄本身是
+    # repo（例如管理 dotfiles）時也照擋，免得原檔被加進那個 repo；把 XDG_CACHE_HOME 設到它外面即可。
     if any((parent / ".git").exists() for parent in root.resolve().parents):
         raise OSError(f"快取目錄在 repo 裡面，請改設 XDG_CACHE_HOME：{root}")
     return root
@@ -112,6 +114,8 @@ class Fetcher:
             return 0
         self.root.mkdir(parents=True, exist_ok=True)
         with open(self.root / "lock", "a") as lock:
+            # 沒有這把鎖，兩個程序會同時送請求，冷卻期滿後也不只一個試探。所以不提供
+            # 「平台沒有 fcntl 就略過」的寫法：在 Windows 上 import 就失敗，一個請求都不會送。
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
