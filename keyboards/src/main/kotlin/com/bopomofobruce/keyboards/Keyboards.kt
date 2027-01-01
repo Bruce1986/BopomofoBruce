@@ -119,12 +119,7 @@ object Keyboards {
     /**
      * 注音 4×10，直向。大千式配列，見 [KeyboardLoader] 所讀 JSON 內的來源附註。
      *
-     * **已知落差（W2-B 之前）：直向時打不出任何數字，而且完全沒有替代路徑。**本配列沒有 數字鍵（40 格塞不下），唯一走得到的逃生口 [symbolStandard] 的 30
-     * 個字元裡也**沒有** 數字（全形或半形都沒有），所以「我今年30歲」這種句子在直向下打不完；[LanguageToggle] 的目的地（通用英數鍵盤）要等 W2-B。橫向
-     * [zhuyin4x10Landscape] 因為多一列數字快捷鍵 反而打得出來——**轉個方向就多一個功能**，而使用者沒有理由想到要轉方向。
-     *
-     * 這個缺口跨兩個檔案（本配列缺、符號頁也缺），單看任何一份 JSON 都不會發現，所以寫在 這裡。若 W2-B 有延誤，最小的止血是在 [symbolStandard] 補上全形
-     * `０`–`９`——它已經是 直向唯一到得了的地方。
+     * 本配列沒有數字鍵（40 格塞不下）。直向要打數字，按「英數」到 [qwertyStandardPortrait] 長按字母第一列。
      */
     val zhuyin4x10Portrait: KeyboardDef by lazy {
         KeyboardLoader.loadFromResource("keyboards/zhuyin_4x10_portrait.json")
@@ -139,8 +134,9 @@ object Keyboards {
      * 標準符號鍵盤（含全形標點 ，。、；：「」『』）。目前僅一頁；多頁／半形切換留待後續。
      *
      * **控制列三顆切換鍵**：
-     * - 「ABC」掛 [com.bopomofobruce.common.KeyAction.LanguageToggle]——字面語意「切換到英文/數字鍵盤」，
-     *   跟標籤一致。**落差**：`Keyboards.all` 目前沒有通用英文鍵盤可當它的目的地（不在 W1-C 交付範圍）， 已登記為 W2-B follow-up，不在本輪新增。
+     * - 「ABC」掛 [com.bopomofobruce.common.KeyAction.LanguageToggle]——字面語意「切換到英文/數字鍵盤」， 跟標籤一致；目的地是
+     *   [qwertyStandardPortrait] / [qwertyStandardLandscape]，依當時 orientation 擇一；密碼與網址欄位由 `:ime` 帶回
+     *   [passwordQwerty] / [urlQwerty]。
      * - 「注音」掛 [com.bopomofobruce.common.KeyAction.Custom]（id `"switch_to_zhuyin"`）——`KeyAction`
      *   sealed 型別裡沒有任何內建變體字面上代表「切回注音鍵盤」（`symbol_toggle`/`language_toggle` 只覆蓋 「去符號」「去英數」兩個方向），改用
      *   `Custom` 這個 escape hatch（見 [com.bopomofobruce.common.KeyAction] KDoc：「不需要為每個新功能擴 sealed
@@ -150,10 +146,10 @@ object Keyboards {
      *   審查新增）——**通用**的「回到剛剛送我來這裡的那份鍵盤」，不綁定特定目的地。
      *
      * **為什麼「注音」不夠、需要另外一顆「返回」（M1 落地說明）**： [com.bopomofobruce.common.KeyAction.SymbolToggle]
-     * 唯一的目的地就是這頁，但**來源**有四份鍵盤——
+     * 唯一的目的地就是這頁，但**來源**當時有四份鍵盤（之後又多了通用英文鍵盤兩份）——
      * [zhuyin4x10Portrait]、[zhuyin4x10Landscape]、[passwordQwerty]、[urlQwerty]——而「注音」這顆鍵的目的地
      * 寫死是注音鍵盤，只服務前兩個來源。從 [passwordQwerty] / [urlQwerty] 按「全形」進來的使用者，原本兩個
-     * 出口（「注音」把注音鍵盤丟進密碼欄位、「ABC」目的地不存在）都到不了自己原本在打的密碼/URL 鍵盤——
+     * 出口（「注音」把注音鍵盤丟進密碼欄位、「ABC」目的地當時不存在）都到不了自己原本在打的密碼/URL 鍵盤——
      * 資料層完全沒有「回到來源」的表達方式，這是死路，不是「半形符號頁還沒做」（那是另一條已登記的落差， 見下方 F1 段落）。「返回」補上這個通用逃生口：`:ime` 必須維護「使用者按下
      * `symbol_toggle` 之前正在哪份 鍵盤」這個來源狀態（至少一層，不需要完整堆疊——本模組沒有巢狀切頁），按下「返回」時切回那份鍵盤。
      * [ReturnPathCoverageTest] 釘住「[Keyboards.all] 裡每一顆切頁鍵的目的地都有路可回」這個性質，涵蓋這個 案例。
@@ -165,6 +161,7 @@ object Keyboards {
      *   擇一）——切頁鍵，固定目的地。
      * - `"switch_back"`（本鍵盤，M1 新增）——切頁鍵，目的地是 `:ime` 記住的來源鍵盤，不是固定值。
      * - `"insert_am"` / `"insert_pm"`（見 [datetimeStandard]）——不是切頁鍵，各插入 `AM` / `PM` 兩個字元。
+     * - emoji／顏文字頁的 id 帶內容，不在這份清單：見 [com.bopomofobruce.keyboards.emoji.EmojiActions]。
      */
     val symbolStandard: KeyboardDef by lazy {
         KeyboardLoader.loadFromResource("keyboards/symbol_standard.json")
@@ -207,7 +204,7 @@ object Keyboards {
      *
      * **M1 已修（round-13 tracer 審查，回程）**：F1 只講了「全形」按下去之後的內容不對，沒講「按下去之後回不回得去」—— 而 round-11（J1）把
      * [symbolStandard] 的「注音」鍵改成固定切回注音鍵盤之後，[symbolStandard] 的控制列已經沒有 任何一顆鍵能帶使用者「回到密碼/URL
-     * 鍵盤」：「注音」把注音鍵盤丟進密碼欄位（錯誤目的地），「ABC」的目的地 （通用英文鍵盤）根本不存在——**兩個出口都到不了使用者原本在打的這份鍵盤**，是死路，不是內容不對。
+     * 鍵盤」：「注音」把注音鍵盤丟進密碼欄位（錯誤目的地），「ABC」的目的地 （通用英文鍵盤）當時根本不存在——**兩個出口都到不了使用者原本在打的這份鍵盤**，是死路，不是內容不對。
      * [symbolStandard] 現已新增通用的「返回」鍵（`Custom("switch_back")`）解掉這條死路，細節見 [symbolStandard]
      * KDoc；[ReturnPathCoverageTest] 釘住「[Keyboards.all] 裡每一顆切頁鍵的目的地都有路可回」，防止未來的切頁鍵 改動再次靜默斷開回程。
      *
@@ -253,6 +250,21 @@ object Keyboards {
         KeyboardLoader.loadFromResource("keyboards/datetime_standard.json")
     }
 
+    /**
+     * 通用英文，直向；[com.bopomofobruce.common.KeyAction.LanguageToggle] 的目的地（owner 2026-12-25 裁決）。
+     *
+     * 字母與長按的數字、符號大致同 [passwordQwerty]，另加 `,`、`'`、`"`、`/`、`;`，換掉較少用的 `~`、`^`。控制列的「符號」去
+     * [symbolStandard]，「注音」回注音鍵盤。
+     */
+    val qwertyStandardPortrait: KeyboardDef by lazy {
+        KeyboardLoader.loadFromResource("keyboards/qwerty_standard_portrait.json")
+    }
+
+    /** 通用英文，橫向。多一列數字，所以字母第一列的長按改放直向沒有的符號（`~`、`^`、`+`、括號…）；其餘同 [qwertyStandardPortrait]。 */
+    val qwertyStandardLandscape: KeyboardDef by lazy {
+        KeyboardLoader.loadFromResource("keyboards/qwerty_standard_landscape.json")
+    }
+
     /** 所有內建鍵盤，供批次驗證（round-trip / schema test）與 `:ime` 端列舉使用。 */
     val all: List<KeyboardDef> by lazy {
         listOf(
@@ -264,6 +276,8 @@ object Keyboards {
             phoneDialpad,
             urlQwerty,
             datetimeStandard,
+            qwertyStandardPortrait,
+            qwertyStandardLandscape,
         )
     }
 }

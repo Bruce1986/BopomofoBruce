@@ -32,10 +32,10 @@
 | W1-A | W1 | `:decoder-native` libchewing → libbpmf.so | 🟠 In progress | sonnet-A | ../BopomofoBruce-w1a-decoder-native | feat/w1a-decoder-native | —（fix-loop 已收斂，尚未開 PR） | 2026-08-11 13:36 |
 | W1-B | W1 | `:theme` Material You + 自訂相片背景 | 🟠 In progress | sonnet-B | ../BopomofoBruce-w1b-theme | feat/w1b-theme | —（fix-loop 已收斂，尚未開 PR） | 2026-08-11 13:36 |
 | W1-C | W1 | `:keyboards` 注音 4×10、符號、數字、密碼 | 🟠 In progress | sonnet-C | ../BopomofoBruce-w1c-keyboards | feat/w1c-keyboards | —（fix-loop 已收斂，尚未開 PR） | 2026-08-11 13:36 |
-| W2-A | W2 | `:decoder` JNI binding + 個人字典（Room） | 🔵 Backlog | — | — | — | — | — |
+| W2-A | W2 | `:decoder` JNI binding + 個人字典（Room） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2a2-dict | feat/w2-personal-dictionary（個人字典；JNI binding 在 #16） | [#20](https://github.com/Bruce1986/BopomofoBruce/pull/20) | 2026-12-24 04:35 |
 | W2-B | W2 | `:ime` InputMethodService + Compose IME view | 🔵 Backlog | — | — | — | — | — |
 | W2-C | W2 | `:settings` 設定頁 + FirstRun | 🔵 Backlog | — | — | — | — | — |
-| W2-D | W2 | emoji 鍵盤 + 簡繁／字串工具（`:common` 例外擴充） | 🔵 Backlog | — | — | — | — | — |
+| W2-D | W2 | emoji 鍵盤 + 簡繁／字串工具（`:common` 例外擴充） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2d2-emoji | feat/w2-emoji-keyboards（emoji 部分；字串工具在 #12，簡繁轉換待 owner 裁決） | [#19](https://github.com/Bruce1986/BopomofoBruce/pull/19) | 2026-12-24 04:35 |
 | W2-E | W2 | 善解補充字典：取檔、評測、轉檔與啟用（`decoder-native/dict-src/bopomola/`、`decoder-native/scripts/build_eval_engine.sh`；[計畫](IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md)） | 🟣 In review | claude | ../BopomofoBruce-dict-eval | feat/bopomola-dict-eval | [#24](https://github.com/Bruce1986/BopomofoBruce/pull/24)（第 1 步） | 2026-12-25 12:15 |
 | W3-1 | W3 | `:app` wiring（手動 DI、Manifest 補完、整合） | 🔵 Backlog | — | — | — | — | — |
 | W3-2 | W3 | Beta 5 人試打 + P0 修 | 🔵 Backlog | — | — | — | — | — |
@@ -53,6 +53,8 @@
 - W1-A  ../BopomofoBruce-w1a-decoder-native  feat/w1a-decoder-native  PR —  agent=sonnet-A  since=2026-08-10 15:03  heartbeat=2026-08-11 13:36（fix-loop 收斂：12 輪、連續兩輪零 finding；測試 JVM 9＋實機 4）
 - W1-B  ../BopomofoBruce-w1b-theme  feat/w1b-theme  PR —  agent=sonnet-B  since=2026-08-10 15:03  heartbeat=2026-08-11 13:36（fix-loop 收斂：19 輪、連續兩輪零 finding；測試 52）
 - W1-C  ../BopomofoBruce-w1c-keyboards  feat/w1c-keyboards  PR —  agent=sonnet-C  since=2026-08-10 15:03  heartbeat=2026-08-11 13:36（fix-loop 收斂：14 輪、連續兩輪零 finding；測試 37）
+- W2-D  ../../worktrees/BopomofoBruce-w2d2-emoji  feat/w2-emoji-keyboards  PR #19  agent=claude-lead  since=2026-12-24 01:04
+- W2-A  ../../worktrees/BopomofoBruce-w2a2-dict  feat/w2-personal-dictionary  PR #20  agent=claude-lead  since=2026-12-24 01:30
 
 > 註：本波三包的 STATUS 記帳由 lead 統一維護（三個子代理同時開工，避免同一檔案三方衝突）；子代理不改本檔。
 > `.claude/worktrees/` 下四個 W0 殘留 worktree 仍在，其中三個含未提交殘值，見 [REVIEW-ProjectStatus-20260807-0209.md §三](REVIEW-ProjectStatus-20260807-0209.md)，撿完殘值後清除。

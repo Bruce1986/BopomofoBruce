@@ -7,10 +7,13 @@ on:
   pull_request:
     branches: [main]
 
-# 同 branch / PR 的連續 push 互相 cancel，避免浪費 Actions 額度。
+# 同一個 PR 的連續 push 互相 cancel，避免浪費 Actions 額度。
+# 只在 pull_request 事件取消進行中的 run；push 到 main 時，進行中的 run 不取消。
+# 注意：同一 group 只保留一個排隊中的 run，連續多次 push 到 main 時，
+# 中間還在排隊的 run 仍會被較新的取代，那幾個 commit 只會留下 cancelled、沒有 build／test 結果。
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # 預設權限收最小；只需要讀 repo 內容即可（PR comment 由 Gemini bot 自己處理）。
 permissions:
@@ -163,7 +166,12 @@ jobs:
       # 候選的內容與順序取決於 libchewing 與字典，不靠 Android 就能驗；實機測試 CI 不跑，這裡補上。
       # 放在 assembleDebug 之後：字典檔由那一步下載。
       - name: Native host test
-        run: ./decoder-native/scripts/run_host_test.sh -fsanitize=address,undefined
+        # 沒有 no-recover 的話，UBSan 只印訊息、照樣回 0。
+        run: ./decoder-native/scripts/run_host_test.sh -fsanitize=address,undefined -fno-sanitize-recover=all
+
+      # RoomPersonalDictionaryTest 要手機才能跑；這裡至少守住排序、計數與時鐘倒退的 SQL。
+      - name: Personal dictionary SQL
+        run: python3 decoder/scripts/test_personal_dict_sql.py
 
       # 只跑工具自己的測試（取檔測試連本機假伺服器）；取檔與評測本身仍是手動執行。
       - name: Dictionary tooling tests
