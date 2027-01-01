@@ -29,15 +29,15 @@
 
 | ID | Wave | 範圍（獨占模組／檔案） | 狀態 | 認領者 | Worktree | 分支 | PR | 更新時間 |
 |----|------|----------------------|------|--------|----------|------|----|---------|
-| W1-A | W1 | `:decoder-native` libchewing → libbpmf.so | 🟠 In progress | sonnet-A | ../BopomofoBruce-w1a-decoder-native | feat/w1a-decoder-native | —（fix-loop 已收斂，尚未開 PR） | 2026-08-11 13:36 |
-| W1-B | W1 | `:theme` Material You + 自訂相片背景 | 🟠 In progress | sonnet-B | ../BopomofoBruce-w1b-theme | feat/w1b-theme | —（fix-loop 已收斂，尚未開 PR） | 2026-08-11 13:36 |
-| W1-C | W1 | `:keyboards` 注音 4×10、符號、數字、密碼 | 🟠 In progress | sonnet-C | ../BopomofoBruce-w1c-keyboards | feat/w1c-keyboards | —（fix-loop 已收斂，尚未開 PR） | 2026-08-11 13:36 |
-| W2-A | W2 | `:decoder` JNI binding + 個人字典（Room） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2a2-dict | feat/w2-personal-dictionary（個人字典；JNI binding 在 #16） | [#20](https://github.com/Bruce1986/BopomofoBruce/pull/20) | 2026-12-24 04:35 |
-| W2-B | W2 | `:ime` InputMethodService + Compose IME view | 🔵 Backlog | — | — | — | — | — |
+| W1-A | W1 | `:decoder-native` libchewing → libbpmf.so | ✅ Merged | sonnet-A | — | feat/w1a-decoder-native | [#8](https://github.com/Bruce1986/BopomofoBruce/pull/8) | 2026-12-07 23:51 |
+| W1-B | W1 | `:theme` Material You + 自訂相片背景 | 🟣 In review | sonnet-B | ../../worktrees/BopomofoBruce-w1b-coil | feat/w1b-theme | [#9](https://github.com/Bruce1986/BopomofoBruce/pull/9) | 2027-01-01 15:25 |
+| W1-C | W1 | `:keyboards` 注音 4×10、符號、數字、密碼 | ✅ Merged | sonnet-C | — | feat/w1c-keyboards | [#10](https://github.com/Bruce1986/BopomofoBruce/pull/10) | 2026-09-16 15:56 |
+| W2-A | W2 | `:decoder` JNI binding + 個人字典（Room） | ✅ Merged | claude-lead | — | 分五支：JNI、個人字典、整句轉換、接線、敏感欄位不學習 | [#16](https://github.com/Bruce1986/BopomofoBruce/pull/16)、[#20](https://github.com/Bruce1986/BopomofoBruce/pull/20)、[#21](https://github.com/Bruce1986/BopomofoBruce/pull/21)、[#23](https://github.com/Bruce1986/BopomofoBruce/pull/23)、[#28](https://github.com/Bruce1986/BopomofoBruce/pull/28) | 2027-01-01 15:14 |
+| W2-B | W2 | `:ime` InputMethodService + Compose IME view | ✅ Merged | claude-lead | — | 分七支：處理鏈、預設 processor、部分上屏、插字鍵、英文鍵盤、核心、畫面 | [#13](https://github.com/Bruce1986/BopomofoBruce/pull/13)、[#14](https://github.com/Bruce1986/BopomofoBruce/pull/14)、[#22](https://github.com/Bruce1986/BopomofoBruce/pull/22)、[#29](https://github.com/Bruce1986/BopomofoBruce/pull/29)、[#30](https://github.com/Bruce1986/BopomofoBruce/pull/30)、[#31](https://github.com/Bruce1986/BopomofoBruce/pull/31)、[#32](https://github.com/Bruce1986/BopomofoBruce/pull/32) | 2027-01-01 06:04 |
 | W2-C | W2 | `:settings` 設定頁 + FirstRun | 🔵 Backlog | — | — | — | — | — |
 | W2-D | W2 | emoji 鍵盤 + 簡繁／字串工具（`:common` 例外擴充） | 🔵 Backlog | — | — | — | — | — |
 | W2-E | W2 | 善解補充字典：取檔、評測、轉檔與啟用（`decoder-native/dict-src/bopomola/`、`decoder-native/scripts/build_eval_engine.sh`；[計畫](IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md)） | 🟣 In review | claude | ../BopomofoBruce-dict-eval | feat/bopomola-dict-eval | [#24](https://github.com/Bruce1986/BopomofoBruce/pull/24)（第 1 步）；第 2 步 [#25](https://github.com/Bruce1986/BopomofoBruce/pull/25)；第 3 步 [#26](https://github.com/Bruce1986/BopomofoBruce/pull/26)；第 4 步在 `feat/bopomola-dict-gates`，依序等前一支合併 | 2026-12-25 12:15 |
-| W3-1 | W3 | `:app` wiring（手動 DI、Manifest 補完、整合） | 🔵 Backlog | — | — | — | — | — |
+| W3-1 | W3 | `:app` wiring（手動 DI、Manifest 補完、整合） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w3-wiring | feat/w3-app-wiring | [#33](https://github.com/Bruce1986/BopomofoBruce/pull/33) | 2027-01-01 15:25 |
 | W3-2 | W3 | Beta 5 人試打 + P0 修 | 🔵 Backlog | — | — | — | — | — |
 | W4-A | W4 | Privacy policy、README 上線版、Play 截圖／資料安全表 | 🔵 Backlog | — | — | — | — | — |
 | W4-B | W4 | 無障礙最低限度（TalkBack） | 🔵 Backlog | — | — | — | — | — |
@@ -50,10 +50,8 @@
 
 > 認領 / 開工時 append；merge 後刪。
 
-- W1-A  ../BopomofoBruce-w1a-decoder-native  feat/w1a-decoder-native  PR —  agent=sonnet-A  since=2026-08-10 15:03  heartbeat=2026-08-11 13:36（fix-loop 收斂：12 輪、連續兩輪零 finding；測試 JVM 9＋實機 4）
-- W1-B  ../BopomofoBruce-w1b-theme  feat/w1b-theme  PR —  agent=sonnet-B  since=2026-08-10 15:03  heartbeat=2026-08-11 13:36（fix-loop 收斂：19 輪、連續兩輪零 finding；測試 52）
-- W1-C  ../BopomofoBruce-w1c-keyboards  feat/w1c-keyboards  PR —  agent=sonnet-C  since=2026-08-10 15:03  heartbeat=2026-08-11 13:36（fix-loop 收斂：14 輪、連續兩輪零 finding；測試 37）
-- W2-A  ../../worktrees/BopomofoBruce-w2a2-dict  feat/w2-personal-dictionary  PR #20  agent=claude-lead  since=2026-12-24 01:30
+- W1-B  ../../worktrees/BopomofoBruce-w1b-coil  feat/w1b-theme  PR #9  agent=sonnet-B  since=2026-08-10 15:03
+- W3-1  ../../worktrees/BopomofoBruce-w3-wiring  feat/w3-app-wiring  PR #33  agent=claude-lead  since=2026-12-25
 
 > 註：本波三包的 STATUS 記帳由 lead 統一維護（三個子代理同時開工，避免同一檔案三方衝突）；子代理不改本檔。
 > `.claude/worktrees/` 下四個 W0 殘留 worktree 仍在，其中三個含未提交殘值，見 [REVIEW-ProjectStatus-20260807-0209.md §三](REVIEW-ProjectStatus-20260807-0209.md)，撿完殘值後清除。
@@ -69,10 +67,11 @@
 
 > 最近 5 筆。再往前的搬 `docs/devlog/` 歸檔。
 
-- W0-1  feat/w0-gradle-skeleton  PR [#2](https://github.com/Bruce1986/BopomofoBruce/pull/2)  merged 2026-06-20 by claude-lead (squash)  commit=6bd6cda
-- W0-3  feat/w0-ci  PR [#3](https://github.com/Bruce1986/BopomofoBruce/pull/3)  merged 2026-06-20 by claude-lead (squash)  commit=eade2b0
-- W0-4  feat/w0-adr  PR [#5](https://github.com/Bruce1986/BopomofoBruce/pull/5)  merged 2026-06-20 by claude-lead (squash)  commit=ac0e9a2
-- W0-2  feat/w0-common-contracts  PR [#4](https://github.com/Bruce1986/BopomofoBruce/pull/4)  merged 2026-06-20 by claude-lead (squash)  commit=4c75782  tag=contracts-v1
+- W2-A5  feat/w2-no-learning-fields  PR [#28](https://github.com/Bruce1986/BopomofoBruce/pull/28)  merged 2027-01-01 (squash)  commit=10fd590
+- W2-B3  feat/w2-ime-ui  PR [#32](https://github.com/Bruce1986/BopomofoBruce/pull/32)  merged 2027-01-01 (squash)  commit=6dbb724
+- W2-A4  feat/w2-decoder-wiring  PR [#23](https://github.com/Bruce1986/BopomofoBruce/pull/23)  merged 2026-12-30 (squash)  commit=a9b96e5
+- W2-D1  feat/w2-common-text-utils  PR [#12](https://github.com/Bruce1986/BopomofoBruce/pull/12)  merged 2026-12-28 (squash)  commit=ff4a8e1
+- W2-B2  feat/w2-ime-service  PR [#31](https://github.com/Bruce1986/BopomofoBruce/pull/31)  merged 2026-12-26 (squash)  commit=6e51fc9
 
 範例（格式對齊現有列）：
 ```
