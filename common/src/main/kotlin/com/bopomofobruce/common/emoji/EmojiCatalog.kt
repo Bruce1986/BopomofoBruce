@@ -5,15 +5,16 @@ package com.bopomofobruce.common.emoji
  *
  * 旗幟併進 [SYMBOLS]：Unicode 有 9 個大類，DEVPLAN W2-D 定 8 類。
  */
-enum class EmojiCategory(val id: String, val tabEmoji: String) {
-    SMILEYS("smileys", "😀"),
-    PEOPLE("people", "👋"),
-    NATURE("nature", "🐶"),
-    FOOD("food", "🍔"),
-    ACTIVITIES("activities", "⚽"),
-    TRAVEL("travel", "🚗"),
-    OBJECTS("objects", "💡"),
-    SYMBOLS("symbols", "❤️"),
+/** [spokenName] 是給螢幕閱讀器念的分類名稱。 */
+enum class EmojiCategory(val id: String, val tabEmoji: String, val spokenName: String) {
+    SMILEYS("smileys", "😀", "表情"),
+    PEOPLE("people", "👋", "人物"),
+    NATURE("nature", "🐶", "動植物"),
+    FOOD("food", "🍔", "食物"),
+    ACTIVITIES("activities", "⚽", "活動"),
+    TRAVEL("travel", "🚗", "旅遊"),
+    OBJECTS("objects", "💡", "物品"),
+    SYMBOLS("symbols", "❤️", "符號"),
 }
 
 /**

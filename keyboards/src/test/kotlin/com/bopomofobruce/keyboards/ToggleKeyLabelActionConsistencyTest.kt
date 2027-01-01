@@ -58,6 +58,7 @@ class ToggleKeyLabelActionConsistencyTest {
         put("AM", KeyAction.Custom("insert_am"))
         put("PM", KeyAction.Custom("insert_pm"))
         put("返回", KeyAction.Custom("switch_back"))
+        put("表情", KeyAction.Custom("switch_to_emoji"))
         // zhuyin control row: already self-consistent with KeyAction's literal wording (going
         // *from* zhuyin, "符號" = leave to symbols, "英數" = leave to English/digits).
         put("符號", KeyAction.SymbolToggle)

@@ -27,8 +27,7 @@ object EmojiActions {
     /**
      * 這顆鍵要上屏的文字；不是插字鍵時回 null。
      *
-     * `:ime` 上屏前要先結清 composing（比照 [KeyAction.Character]：先送 highlight 候選，沒有候選就送原文）。處理鏈對 `Custom` 回
-     * `Unhandled` 且保留 composing，直接 `commitText` 的話，emoji 會跑到還沒選完的字前面。
+     * 組字中按下時，`:ime` 比照 [KeyAction.Character]：先送出整段 composing 的轉換結果，再接這段文字。
      *
      * 這和 `.com`、AM／PM 不同：那些鍵送的是注音原文。emoji 是接在句子後面的，注音原文夾在句子和 emoji 之間沒有用。
      */
@@ -37,8 +36,7 @@ object EmojiActions {
     /**
      * 這顆鍵要切去的鍵盤 id（用 [EmojiKeyboards.byId] 查）；不是切頁鍵時回 null。
      *
-     * `switch_back` 的來源只在**從別的鍵盤進來時**記：目前頁的 id 用 [EmojiKeyboards.byId] 查得到，就表示只是在這些頁之間切換，不要更新來源，否則
-     * 「返回」只會退到上一個 emoji 頁，回不到原本的鍵盤。
+     * 在這些頁之間切換不算換鍵盤：「返回」要回到進來之前的那一頁，不是上一個 emoji 頁。
      */
     fun targetKeyboardId(action: KeyAction): String? = contentAfter(SHOW_KEYBOARD_PREFIX, action)
 

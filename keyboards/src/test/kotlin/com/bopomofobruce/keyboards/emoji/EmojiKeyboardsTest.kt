@@ -39,6 +39,20 @@ class EmojiKeyboardsTest {
     }
 
     @Test
+    fun `every page marks exactly the tab of its own category`() {
+        fun marked(id: String) =
+            EmojiKeyboards.byId(id)!!
+                .rows
+                .flatten()
+                .filter { EmojiKeyboards.isTabOf(it, id) }
+                .map { EmojiKeyboards.tabName(it) }
+        for (page in allPages) assertEquals(1, marked(page.id).size, page.id)
+        assertEquals(listOf("食物分類"), marked("emoji-food-1"))
+        assertEquals(listOf("食物分類"), marked("emoji-food-2"))
+        assertEquals(listOf("不悅分類"), marked("kaomoji-angry"))
+    }
+
+    @Test
     fun `content keys show exactly what they insert`() {
         for (key in allPages.flatMap { it.rows.flatten() }) {
             EmojiActions.insertedText(key.action)?.let { assertEquals(it, key.label) }
@@ -52,6 +66,14 @@ class EmojiKeyboardsTest {
         }
         for (page in EmojiKeyboards.kaomojiPages) {
             assertEquals(listOf(5, 3, 3, 3, 3, 5), page.rows.map { it.size }, page.id)
+        }
+    }
+
+    @Test
+    fun `rows of one keyboard are equally wide, so no row is squeezed into the middle`() {
+        for (page in allPages) {
+            val widths = page.rows.dropLast(1).map { row -> row.map { it.weight }.sum() }
+            for (width in widths) assertEquals(widths.first(), width, 0.001f, page.id)
         }
     }
 

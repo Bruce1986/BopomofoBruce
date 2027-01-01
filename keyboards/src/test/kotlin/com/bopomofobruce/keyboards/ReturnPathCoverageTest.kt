@@ -2,6 +2,7 @@ package com.bopomofobruce.keyboards
 
 import com.bopomofobruce.common.KeyAction
 import com.bopomofobruce.common.KeyboardDef
+import com.bopomofobruce.keyboards.emoji.EmojiKeyboards
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -35,6 +36,9 @@ class ReturnPathCoverageTest {
         val KNOWN_GAPS: Set<Pair<String, String>> = emptySet()
     }
 
+    /** emoji 頁不在 [Keyboards.all] 裡，但符號頁切得過去，一樣要回得來。 */
+    private val keyboards = Keyboards.all + EmojiKeyboards.firstPage
+
     /** [action] 若是「切到 [Keyboards.all] 裡某份具體鍵盤」的切頁鍵，回傳那些目的地 id；否則回傳空集合。 */
     private fun destinationsOf(action: KeyAction): List<String> =
         when {
@@ -43,6 +47,8 @@ class ReturnPathCoverageTest {
                 listOf(Keyboards.zhuyin4x10Portrait.id, Keyboards.zhuyin4x10Landscape.id)
             action is KeyAction.LanguageToggle ->
                 listOf(Keyboards.qwertyStandardPortrait.id, Keyboards.qwertyStandardLandscape.id)
+            action is KeyAction.Custom && action.id == Keyboards.SWITCH_TO_EMOJI_CUSTOM_ID ->
+                listOf(EmojiKeyboards.firstPage.id)
             // switch_back 的目的地是動態的來源鍵盤、不是固定 id，不產生具體目的地。
             else -> emptyList()
         }
@@ -103,7 +109,7 @@ class ReturnPathCoverageTest {
             )
             for (destinationId in destinations) {
                 assertTrue(
-                    Keyboards.all.any { it.id == destinationId },
+                    keyboards.any { it.id == destinationId },
                     "`$id` 的目的地 `$destinationId` 不在 Keyboards.all 裡——" +
                         "destinationsOf() 指向了一份不存在的鍵盤。",
                 )
@@ -179,7 +185,7 @@ class ReturnPathCoverageTest {
     @Test
     fun `every reachable page-switch destination has a way back or a registered gap`() {
         val failures = mutableListOf<String>()
-        val byId = Keyboards.all.associateBy { it.id }
+        val byId = keyboards.associateBy { it.id }
 
         for (source in Keyboards.all) {
             for (action in reachableActions(source)) {

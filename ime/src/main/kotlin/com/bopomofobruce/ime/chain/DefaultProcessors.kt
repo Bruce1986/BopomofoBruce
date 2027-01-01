@@ -10,6 +10,7 @@ import com.bopomofobruce.common.KeyAction
 import com.bopomofobruce.common.ProcessResult
 import com.bopomofobruce.common.ZhuyinDecoder
 import com.bopomofobruce.keyboards.Keyboards
+import com.bopomofobruce.keyboards.emoji.EmojiActions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * |`Character(c)`                              |上屏 `c`（Shift 時轉大寫）           |上屏「整段 composing 的轉換結果 + c」          |
  * |`Reset` 事件                                  |放開 Shift、`decoder.reset()`、清空|同左，composing **丟棄不上屏**              |
  * |插字的 `Custom`（`.com`、`AM`、`PM`）              |上屏那段文字                       |上屏「composing 原文 + 那段文字」             |
+ * |emoji、顏文字的 `Custom`                         |上屏那段文字                       |同 `Character`：上屏「轉換結果 + 那段文字」       |
  * |`SymbolToggle`／`LanguageToggle`／切頁的 `Custom`|`Unhandled`，交給上層             |同左，composing 保留                     |
  *
  * **空白鍵**（組字中）：最後一個音節還沒標聲調時當一聲，結束那個音節、不上屏；已經有聲調時才上屏 highlight 候選。沒有候選時什麼都不做：
@@ -39,7 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * 只選一部分時，[ZhuyinDecoder.commit] 之後還要為剩下的音節呼叫 [ZhuyinDecoder.input]。它若拋例外，文字不會上屏、state 不變，但 decoder
  * 已經被告知過這次選字；不先查再告知，是因為 decoder 只認得最近一次 `input` 給的候選。
  *
- * 選中候選時會先呼叫 [ZhuyinDecoder.commit]；送出原文（Enter、插字鍵、沒有候選時的 `Character`）或退格到空時改呼叫
+ * 選中候選時會先呼叫 [ZhuyinDecoder.commit]；送出原文（Enter、`.com` 這類插字鍵、沒有候選時的 `Character` 與 emoji）或退格到空時改呼叫
  * [ZhuyinDecoder.reset]，因為那不是 decoder 給的候選，要讓它知道這段組字結束了。所有上屏都經由 [ProcessorChain] 的 `TextCommit`
  * 處理，再由它餵 [InputEvent.TextCommitted] 回 chain。
  *
@@ -235,6 +237,8 @@ internal class InsertTextProcessor(private val decoder: ZhuyinDecoder) : InputPr
 /**
  * 鏈尾。對 [KeyAction] 窮舉（不寫 `else`），新增變體時這個**實際會執行**的 processor 編譯失敗，強迫決定歸屬。
  *
+ * emoji 與顏文字和 [KeyAction.Character] 一樣，先送出 composing 的轉換結果再接上去；不比照 `.com`，因為注音原文夾在句子和 emoji 之間沒有用。
+ *
  * `SymbolToggle`／`LanguageToggle` 與其餘的 `Custom`（切頁或未知的 id）要換鍵盤，chain 做不到，一律回 `Unhandled` 交給
  * service。
  */
@@ -248,9 +252,10 @@ internal class DirectInputProcessor(
             when (action) {
                 is KeyAction.Character -> action.char.toString()
                 KeyAction.Space -> " " // composing 非空的 Space 已由 CandidateSelectionProcessor 吃掉
+                is KeyAction.Custom -> // emoji、顏文字；其餘交給 service，見 KDoc
+                EmojiActions.insertedText(action) ?: return ProcessResult.Unhandled
                 KeyAction.SymbolToggle,
-                KeyAction.LanguageToggle,
-                is KeyAction.Custom -> return ProcessResult.Unhandled // 交給 service，見 KDoc
+                KeyAction.LanguageToggle -> return ProcessResult.Unhandled
                 is KeyAction.Zhuyin,
                 KeyAction.Backspace,
                 KeyAction.Enter,

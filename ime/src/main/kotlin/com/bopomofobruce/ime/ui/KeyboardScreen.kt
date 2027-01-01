@@ -38,7 +38,7 @@ fun KeyboardScreen(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val keyboard = shownKeyboard(state.page.layout(isLandscape), state.hasZhuyin)
+    val keyboard = shownKeyboard(state.keyboard(isLandscape), state.hasZhuyin)
     // 系統語言由右到左時也不可以翻轉：鍵位是固定的，注音與候選也是由左到右讀。
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(

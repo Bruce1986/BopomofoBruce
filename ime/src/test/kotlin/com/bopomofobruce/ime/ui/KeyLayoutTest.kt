@@ -5,6 +5,7 @@ import com.bopomofobruce.common.KeyData
 import com.bopomofobruce.common.KeyboardDimens
 import com.bopomofobruce.common.LongPressData
 import com.bopomofobruce.keyboards.Keyboards
+import com.bopomofobruce.keyboards.emoji.EmojiKeyboards
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -55,6 +56,16 @@ class KeyLayoutTest {
         // 沒有任何一排、又剛好沒有剩餘高度時，0 / 0 會是 NaN。
         val empty = KeyboardDimens(48f, rowGapDp = 0f, keyGapDp = 0f, candidateRowHeightDp = 0f)
         assertEquals(0f, keyHeightDp(empty, rowCount = 0, screenHeightDp = 0, 0f))
+    }
+
+    @Test
+    fun `a screen reader can tell apart keys that do different things on the same emoji page`() {
+        for (page in EmojiKeyboards.emojiPages + EmojiKeyboards.kaomojiPages) {
+            val byName = page.rows.flatten().groupBy { spokenLabel(it, isShifted = false) }
+            for ((name, keys) in byName) {
+                assertEquals(1, keys.map { it.action }.distinct().size, "${page.id}: $name")
+            }
+        }
     }
 
     @Test
