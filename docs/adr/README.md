@@ -14,7 +14,7 @@ ADR（Architectural Decision Record）的目的：把「當下為什麼這樣選
    - `Accepted`：已採用、規範後續開發
    - `Rejected`：寫了但最後沒採用（保留供後人理解）
    - `Superseded by ADR-XXXX`：被新 ADR 取代
-3. **已 `Accepted` 的 ADR 禁止編輯內容**。觀點若改變，開新 ADR 並把舊 ADR 狀態改為 `Superseded by ADR-XXXX`，舊內文保留不動。
+3. **已 `Accepted` 的 ADR 不可改動決定本身**，只准加註事實（更正寫錯的敘述，或補充後來的實作狀況），並標明日期。觀點若改變，開新 ADR 並把舊 ADR 狀態改為 `Superseded by ADR-XXXX`，舊內文保留不動。
 4. 用 ADR template ([`template.md`](template.md)) 起手；五段必備：Context / Decision / Consequences / Alternatives considered / References。
 5. ADR 是給「未來的 Bruce」看的，不是給 reviewer 看的。寫具體的 trade-off、誠實寫負面後果，不要寫「我們很棒所以選 X」這種無內容話。
 
