@@ -161,6 +161,7 @@ object Keyboards {
      *   擇一）——切頁鍵，固定目的地。
      * - `"switch_back"`（本鍵盤，M1 新增）——切頁鍵，目的地是 `:ime` 記住的來源鍵盤，不是固定值。
      * - `"insert_am"` / `"insert_pm"`（見 [datetimeStandard]）——不是切頁鍵，各插入 `AM` / `PM` 兩個字元。
+     * - emoji／顏文字頁的 id 帶內容，不在這份清單：見 [com.bopomofobruce.keyboards.emoji.EmojiActions]。
      */
     val symbolStandard: KeyboardDef by lazy {
         KeyboardLoader.loadFromResource("keyboards/symbol_standard.json")
