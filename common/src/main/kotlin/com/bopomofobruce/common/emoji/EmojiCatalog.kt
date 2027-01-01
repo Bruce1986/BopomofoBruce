@@ -25,11 +25,14 @@ enum class EmojiCategory(val id: String, val tabEmoji: String) {
  * 預設以文字樣式顯示的字元（例如 U+2764）後面都帶 U+FE0F，否則有些 App 會畫成單色符號。
  */
 object EmojiCatalog {
-    fun emojisOf(category: EmojiCategory): List<String> = TABLE.getValue(category)
+    fun emojisOf(category: EmojiCategory): List<String> = TABLE[category.ordinal]
 
-    private val TABLE: Map<EmojiCategory, List<String>> =
-        mapOf(
-            EmojiCategory.SMILEYS to
+    private val TABLE: List<List<String>> = EmojiCategory.entries.map(::entriesOf)
+
+    /** 用列舉完所有分類的 `when`：新增分類卻忘了補內容時，編譯就不會過。 */
+    private fun entriesOf(category: EmojiCategory): List<String> =
+        when (category) {
+            EmojiCategory.SMILEYS ->
                 parse(
                     """
                     😀 😃 😄 😁 😆 😅 🤣 😂
@@ -41,8 +44,8 @@ object EmojiCatalog {
                     🤢 🤮 🤧 🥵 🥶 🥴 😵 🤯
                     😎 🥳 🥺 😢 😭 😱 😡 😈
                     """
-                ),
-            EmojiCategory.PEOPLE to
+                )
+            EmojiCategory.PEOPLE ->
                 parse(
                     """
                     👋 🤚 ✋ 🖖 👌 🤞 🤟 🤘
@@ -54,8 +57,8 @@ object EmojiCatalog {
                     🙆 💁 🙋 🙇 🤦 🤷 👮 👷
                     👸 🤴 🎅 💃 🕺 🚶 🏃 👪
                     """
-                ),
-            EmojiCategory.NATURE to
+                )
+            EmojiCategory.NATURE ->
                 parse(
                     """
                     🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼
@@ -67,8 +70,8 @@ object EmojiCatalog {
                     🌴 🌱 🍀 🍁 🌸 🌹 🌻 💐
                     🌙 ⭐ ☀️ ☁️ 🌧️ ❄️ 🌈 🔥
                     """
-                ),
-            EmojiCategory.FOOD to
+                )
+            EmojiCategory.FOOD ->
                 parse(
                     """
                     🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇
@@ -80,8 +83,8 @@ object EmojiCatalog {
                     🥟 🍤 🍙 🍚 🍡 🍧 🍨 🍰
                     🎂 🍮 🍭 🍫 🍿 ☕ 🍵 🍺
                     """
-                ),
-            EmojiCategory.ACTIVITIES to
+                )
+            EmojiCategory.ACTIVITIES ->
                 parse(
                     """
                     ⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉
@@ -93,8 +96,8 @@ object EmojiCatalog {
                     🎬 🎤 🎧 🎼 🎹 🥁 🎷 🎺
                     🎸 🎻 🎲 ♟️ 🎯 🎳 🎮 🧩
                     """
-                ),
-            EmojiCategory.TRAVEL to
+                )
+            EmojiCategory.TRAVEL ->
                 parse(
                     """
                     🚗 🚕 🚙 🚌 🚎 🏎️ 🚓 🚑
@@ -106,8 +109,8 @@ object EmojiCatalog {
                     🗼 🏰 🏯 🏟️ 🎡 🎢 ⛲ 🏖️
                     🏝️ 🌋 ⛰️ 🏕️ 🏠 🏢 🏥 🌃
                     """
-                ),
-            EmojiCategory.OBJECTS to
+                )
+            EmojiCategory.OBJECTS ->
                 parse(
                     """
                     ⌚ 📱 💻 ⌨️ 🖥️ 🖨️ 🖱️ 💾
@@ -119,8 +122,8 @@ object EmojiCatalog {
                     🧸 🎁 🎈 🎉 ✉️ 📦 📜 📅
                     📌 📎 ✂️ 📝 🔍 🔒 📚 👓
                     """
-                ),
-            EmojiCategory.SYMBOLS to
+                )
+            EmojiCategory.SYMBOLS ->
                 parse(
                     """
                     ❤️ 🧡 💛 💚 💙 💜 🖤 💔
@@ -132,8 +135,8 @@ object EmojiCatalog {
                     🎵 🎶 ➕ ➖ ➗ ✖️ ™️ 🆗
                     🇹🇼 🇯🇵 🇰🇷 🇺🇸 🇬🇧 🏁 🚩 🏳️
                     """
-                ),
-        )
+                )
+        }
 
     private fun parse(table: String): List<String> =
         table.split(Regex("\\s+")).filter { it.isNotEmpty() }

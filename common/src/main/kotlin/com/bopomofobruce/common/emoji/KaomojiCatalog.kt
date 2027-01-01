@@ -11,11 +11,14 @@ enum class KaomojiCategory(val id: String, val tabLabel: String) {
 
 /** 內建顏文字表。顏文字本身可能含空格，所以逐條列，不像 [EmojiCatalog] 用空白切。 */
 object KaomojiCatalog {
-    fun kaomojisOf(category: KaomojiCategory): List<String> = TABLE.getValue(category)
+    fun kaomojisOf(category: KaomojiCategory): List<String> = TABLE[category.ordinal]
 
-    private val TABLE: Map<KaomojiCategory, List<String>> =
-        mapOf(
-            KaomojiCategory.LAUGH to
+    private val TABLE: List<List<String>> = KaomojiCategory.entries.map(::entriesOf)
+
+    /** 用列舉完所有分類的 `when`：新增分類卻忘了補內容時，編譯就不會過。 */
+    private fun entriesOf(category: KaomojiCategory): List<String> =
+        when (category) {
+            KaomojiCategory.LAUGH ->
                 listOf(
                     "(^_^)",
                     "(^o^)",
@@ -29,8 +32,8 @@ object KaomojiCatalog {
                     "ヽ(^o^)ノ",
                     "(｡･ω･｡)",
                     "(o^▽^o)",
-                ),
-            KaomojiCategory.SWEAT to
+                )
+            KaomojiCategory.SWEAT ->
                 listOf(
                     "(^_^;)",
                     "(-_-;)",
@@ -44,8 +47,8 @@ object KaomojiCatalog {
                     "(；^ω^)",
                     "(´Д`)",
                     "(>_<)",
-                ),
-            KaomojiCategory.SURPRISE to
+                )
+            KaomojiCategory.SURPRISE ->
                 listOf(
                     "(°o°)",
                     "(⊙_⊙)",
@@ -59,8 +62,8 @@ object KaomojiCatalog {
                     "(?_?)",
                     "(・o・)",
                     "!(°△°)!",
-                ),
-            KaomojiCategory.SAD to
+                )
+            KaomojiCategory.SAD ->
                 listOf(
                     "(T_T)",
                     "(;_;)",
@@ -74,8 +77,8 @@ object KaomojiCatalog {
                     "orz",
                     "(｡•́︿•̀｡)",
                     "(つ﹏⊂)",
-                ),
-            KaomojiCategory.ANGRY to
+                )
+            KaomojiCategory.ANGRY ->
                 listOf(
                     "(-_-)",
                     "(¬_¬)",
@@ -89,6 +92,6 @@ object KaomojiCatalog {
                     "(＃￣ω￣)",
                     "(╯°□°)╯",
                     "(╯°□°)╯︵ ┻━┻",
-                ),
-        )
+                )
+        }
 }
