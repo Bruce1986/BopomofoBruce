@@ -376,8 +376,7 @@ class ChewingDataPathTest {
 
     @Test
     fun `getDataPath scopes the extraction directory to the current dictionary data version`() {
-        val assets =
-            fakeAssets(mapOf("word.dat" to byteArrayOf(1, 2, 3), "tsi.dat" to byteArrayOf(4, 5)))
+        val assets = fakeAssets(CHEWING_DICTIONARIES.associateWith { byteArrayOf(1, 2, 3) })
         val context = fakeContext(assets, tempDir)
 
         val path = getDataPath(context)
@@ -386,7 +385,8 @@ class ChewingDataPathTest {
         // CHEWING_DATA_VERSION KDoc) — this assertion is deliberately exact, not just "contains a
         // version", so that a future version bump that forgets to update this test (or the
         // constant) is caught rather than silently passing on a substring match.
-        assertEquals(File(tempDir, "chewing-2026.3.22").absolutePath, path)
+        val name = "chewing-2026.3.22" + BuildConfig.SUPPLEMENT_CACHE_SUFFIX
+        assertEquals(File(tempDir, name).absolutePath, path)
         assertTrue(File(path, "word.dat").exists())
     }
 
@@ -399,8 +399,7 @@ class ChewingDataPathTest {
         staleDir.mkdirs()
         File(staleDir, "word.dat").writeBytes(byteArrayOf(9, 9, 9)) // stale content, must not leak
 
-        val assets =
-            fakeAssets(mapOf("word.dat" to byteArrayOf(1, 2, 3), "tsi.dat" to byteArrayOf(4, 5)))
+        val assets = fakeAssets(CHEWING_DICTIONARIES.associateWith { byteArrayOf(1, 2, 3) })
         val context = fakeContext(assets, tempDir)
 
         val path = getDataPath(context)
@@ -422,7 +421,7 @@ class ChewingDataPathTest {
         val prefixedPlainFile = File(tempDir, "chewing-foo")
         prefixedPlainFile.writeText("keep me too")
 
-        val assets = fakeAssets(mapOf("word.dat" to byteArrayOf(1), "tsi.dat" to byteArrayOf(4, 5)))
+        val assets = fakeAssets(CHEWING_DICTIONARIES.associateWith { byteArrayOf(1) })
         val context = fakeContext(assets, tempDir)
 
         getDataPath(context)
@@ -437,8 +436,7 @@ class ChewingDataPathTest {
     fun `getDataPath does not wipe and re-extract its own current-version dir on a second call`() {
         // The stale-dir sweep must skip the current version's dir; without that exclusion every
         // app start deletes the freshly extracted dictionary and copies it all over again.
-        val assets =
-            fakeAssets(mapOf("word.dat" to byteArrayOf(1, 2, 3), "tsi.dat" to byteArrayOf(4, 5)))
+        val assets = fakeAssets(CHEWING_DICTIONARIES.associateWith { byteArrayOf(1, 2, 3) })
         val context = fakeContext(assets, tempDir)
 
         getDataPath(context)
@@ -463,8 +461,7 @@ class ChewingDataPathTest {
 
     @Test
     fun `getDataPath throws when a required file name is occupied by a directory`() {
-        val assets =
-            fakeAssets(mapOf("word.dat" to byteArrayOf(1, 2, 3), "tsi.dat" to byteArrayOf(4, 5)))
+        val assets = fakeAssets(CHEWING_DICTIONARIES.associateWith { byteArrayOf(1, 2, 3) })
         val context = fakeContext(assets, tempDir)
         val dataDir = File(getDataPath(context))
         // Replace the extracted tsi.dat with a directory: extractChewingData skips any existing

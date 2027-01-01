@@ -46,14 +46,19 @@ private const val CHEWING_CACHE_DIR_PREFIX = "chewing-"
  */
 private const val CHEWING_DATA_VERSION = "2026.3.22"
 
-private val CHEWING_CACHE_DIR_NAME = "$CHEWING_CACHE_DIR_PREFIX$CHEWING_DATA_VERSION"
+/** 目錄名也帶補充字典的雜湊：它的檔名固定，重新校準後若目錄名不變，已安裝的裝置會一直用舊檔（同上面 K5）。沒有內附時是空字串。 */
+private val CHEWING_CACHE_DIR_NAME =
+    "$CHEWING_CACHE_DIR_PREFIX$CHEWING_DATA_VERSION${BuildConfig.SUPPLEMENT_CACHE_SUFFIX}"
 
 /**
- * Dictionary files `bpmf_init()` cannot start without. [getDataPath] checks for them after
- * extraction so a build that forgot to package them fails here with the missing file named, not
- * later when `bpmf_init()` returns NULL without saying which file was absent.
+ * 要載入哪些字典，順序就是同讀音時候選的先後。整個 App 只有這一份清單（由 `build.gradle.kts` 依 build type 決定）：[getDataPath] 用它檢查檔案，
+ * `bpmf_init()` 用它載入。要停用一份字典，改 `build.gradle.kts` 那一處就好。
+ *
+ * [getDataPath] checks for them after extraction so a build that forgot to package them fails here
+ * with the missing file named, not later when `bpmf_init()` returns NULL without saying which file
+ * was absent.
  */
-private val REQUIRED_CHEWING_FILES = listOf("word.dat", "tsi.dat")
+val CHEWING_DICTIONARIES: List<String> = BuildConfig.CHEWING_DICTIONARIES.split(",")
 
 /** Serializes [extractChewingData] calls — see its KDoc for why. */
 private val extractionLock = Any()
@@ -64,8 +69,8 @@ private val extractionLock = Any()
  * previous app version's data — see [deleteStaleChewingCacheDirs].
  *
  * @throws IOException if the app has no cache directory, if copying an asset fails, or if any of
- *   [REQUIRED_CHEWING_FILES] is not a regular file in the data directory afterwards (normally
- *   because it was not packaged under the APK's `chewing/` assets).
+ *   [CHEWING_DICTIONARIES] is not a regular file in the data directory afterwards (normally because
+ *   it was not packaged under the APK's `chewing/` assets).
  * @throws IOException if the data directory cannot be created, which a full disk can also cause
  *   (see [extractChewingData]).
  */
@@ -76,7 +81,7 @@ fun getDataPath(context: Context): String {
         context.cacheDir ?: throw IOException("Android cache directory is not available")
     deleteStaleChewingCacheDirs(cacheDir)
     val dataDir = extractChewingData(context.assets, File(cacheDir, CHEWING_CACHE_DIR_NAME))
-    val missing = REQUIRED_CHEWING_FILES.filterNot { File(dataDir, it).isFile }
+    val missing = CHEWING_DICTIONARIES.filterNot { File(dataDir, it).isFile }
     if (missing.isNotEmpty()) {
         throw IOException(
             "Required chewing dictionary files missing or not regular files in $dataDir " +
@@ -164,7 +169,7 @@ fun extractChewingData(assets: AssetManager, targetDir: File): File =
         }
 
         // Copies whatever is under chewing/, without checking for specific names: the required
-        // word.dat/tsi.dat check lives in getDataPath() (REQUIRED_CHEWING_FILES), which throws
+        // word.dat/tsi.dat check lives in getDataPath() (CHEWING_DICTIONARIES), which throws
         // IOException naming the missing file, so callers that go through getDataPath() never get a
         // silent success. Assumes chewing/ holds only flat files (what fetch_chewing_data.sh
         // writes); a subdirectory there would make assets.open() throw and abort the whole copy.
