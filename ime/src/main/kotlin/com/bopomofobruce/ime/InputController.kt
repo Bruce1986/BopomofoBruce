@@ -20,12 +20,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** 畫面要畫的東西。[isZhuyinUnavailable]：注音引擎載入失敗，注音鍵沒有候選，其他鍵盤照常。 */
+/** 畫面要畫的東西。[isZhuyinUnavailable]：注音引擎載入失敗，注音鍵沒有候選，其他鍵盤照常。[hasZhuyin]：這一欄能不能切到注音。 */
 data class ImeUiState(
     val page: KeyboardPage = KeyboardPage.ZHUYIN,
     val input: InputState = InputState.EMPTY,
     val isShifted: Boolean = false,
     val isZhuyinUnavailable: Boolean = false,
+    val hasZhuyin: Boolean = true,
 )
 
 /** 對輸入欄位的實際操作；一次連線一個。 */
@@ -88,14 +89,20 @@ class InputController(
             } else {
                 // 先試著清掉舊欄位的東西，再開放學習（清除失敗時只回報）。
                 learningGate.isAllowed = false
-                val navigator = old?.navigator ?: KeyboardNavigator(field.type, field.isAsciiOnly)
+                val navigator =
+                    old?.navigator
+                        ?: KeyboardNavigator(field.type, field.isAsciiOnly, field.isPassword)
                 // 先換頁再碰 decoder：這一欄碰上第一次載入字典時要等一段時間，等的時候就要是它自己的鍵盤。
                 // 載入中才排進來的換欄位管不到，要等載入完才換頁。
                 session = null
                 _state.value =
-                    ImeUiState(navigator.current, isZhuyinUnavailable = isZhuyinUnavailable)
+                    ImeUiState(
+                        navigator.current,
+                        isZhuyinUnavailable = isZhuyinUnavailable,
+                        hasZhuyin = navigator.hasZhuyin,
+                    )
                 if (mayRetryLoading) decoder = null // 要在建立 Session 之前：它會用到 decoder
-                session = Session(field, connection, navigator)
+                session = Session(field, connection, navigator, old?.pressed ?: mutableSetOf())
                 recover { resetDecoder() }
                 learningGate.isAllowed = field.mayLearn
             }
@@ -111,14 +118,24 @@ class InputController(
             publish()
         }
 
-    fun press(key: KeyData) = worker.execute { session?.let { handle(it) { press(it, key) } } }
+    fun press(key: KeyData) =
+        worker.execute {
+            session?.let {
+                if (key.action == KeyAction.Backspace) it.pressed += key
+                handle(it) { press(it, key) }
+            }
+        }
 
-    /** 按住不放時的重複輸入。前一次還沒處理完就略過，否則放開之後，排隊中的退格還會繼續刪。 */
+    /**
+     * 按住 [key] 不放時的重複輸入；只有退格會重複，其他鍵略過。前一次還沒處理完就略過，否則放開之後，排隊中的退格還會繼續刪。
+     *
+     * 不是在這一欄按下的也略過：按住退格時 App 可能自己換到別欄（例如一格一格的驗證碼），不可以接著刪那一欄。看不出換了欄位時擋不到。
+     */
     fun repeat(key: KeyData) {
         if (!isRepeatPending.compareAndSet(false, true)) return
         worker.execute {
             try {
-                session?.let { handle(it) { press(it, key) } }
+                session?.takeIf { key in it.pressed }?.let { handle(it) { press(it, key) } }
             } finally {
                 isRepeatPending.set(false)
             }
@@ -138,6 +155,8 @@ class InputController(
     private fun press(session: Session, key: KeyData) {
         // 畫面這時顯示的是載入失敗，看不到組字；照收的話，之後的退格與 Enter 會作用在看不見的注音上。
         if (isZhuyinUnavailable && key.action is KeyAction.Zhuyin) return
+        // 剛切到密碼欄、鍵盤還沒重畫時，手指可能按到前一欄的注音鍵；收下的話，組字會明文顯示在候選列。
+        if (!session.navigator.hasZhuyin && key.action is KeyAction.Zhuyin) return
         val enterAction = session.info.enterAction
         val isComposing = session.chain.state.value.composing.isNotEmpty()
         if (key.action == KeyAction.Enter && enterAction != null && !isComposing) {
@@ -210,6 +229,7 @@ class InputController(
                     current.chain.state.value,
                     current.shift.active.value,
                     isZhuyinUnavailable,
+                    current.navigator.hasZhuyin,
                 )
             }
     }
@@ -218,6 +238,8 @@ class InputController(
         var info: FieldInfo,
         var connection: FieldConnection,
         val navigator: KeyboardNavigator,
+        /** 在這一欄按過的退格鍵；其他鍵不記，否則密碼會照順序留在記憶體裡。有些 App 每刪一個字就重新連線，所以可能是同一欄時要沿用，連刪才不會中斷。 */
+        val pressed: MutableSet<KeyData>,
     ) : ImeContextProvider {
         val shift = ShiftLatch()
         var chain = newChain()

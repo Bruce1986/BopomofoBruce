@@ -43,7 +43,14 @@ class ChewingZhuyinDecoder internal constructor(private val native: BpmfNative, 
         for (nativeIndex in texts.indices) {
             val text = texts[nativeIndex]
             if (text.isEmpty()) continue
-            val candidate = Candidate(text, 1f / (candidates.size + 1), CandidateSource.PRIMARY)
+            val candidate =
+                Candidate(
+                    text,
+                    1f / (candidates.size + 1),
+                    CandidateSource.PRIMARY,
+                    // 每個候選都從第一個音節開始，一個字對一個音節（bpmf.h）。
+                    syllableCount = text.codePointCount(0, text.length),
+                )
             candidates.add(candidate)
             pairs.add(candidate to nativeIndex)
         }
