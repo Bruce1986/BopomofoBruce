@@ -7,3 +7,4 @@ STATUS.md 的 Recently merged 只留最近 5 筆，較早的放這裡；沒列�
 - W0-4  feat/w0-adr  PR [#5](https://github.com/Bruce1986/BopomofoBruce/pull/5)  merged 2026-06-20 by claude-lead (squash)  commit=ac0e9a2
 - W0-2  feat/w0-common-contracts  PR [#4](https://github.com/Bruce1986/BopomofoBruce/pull/4)  merged 2026-06-20 by claude-lead (squash)  commit=4c75782  tag=contracts-v1
 - W2-B2  feat/w2-ime-service  PR [#31](https://github.com/Bruce1986/BopomofoBruce/pull/31)  merged 2026-12-26 (squash)  commit=6e51fc9
+- W2-D1  feat/w2-common-text-utils  PR [#12](https://github.com/Bruce1986/BopomofoBruce/pull/12)  merged 2026-12-28 (squash)  commit=ff4a8e1

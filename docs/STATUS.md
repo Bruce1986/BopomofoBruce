@@ -36,8 +36,8 @@
 | W2-B | W2 | `:ime` InputMethodService + Compose IME view | ✅ Merged | claude-lead | — | 分七支：處理鏈、預設 processor、部分上屏、插字鍵、英文鍵盤、核心、畫面 | [#13](https://github.com/Bruce1986/BopomofoBruce/pull/13)、[#14](https://github.com/Bruce1986/BopomofoBruce/pull/14)、[#22](https://github.com/Bruce1986/BopomofoBruce/pull/22)、[#29](https://github.com/Bruce1986/BopomofoBruce/pull/29)、[#30](https://github.com/Bruce1986/BopomofoBruce/pull/30)、[#31](https://github.com/Bruce1986/BopomofoBruce/pull/31)、[#32](https://github.com/Bruce1986/BopomofoBruce/pull/32) | 2027-01-01 06:04 |
 | W2-C | W2 | `:settings` 設定頁 + FirstRun | 🔵 Backlog | — | — | — | — | — |
 | W2-D | W2 | emoji 鍵盤 + 簡繁／字串工具（`:common` 例外擴充） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w2-emoji-entry | 字串工具與 emoji 鍵盤已合併，鍵盤入口 feat/w2-emoji-entry 審查中；簡繁轉換待 owner 裁決 | [#12](https://github.com/Bruce1986/BopomofoBruce/pull/12)、[#19](https://github.com/Bruce1986/BopomofoBruce/pull/19)、[#36](https://github.com/Bruce1986/BopomofoBruce/pull/36) | 2027-01-01 17:10 |
-| W2-E | W2 | 善解補充字典：取檔、評測、轉檔與啟用（`decoder-native/dict-src/bopomola/`、`decoder-native/scripts/build_eval_engine.sh`；[計畫](IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md)） | 🟣 In review | claude | ../BopomofoBruce-dict-eval | feat/bopomola-dict-eval | [#24](https://github.com/Bruce1986/BopomofoBruce/pull/24)（第 1 步） | 2026-12-25 12:15 |
-| W3-1 | W3 | `:app` wiring（手動 DI、Manifest 補完、整合） | 🟣 In review | claude-lead | ../../worktrees/BopomofoBruce-w3-wiring | feat/w3-app-wiring | [#33](https://github.com/Bruce1986/BopomofoBruce/pull/33) | 2027-01-01 17:10 |
+| W2-E | W2 | 善解補充字典：取檔、評測、轉檔與啟用（`decoder-native/dict-src/bopomola/`、`decoder-native/scripts/build_eval_engine.sh`；[計畫](IMPROVEMENT_PLAN-20261207-0544-bopomola-dict.md)） | 🟣 In review | claude | ../BopomofoBruce-dict-eval | feat/bopomola-dict-eval | [#24](https://github.com/Bruce1986/BopomofoBruce/pull/24)（第 1 步） | 2027-01-02 05:50 |
+| W3-1 | W3 | `:app` wiring（手動 DI、Manifest 補完、整合） | ✅ Merged | claude-lead | — | feat/w3-app-wiring | [#33](https://github.com/Bruce1986/BopomofoBruce/pull/33) | 2027-01-02 05:50 |
 | W3-2 | W3 | Beta 5 人試打 + P0 修 | 🔵 Backlog | — | — | — | — | — |
 | W4-A | W4 | Privacy policy、README 上線版、Play 截圖／資料安全表 | 🔵 Backlog | — | — | — | — | — |
 | W4-B | W4 | 無障礙最低限度（TalkBack） | 🔵 Backlog | — | — | — | — | — |
@@ -52,7 +52,6 @@
 
 - W1-B  ../../worktrees/BopomofoBruce-w1b-coil  feat/w1b-theme  PR #9  agent=sonnet-B  since=2026-08-10 15:03
 - W2-D  ../../worktrees/BopomofoBruce-w2-emoji-entry  feat/w2-emoji-entry  PR #36  agent=claude-lead  since=2026-12-25
-- W3-1  ../../worktrees/BopomofoBruce-w3-wiring  feat/w3-app-wiring  PR #33  agent=claude-lead  since=2026-12-25
 
 > 註：本波三包的 STATUS 記帳由 lead 統一維護（三個子代理同時開工，避免同一檔案三方衝突）；子代理不改本檔。
 > `.claude/worktrees/` 下四個 W0 殘留 worktree 仍在，其中三個含未提交殘值，見 [REVIEW-ProjectStatus-20260807-0209.md §三](REVIEW-ProjectStatus-20260807-0209.md)，撿完殘值後清除。
@@ -68,11 +67,11 @@
 
 > 最近 5 筆。再往前的搬 `docs/devlog/` 歸檔。
 
+- W3-1  feat/w3-app-wiring  PR [#33](https://github.com/Bruce1986/BopomofoBruce/pull/33)  merged 2027-01-02 (squash)  commit=de2c450
 - W2-D2  feat/w2-emoji-keyboards  PR [#19](https://github.com/Bruce1986/BopomofoBruce/pull/19)  merged 2027-01-01 (squash)  commit=d1808cb
 - W2-A5  feat/w2-no-learning-fields  PR [#28](https://github.com/Bruce1986/BopomofoBruce/pull/28)  merged 2027-01-01 (squash)  commit=10fd590
 - W2-B3  feat/w2-ime-ui  PR [#32](https://github.com/Bruce1986/BopomofoBruce/pull/32)  merged 2027-01-01 (squash)  commit=6dbb724
 - W2-A4  feat/w2-decoder-wiring  PR [#23](https://github.com/Bruce1986/BopomofoBruce/pull/23)  merged 2026-12-30 (squash)  commit=a9b96e5
-- W2-D1  feat/w2-common-text-utils  PR [#12](https://github.com/Bruce1986/BopomofoBruce/pull/12)  merged 2026-12-28 (squash)  commit=ff4a8e1
 
 範例（格式對齊現有列）：
 ```
