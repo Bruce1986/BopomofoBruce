@@ -24,6 +24,7 @@
 #include "../../cmake/src/bpmf_wrapper.c"
 
 #include <stdio.h>
+#include <string.h>
 
 static ChewingContext* open_context(const char* data_dir, const char* dictionaries) {
     /* Same arguments and settings as bpmf_init(), except for the dictionary list. */
