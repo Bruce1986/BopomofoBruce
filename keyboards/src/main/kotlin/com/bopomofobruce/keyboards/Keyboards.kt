@@ -19,7 +19,6 @@ import com.bopomofobruce.common.KeyboardDef
  * 本模組有幾個功能**只存在於長按**，而且沒有任何替代入口：
  * - [passwordQwerty] / [urlQwerty] 的數字 0–9 與 16 個半形符號（短按那一層只有 26 個小寫字母）
  * - [numericStandard] 的負號 `-`（掛在 `.` 上；`TYPE_NUMBER_FLAG_SIGNED` 的欄位靠它）
- * - [zhuyin4x10Portrait] / [zhuyin4x10Landscape] 的 `ㄦ`（掛在 `ㄜ` 上）
  *
  * 這些鍵盤的內容測試（例如「password 鍵盤打得出每一個數字」）驗的是**資料層可不可達**， 不是**使用者知不知道**。若 `:ime`
  * 只把長按做成「會動」而不畫出提示，第一次使用的人在 密碼欄位看到的就只有一排小寫字母，沒有任何線索顯示按住 `q` 會得到 `1`——測試全綠， 功能等於不存在。這正是本工作包前 14

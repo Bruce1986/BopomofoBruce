@@ -316,7 +316,15 @@
         "action": {
           "type": "space"
         },
-        "weight": 4.0
+        "weight": 2.8
+      },
+      {
+        "label": "ㄦ",
+        "action": {
+          "type": "zhuyin",
+          "symbol": "ㄦ"
+        },
+        "weight": 1.2
       },
       {
         "label": "⌫",

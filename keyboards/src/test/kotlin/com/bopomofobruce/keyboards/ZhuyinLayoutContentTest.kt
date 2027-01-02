@@ -16,8 +16,7 @@ import org.junit.jupiter.api.Test
  *
  * **落差聲明（devlog 亦有記載）**：這是桌機 QWERTY 鍵位對照表，不是原 Google 注音輸入法 APK 的
  * `ime_zh_tw_zhuyin_4x10.xml`（拿不到該檔案，無法拍照比對）。40 鍵網格取自上表對應位置的符號本身（不是字母）， 這點忠於來源；`ㄦ`（桌機版在 `-` 鍵）在純 40
- * 鍵網格裡沒有格子，本模組將它放在 `ㄜ` 鍵的 longPress——這一項是 本模組自行決定，並非查證得來，見 [Keyboards.zhuyin4x10Portrait] 與同一 JSON
- * 的 `ㄜ` 鍵。
+ * 鍵網格裡沒有格子，放在最下排「空白」與「⌫」之間（owner 裁決 2026-12-28，比照 Google 注音輸入法的實機截圖）； `ㄜ` 鍵的 longPress 也保留。
  */
 class ZhuyinLayoutContentTest {
 
@@ -61,7 +60,25 @@ class ZhuyinLayoutContentTest {
     }
 
     @Test
-    fun `ㄦ is reachable via long-press on the ㄜ key (our own placement decision)`() {
+    fun `ㄦ has its own key between space and backspace in both orientations`() {
+        for (keyboard in listOf(Keyboards.zhuyin4x10Portrait, Keyboards.zhuyin4x10Landscape)) {
+            assertEquals(
+                listOf(
+                    KeyAction.SymbolToggle,
+                    KeyAction.LanguageToggle,
+                    KeyAction.Space,
+                    KeyAction.Zhuyin("ㄦ"),
+                    KeyAction.Backspace,
+                    KeyAction.Enter,
+                ),
+                keyboard.rows.last().map { it.action },
+                keyboard.id,
+            )
+        }
+    }
+
+    @Test
+    fun `ㄦ is also reachable via long-press on the ㄜ key`() {
         val keKey = Keyboards.zhuyin4x10Portrait.rows[2][7]
         assertEquals("ㄜ", keKey.label)
         val longPress = requireNotNull(keKey.longPress) { "ㄜ key should carry the ㄦ long-press" }
@@ -70,9 +87,11 @@ class ZhuyinLayoutContentTest {
     }
 
     @Test
-    fun `all 37 zhuyin phonetic symbols plus 4 tone marks are present across the four core rows`() {
+    fun `all 37 zhuyin phonetic symbols plus 4 tone marks have a key of their own`() {
         val allSymbols =
-            (0..3).flatMap { symbolsOf(it) } + listOf("ㄦ") // long-press only, not a top-level key
+            Keyboards.zhuyin4x10Portrait.rows.flatten().mapNotNull {
+                (it.action as? KeyAction.Zhuyin)?.symbol
+            }
         val toneMarks = allSymbols.filter { it in setOf("ˇ", "ˋ", "ˊ", "˙") }
         val phoneticSymbols = allSymbols - toneMarks.toSet()
         assertEquals(4, toneMarks.size)
